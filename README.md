@@ -5,8 +5,6 @@ Pick a photo, take one, paste an image link, or **share any image to Trace** fro
 - Google Lens
 - Bing Visual Search
 - Yandex Images
-- TinEye
-- SauceNAO (anime / art sources)
 
 Results open inside the app (one tab per engine, each keeps its page), with buttons to search again, share the results link, or open it in your browser.
 

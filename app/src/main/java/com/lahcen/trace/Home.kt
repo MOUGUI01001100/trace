@@ -190,7 +190,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(16.dp))
         Text(
-            "Google Lens · Bing · Yandex · TinEye · SauceNAO",
+            "Google Lens · Bing · Yandex",
             color = Muted, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
         )

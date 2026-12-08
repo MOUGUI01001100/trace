@@ -50,20 +50,6 @@ enum class Engine(
         field = "upfile",
         mode = Upload.YANDEX_JSON,
         byUrl = { "https://yandex.com/images/search?rpt=imageview&url=${enc(it)}" },
-    ),
-    TINEYE(
-        "TinEye",
-        "https://tineye.com/",
-        { "https://tineye.com/search" },
-        field = "image",
-        byUrl = { "https://tineye.com/search?url=${enc(it)}" },
-    ),
-    SAUCENAO(
-        "SauceNAO",
-        "https://saucenao.com/",
-        { "https://saucenao.com/search.php" },
-        field = "file",
-        byUrl = { "https://saucenao.com/search.php?url=${enc(it)}" },
     );
 
     fun linkSearch(imageUrl: String) = byUrl(imageUrl)
