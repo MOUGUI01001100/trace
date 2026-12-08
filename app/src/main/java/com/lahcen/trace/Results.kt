@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -38,8 +39,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -54,17 +58,20 @@ import androidx.compose.ui.viewinterop.AndroidView
 @Composable
 fun ResultsScreen(query: Query, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+    val upload = remember(query) {
+        (query as? Query.Photo)?.let { SharedUpload(scope, it.jpeg, browserUserAgent(ctx)) }
+    }
     var engine by rememberSaveable { mutableStateOf(Engine.GOOGLE) }
     val progress = remember { mutableStateMapOf<Engine, Int>() }
     val views = remember { mutableMapOf<Engine, WebView>() }
 
     DisposableEffect(Unit) {
-        onDispose { views.values.forEach { it.destroy() }; views.clear() }
+        onDispose { scope.cancel(); views.values.forEach { it.destroy() }; views.clear() }
     }
 
     fun viewFor(e: Engine): WebView = views.getOrPut(e) {
-        makeWebView(ctx) { progress[e] = it }.also { start(it, e, query, scope) }
+        makeWebView(ctx) { progress[e] = it }.also { start(it, e, query, scope, upload) }
     }
 
     BackHandler {
@@ -85,7 +92,7 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
                 color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { views[engine]?.let { start(it, engine, query, scope) } }) {
+            IconButton(onClick = { views[engine]?.let { upload?.reset(); start(it, engine, query, scope, upload) } }) {
                 Icon(Icons.Default.Refresh, "Search again", tint = Muted)
             }
             IconButton(onClick = { currentUrl(views[engine])?.let { shareLink(ctx, it) } }) {
@@ -134,26 +141,31 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
     }
 }
 
-private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope) {
+private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, upload: SharedUpload?) {
     when (q) {
         is Query.Photo -> {
             wv.loadDataWithBaseURL(
                 e.stubUrl, e.uploadPage(q.jpeg, q.preview.width, q.preview.height), "text/html", "utf-8", null,
             )
-            if (e.mode == Upload.YANDEX_JSON) {
-                val ua = wv.settings.userAgentString
-                scope.launch {
-                    try {
-                        val url = yandexUpload(q.jpeg, ua)
-                        runCatching { wv.loadUrl(url) }
-                    } catch (ex: Exception) {
-                        runCatching {
-                            wv.loadDataWithBaseURL(
-                                e.stubUrl,
-                                Engine.messagePage("${e.title} upload failed.\n\n${ex.message ?: ex}"),
-                                "text/html", "utf-8", null,
-                            )
-                        }
+            if (e.mode == Upload.FORM || upload == null) return
+            scope.launch {
+                try {
+                    val up = upload.get()
+                    val url = when (e.mode) {
+                        Upload.VIA_HOSTED -> up.imageUrl?.let { e.linkSearch(it) }
+                            ?: throw IllegalStateException("No public copy of the photo to search")
+                        else -> up.resultsUrl
+                    }
+                    runCatching { wv.loadUrl(url) }
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    runCatching {
+                        wv.loadDataWithBaseURL(
+                            e.stubUrl,
+                            Engine.messagePage("${e.title} search failed.\n\n${ex.message ?: ex}"),
+                            "text/html", "utf-8", null,
+                        )
                     }
                 }
             }
@@ -161,6 +173,12 @@ private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope) {
         is Query.Link -> wv.loadUrl(e.linkSearch(q.url))
     }
 }
+
+/** The phone's normal mobile-Chrome identity (without the WebView marker). */
+fun browserUserAgent(ctx: Context): String =
+    WebSettings.getDefaultUserAgent(ctx)
+        .replace("; wv", "")
+        .replace(Regex("""Version/[\d.]+ """), "")
 
 private fun isStub(url: String?) =
     url == null || url.contains(Engine.STUB_PATH) || url.startsWith("about:") || url.startsWith("data:")
@@ -197,9 +215,7 @@ private fun makeWebView(ctx: Context, onProgress: (Int) -> Unit): WebView = WebV
         displayZoomControls = false
         isAlgorithmicDarkeningAllowed = true
         // Look like regular mobile Chrome so engines serve their full mobile site.
-        userAgentString = userAgentString
-            .replace("; wv", "")
-            .replace(Regex("""Version/[\d.]+ """), "")
+        userAgentString = browserUserAgent(ctx)
     }
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 

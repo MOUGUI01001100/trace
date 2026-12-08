@@ -9,6 +9,8 @@ enum class Upload {
     FORM,
     /** Yandex: post the photo, read back the results address from JSON, then open it. */
     YANDEX_JSON,
+    /** Search the public copy of the photo that the Yandex upload created, by its link. */
+    VIA_HOSTED,
 }
 
 /** A reverse-image search engine: how to upload a photo to it, and how to search an image link. */
@@ -36,9 +38,8 @@ enum class Engine(
         "https://www.bing.com/",
         { "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIIDP" },
         field = "imageBin",
-        base64 = true,
-        extra = mapOf("cbir" to "sbi"),
-        byUrl = { "https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:${enc(it)}" },
+        mode = Upload.VIA_HOSTED,
+        byUrl = { "https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${enc(it)}" },
     ),
     YANDEX(
         "Yandex",
@@ -69,7 +70,7 @@ enum class Engine(
             .entries.joinToString("") { (k, v) -> "add('$k','$v');" }
         val send = when (mode) {
             Upload.FORM -> "f.submit();"
-            Upload.YANDEX_JSON -> ""  // uploaded by the app itself (NativeUpload.kt)
+            Upload.YANDEX_JSON, Upload.VIA_HOSTED -> ""  // handled by the app itself (NativeUpload.kt)
         }
         return """
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
