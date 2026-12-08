@@ -68,6 +68,8 @@ enum class Engine(
 
     fun linkSearch(imageUrl: String) = byUrl(imageUrl)
 
+    fun uploadEndpoint() = upload()
+
     /** Address the local upload page pretends to live at (same site as the engine). */
     val stubUrl get() = origin + STUB_PATH
 
@@ -81,17 +83,7 @@ enum class Engine(
             .entries.joinToString("") { (k, v) -> "add('$k','$v');" }
         val send = when (mode) {
             Upload.FORM -> "f.submit();"
-            Upload.YANDEX_JSON -> """
-                const fd = new FormData(f);
-                fetch(f.action, {method: 'POST', body: fd, credentials: 'include'})
-                  .then(r => r.json())
-                  .then(j => {
-                    const p = j && j.blocks && j.blocks[0] && j.blocks[0].params && j.blocks[0].params.url;
-                    if (!p) throw new Error('no results address');
-                    location.replace('https://yandex.com/images/search?' + p);
-                  })
-                  .catch(e => fail(e));
-            """.trimIndent()
+            Upload.YANDEX_JSON -> ""  // uploaded by the app itself (NativeUpload.kt)
         }
         return """
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -101,6 +93,7 @@ enum class Engine(
  .s{width:28px;height:28px;border:3px solid #232733;border-top-color:#9DB8FF;border-radius:50%;
     animation:r .8s linear infinite;margin-bottom:14px}
  @keyframes r{to{transform:rotate(360deg)}}
+ form{display:none}
 </style></head><body><div class="s" id="s"></div><div id="m">Uploading to $title…</div>
 <form id="f" method="post" enctype="multipart/form-data" action="${upload()}"></form>
 <script>
@@ -128,6 +121,15 @@ enum class Engine(
     }
 
     companion object {
+        /** A plain message page, e.g. when an upload fails. */
+        fun messagePage(text: String): String {
+            val safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            return "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+                "<style>body{margin:0;padding:40px 24px;background:#0A0B0E;color:#C9CFDB;" +
+                "font:15px system-ui,sans-serif;line-height:1.5;word-break:break-word;white-space:pre-wrap}</style></head>" +
+                "<body>$safe</body></html>"
+        }
+
         const val STUB_PATH = "trace-upload"
     }
 }

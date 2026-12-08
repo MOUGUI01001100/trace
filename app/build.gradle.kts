@@ -12,11 +12,24 @@ android {
         applicationId = "com.lahcen.trace"
         minSdk = 33
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        // Each GitHub build gets a higher version so it installs as an update.
+        val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = run
+        versionName = "0.$run"
+    }
+
+    // One fixed key for every build, so new APKs update the installed app.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("trace.keystore")
+            storePassword = "tracepass"
+            keyAlias = "trace"
+            keyPassword = "tracepass"
+        }
     }
 
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("debug") }
         release { isMinifyEnabled = false }
     }
     compileOptions {

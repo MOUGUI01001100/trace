@@ -38,6 +38,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +54,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 @Composable
 fun ResultsScreen(query: Query, onClose: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var engine by rememberSaveable { mutableStateOf(Engine.GOOGLE) }
     val progress = remember { mutableStateMapOf<Engine, Int>() }
     val views = remember { mutableMapOf<Engine, WebView>() }
@@ -60,7 +64,7 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
     }
 
     fun viewFor(e: Engine): WebView = views.getOrPut(e) {
-        makeWebView(ctx) { progress[e] = it }.also { start(it, e, query) }
+        makeWebView(ctx) { progress[e] = it }.also { start(it, e, query, scope) }
     }
 
     BackHandler {
@@ -81,7 +85,7 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
                 color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { views[engine]?.let { start(it, engine, query) } }) {
+            IconButton(onClick = { views[engine]?.let { start(it, engine, query, scope) } }) {
                 Icon(Icons.Default.Refresh, "Search again", tint = Muted)
             }
             IconButton(onClick = { currentUrl(views[engine])?.let { shareLink(ctx, it) } }) {
@@ -131,11 +135,30 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
     }
 }
 
-private fun start(wv: WebView, e: Engine, q: Query) {
+private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope) {
     when (q) {
-        is Query.Photo -> wv.loadDataWithBaseURL(
-            e.stubUrl, e.uploadPage(q.jpeg, q.preview.width, q.preview.height), "text/html", "utf-8", null,
-        )
+        is Query.Photo -> {
+            wv.loadDataWithBaseURL(
+                e.stubUrl, e.uploadPage(q.jpeg, q.preview.width, q.preview.height), "text/html", "utf-8", null,
+            )
+            if (e.mode == Upload.YANDEX_JSON) {
+                val ua = wv.settings.userAgentString
+                scope.launch {
+                    try {
+                        val url = yandexUpload(q.jpeg, ua)
+                        runCatching { wv.loadUrl(url) }
+                    } catch (ex: Exception) {
+                        runCatching {
+                            wv.loadDataWithBaseURL(
+                                e.stubUrl,
+                                Engine.messagePage("${e.title} upload failed.\n\n${ex.message ?: ex}"),
+                                "text/html", "utf-8", null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         is Query.Link -> wv.loadUrl(e.linkSearch(q.url))
     }
 }
