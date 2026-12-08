@@ -3,11 +3,22 @@ package com.lahcen.trace
 import android.util.Base64
 import java.net.URLEncoder
 
+/** How a photo gets to an engine. */
+enum class Upload {
+    /** Submit the engine's own upload form (the page navigates to the results). */
+    FORM,
+    /** Yandex: post the photo, read back the results address from JSON, then open it. */
+    YANDEX_JSON,
+}
+
 /** A reverse-image search engine: how to upload a photo to it, and how to search an image link. */
 enum class Engine(
     val title: String,
+    /** The engine's own site. The upload page runs "on" this origin so the engine accepts the post. */
+    val origin: String,
     private val upload: () -> String,
     val field: String,
+    val mode: Upload = Upload.FORM,
     /** true = the engine wants the photo as a base64 text field instead of a file. */
     val base64: Boolean = false,
     val extra: Map<String, String> = emptyMap(),
@@ -15,12 +26,14 @@ enum class Engine(
 ) {
     GOOGLE(
         "Google Lens",
-        { "https://lens.google.com/v3/upload?hl=en&re=df&ep=gisbubb&st=${System.currentTimeMillis()}" },
+        "https://lens.google.com/",
+        { "https://lens.google.com/v3/upload?hl=en&re=df&ep=subb&stcs=${System.currentTimeMillis()}" },
         field = "encoded_image",
         byUrl = { "https://lens.google.com/uploadbyurl?url=${enc(it)}" },
     ),
     BING(
         "Bing",
+        "https://www.bing.com/",
         { "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIIDP" },
         field = "imageBin",
         base64 = true,
@@ -29,18 +42,25 @@ enum class Engine(
     ),
     YANDEX(
         "Yandex",
-        { "https://yandex.com/images/search?rpt=imageview" },
+        "https://yandex.com/",
+        {
+            "https://yandex.com/images/search?rpt=imageview&format=json&request=" +
+                enc("""{"blocks":[{"block":"b-page_type_search-by-image__link"}]}""")
+        },
         field = "upfile",
+        mode = Upload.YANDEX_JSON,
         byUrl = { "https://yandex.com/images/search?rpt=imageview&url=${enc(it)}" },
     ),
     TINEYE(
         "TinEye",
+        "https://tineye.com/",
         { "https://tineye.com/search" },
         field = "image",
         byUrl = { "https://tineye.com/search?url=${enc(it)}" },
     ),
     SAUCENAO(
         "SauceNAO",
+        "https://saucenao.com/",
         { "https://saucenao.com/search.php" },
         field = "file",
         byUrl = { "https://saucenao.com/search.php?url=${enc(it)}" },
@@ -48,46 +68,67 @@ enum class Engine(
 
     fun linkSearch(imageUrl: String) = byUrl(imageUrl)
 
+    /** Address the local upload page pretends to live at (same site as the engine). */
+    val stubUrl get() = origin + STUB_PATH
+
     /**
-     * A tiny local page that builds the engine's own upload form, drops the photo into it
-     * and submits it — exactly as if you had picked the file on the engine's website.
+     * A tiny page, loaded as if it were on the engine's own site, that builds the engine's
+     * upload request with the photo and sends it — like picking the file on their website.
      */
-    fun uploadPage(jpeg: ByteArray): String {
+    fun uploadPage(jpeg: ByteArray, width: Int, height: Int): String {
         val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
-        val extras = extra.entries.joinToString("") { (k, v) -> "add('$k','$v');" }
+        val extras = (extra + if (this == GOOGLE) mapOf("processed_image_dimensions" to "$width,$height") else emptyMap())
+            .entries.joinToString("") { (k, v) -> "add('$k','$v');" }
+        val send = when (mode) {
+            Upload.FORM -> "f.submit();"
+            Upload.YANDEX_JSON -> """
+                const fd = new FormData(f);
+                fetch(f.action, {method: 'POST', body: fd, credentials: 'include'})
+                  .then(r => r.json())
+                  .then(j => {
+                    const p = j && j.blocks && j.blocks[0] && j.blocks[0].params && j.blocks[0].params.url;
+                    if (!p) throw new Error('no results address');
+                    location.replace('https://yandex.com/images/search?' + p);
+                  })
+                  .catch(e => fail(e));
+            """.trimIndent()
+        }
         return """
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
  body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
-      background:#0A0B0E;color:#8A93A6;font:15px system-ui,sans-serif}
+      background:#0A0B0E;color:#8A93A6;font:15px system-ui,sans-serif;text-align:center;padding:0 24px;box-sizing:border-box}
  .s{width:28px;height:28px;border:3px solid #232733;border-top-color:#9DB8FF;border-radius:50%;
     animation:r .8s linear infinite;margin-bottom:14px}
  @keyframes r{to{transform:rotate(360deg)}}
-</style></head><body><div class="s"></div>Uploading to $title…
+</style></head><body><div class="s" id="s"></div><div id="m">Uploading to $title…</div>
 <form id="f" method="post" enctype="multipart/form-data" action="${upload()}"></form>
 <script>
  const f = document.getElementById('f');
- const b64 = "$b64";
+ function fail(e){ document.getElementById('s').remove();
+   document.getElementById('m').textContent = '$title upload failed: ' + (e && e.message || e); }
  function add(n, v){ const i=document.createElement('input'); i.type='hidden'; i.name=n; i.value=v; f.appendChild(i); }
- $extras
- if ($base64) {
-   add('$field', b64);
- } else {
-   const bin = atob(b64); const a = new Uint8Array(bin.length);
-   for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
-   const dt = new DataTransfer();
-   dt.items.add(new File([a], 'image.jpg', {type: 'image/jpeg'}));
-   const i = document.createElement('input'); i.type = 'file'; i.name = '$field';
-   f.appendChild(i); i.files = dt.files;
- }
- f.submit();
+ try {
+   const b64 = "$b64";
+   $extras
+   if ($base64) {
+     add('$field', b64);
+   } else {
+     const bin = atob(b64); const a = new Uint8Array(bin.length);
+     for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+     const dt = new DataTransfer();
+     dt.items.add(new File([a], 'image.jpg', {type: 'image/jpeg'}));
+     const i = document.createElement('input'); i.type = 'file'; i.name = '$field';
+     f.appendChild(i); i.files = dt.files;
+   }
+   $send
+ } catch (e) { fail(e); }
 </script></body></html>
 """.trimIndent()
     }
 
     companion object {
-        /** Origin of the local upload page; lets the app recognise it in the back stack. */
-        const val STUB_ORIGIN = "https://trace.local/"
+        const val STUB_PATH = "trace-upload"
     }
 }
 

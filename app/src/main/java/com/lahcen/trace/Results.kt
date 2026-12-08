@@ -134,13 +134,14 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
 private fun start(wv: WebView, e: Engine, q: Query) {
     when (q) {
         is Query.Photo -> wv.loadDataWithBaseURL(
-            Engine.STUB_ORIGIN, e.uploadPage(q.jpeg), "text/html", "utf-8", null,
+            e.stubUrl, e.uploadPage(q.jpeg, q.preview.width, q.preview.height), "text/html", "utf-8", null,
         )
         is Query.Link -> wv.loadUrl(e.linkSearch(q.url))
     }
 }
 
-private fun isStub(url: String?) = url == null || url.startsWith(Engine.STUB_ORIGIN) || url.startsWith("about:")
+private fun isStub(url: String?) =
+    url == null || url.contains(Engine.STUB_PATH) || url.startsWith("about:") || url.startsWith("data:")
 
 /** Don't let Back land on the local upload page — that would upload the photo again. */
 private fun canGoBackSafely(wv: WebView): Boolean {
