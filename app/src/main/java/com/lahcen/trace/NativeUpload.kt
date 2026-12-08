@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * Uploads the photo to Yandex straight from the app (not from inside the web page),
@@ -45,11 +46,21 @@ suspend fun yandexUpload(jpeg: ByteArray, userAgent: String): String = withConte
     conn.disconnect()
 
     val params = runCatching {
-        JSONObject(body).getJSONArray("blocks").getJSONObject(0)
-            .getJSONObject("params").getString("url")
+        JSONObject(body).getJSONArray("blocks").getJSONObject(0).getJSONObject("params")
     }.getOrNull()
-        ?: throw IllegalStateException(
+    // Older replies carry a ready-made query; newer ones give the upload id and image address.
+    val ready = params?.optString("url").orEmpty()
+    val cbirId = params?.optString("cbirId").orEmpty()
+    val image = params?.optString("originalImageUrl").orEmpty()
+    when {
+        ready.isNotEmpty() -> "https://yandex.com/images/search?$ready"
+        cbirId.isNotEmpty() -> buildString {
+            append("https://yandex.com/images/search?rpt=imageview&cbir_page=similar&cbir_id=")
+            append(URLEncoder.encode(cbirId, "UTF-8"))
+            if (image.isNotEmpty()) append("&url=").append(URLEncoder.encode(image, "UTF-8"))
+        }
+        else -> throw IllegalStateException(
             "Yandex replied $code: " + body.take(300).replace(Regex("<[^>]*>"), " ").trim()
         )
-    "https://yandex.com/images/search?$params"
+    }
 }
