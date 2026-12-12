@@ -34,6 +34,23 @@ class Prefs(ctx: Context) {
         get() = TranslateLang.entries.firstOrNull { it.name == sp.getString("lang", null) } ?: TranslateLang.ARABIC
         set(value) = sp.edit().putString("lang", value.name).apply()
 
+    var themeMode: ThemeMode
+        get() = ThemeMode.entries.firstOrNull { it.name == sp.getString("theme", null) } ?: ThemeMode.SYSTEM
+        set(value) = sp.edit().putString("theme", value.name).apply()
+
+    var wallpaperColors: Boolean
+        get() = sp.getBoolean("wallpaper", false)
+        set(value) = sp.edit().putBoolean("wallpaper", value).apply()
+
+    /** Start uploading as soon as a photo is chosen, so results appear faster. */
+    var instantUpload: Boolean
+        get() = sp.getBoolean("instant", true)
+        set(value) = sp.edit().putBoolean("instant", value).apply()
+
+    var onboarded: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(value) = sp.edit().putBoolean("onboarded", value).apply()
+
     /** Engines shown as tabs, in the user's order. Never empty. */
     fun visibleEngines(): List<Engine> = order.filter { it !in hidden }.ifEmpty { listOf(Engine.GOOGLE) }
 

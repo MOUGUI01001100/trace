@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_camera"
+        android:shortcutId="camera"
+        android:shortcutShortLabel="@string/sc_camera">
+        <intent
+            android:action="com.lahcen.trace.OPEN_CAMERA"
+            android:targetClass="com.lahcen.trace.MainActivity"
+            android:targetPackage="com.lahcen.trace" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_gallery"
+        android:shortcutId="gallery"
+        android:shortcutShortLabel="@string/sc_gallery">
+        <intent
+            android:action="com.lahcen.trace.PICK_PHOTO"
+            android:targetClass="com.lahcen.trace.MainActivity"
+            android:targetPackage="com.lahcen.trace" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_sc_history"
+        android:shortcutId="last"
+        android:shortcutShortLabel="@string/sc_last">
+        <intent
+            android:action="com.lahcen.trace.LAST_SEARCH"
+            android:targetClass="com.lahcen.trace.MainActivity"
+            android:targetPackage="com.lahcen.trace" />
+    </shortcut>
+</shortcuts>

@@ -84,8 +84,8 @@ enum class Engine(
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
  body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
-      background:#0A0B0E;color:#8A93A6;font:15px system-ui,sans-serif;text-align:center;padding:0 24px;box-sizing:border-box}
- .s{width:28px;height:28px;border:3px solid #232733;border-top-color:#9DB8FF;border-radius:50%;
+      background:${css(Bg)};color:${css(Muted)};font:15px system-ui,sans-serif;text-align:center;padding:0 24px;box-sizing:border-box}
+ .s{width:28px;height:28px;border:3px solid ${css(Line)};border-top-color:${css(Accent)};border-radius:50%;
     animation:r .8s linear infinite;margin-bottom:14px}
  @keyframes r{to{transform:rotate(360deg)}}
  form{display:none}
@@ -116,18 +116,42 @@ enum class Engine(
     }
 
     companion object {
-        /** A plain message page, e.g. when an upload fails. */
-        fun messagePage(text: String): String {
-            val safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            return "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
-                "<style>body{margin:0;padding:40px 24px;background:#0A0B0E;color:#C9CFDB;" +
-                "font:15px system-ui,sans-serif;line-height:1.5;word-break:break-word;white-space:pre-wrap}</style></head>" +
-                "<body>$safe</body></html>"
+        /** Marks Trace's own error page, so it is never shared or saved as a result. */
+        const val ERROR_PATH = "trace-error"
+
+        /** A friendly error page with a "Try again" button (the app catches the trace://retry link). */
+        fun errorPage(title: String, detail: String?): String {
+            fun esc(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            val more = detail?.takeIf { it.isNotBlank() }?.let {
+                "<details><summary>Details</summary><pre>${esc(it.take(600))}</pre></details>"
+            }.orEmpty()
+            return """
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+ body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+      padding:32px;box-sizing:border-box;background:${css(Bg)};color:${css(Muted)};
+      font:15px system-ui,sans-serif;text-align:center;line-height:1.5}
+ .i{width:56px;height:56px;border-radius:50%;background:${css(Card)};display:flex;align-items:center;
+    justify-content:center;font-size:26px;color:${css(Accent)};margin-bottom:18px}
+ h1{font-size:18px;color:${css(Ink)};font-weight:600;margin:0 0 6px}
+ a.b{display:inline-block;margin-top:22px;padding:12px 28px;border-radius:16px;background:${css(Accent)};
+     color:${css(OnAccent)};text-decoration:none;font-weight:600}
+ details{margin-top:26px;font-size:12px;max-width:100%}
+ pre{white-space:pre-wrap;word-break:break-word;text-align:left}
+</style></head><body>
+<div class="i">!</div><h1>${esc(title)}</h1><div>Check your connection, then try again.</div>
+<a class="b" href="trace://retry">Try again</a>$more
+</body></html>
+""".trimIndent()
         }
 
         const val STUB_PATH = "trace-upload"
     }
 }
+
+/** A colour as a CSS rgba() value, for Trace's own small web pages. */
+fun css(c: androidx.compose.ui.graphics.Color): String =
+    "rgba(${(c.red * 255).toInt()},${(c.green * 255).toInt()},${(c.blue * 255).toInt()},${"%.2f".format(java.util.Locale.US, c.alpha)})"
 
 private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 

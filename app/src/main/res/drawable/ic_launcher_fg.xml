@@ -4,12 +4,15 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- photo frame corners -->
-    <path android:strokeColor="#FF9DB8FF" android:strokeWidth="4" android:strokeLineCap="round"
-        android:pathData="M32,42V36a4,4 0,0 1,4 -4h6 M66,32h6a4,4 0,0 1,4 4v6 M76,66v6a4,4 0,0 1,-4 4h-6 M42,76h-6a4,4 0,0 1,-4 -4v-6" />
-    <!-- magnifier -->
+    <!-- viewfinder corners -->
+    <path android:strokeColor="#FF9DB8FF" android:strokeWidth="4.5" android:strokeLineCap="round"
+        android:pathData="M33,43V38a5,5 0,0 1,5 -5h5 M65,33h5a5,5 0,0 1,5 5v5 M75,65v5a5,5 0,0 1,-5 5h-5 M43,75h-5a5,5 0,0 1,-5 -5v-5" />
+    <!-- lens ring -->
     <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5"
-        android:pathData="M51,51m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
+        android:pathData="M51,51m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <!-- focus dot -->
+    <path android:fillColor="#FF9DB8FF"
+        android:pathData="M51,51m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
     <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
-        android:pathData="M58.5,58.5L66,66" />
+        android:pathData="M59.5,59.5L67,67" />
 </vector>

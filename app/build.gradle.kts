@@ -57,4 +57,9 @@ dependencies {
 
     // Read text in photos, on the phone (bundled model, works offline)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Spot objects and describe photos, on the phone
+    implementation("com.google.mlkit:object-detection:17.0.2")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+    // Pull-to-refresh around the results pages
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 }

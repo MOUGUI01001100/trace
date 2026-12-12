@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -26,7 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,13 +46,15 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var order by remember { mutableStateOf(prefs.order) }
     var hidden by remember { mutableStateOf(prefs.hidden) }
     var first by remember { mutableStateOf(prefs.defaultEngine) }
     var lang by remember { mutableStateOf(prefs.translateLang) }
+    var instant by remember { mutableStateOf(prefs.instantUpload) }
+    val haptics = rememberHaptics()
 
     fun move(e: Engine, by: Int) {
         val list = order.toMutableList()
@@ -59,9 +65,38 @@ fun SettingsScreen(onBack: () -> Unit) {
         order = list; prefs.order = list
     }
 
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Settings", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Section("Appearance")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { m ->
+                    FilterChip(
+                        selected = Palette.mode == m,
+                        onClick = { haptics.tick(); Palette.mode = m; prefs.themeMode = m },
+                        label = { Text(m.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Accent, selectedLabelColor = OnAccent, labelColor = Ink,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            SwitchRow(
+                "Wallpaper colours",
+                "Match Trace's accent colour to your wallpaper",
+                Palette.useWallpaper,
+            ) { on -> haptics.tick(); Palette.useWallpaper = on; prefs.wallpaperColors = on }
+
+            Spacer(Modifier.height(26.dp))
+            Section("Speed")
+            SwitchRow(
+                "Start uploading right away",
+                "Begin searching as soon as you pick a photo, so results appear faster",
+                instant,
+            ) { on -> haptics.tick(); instant = on; prefs.instantUpload = on }
+
+            Spacer(Modifier.height(26.dp))
             Section("Search engines")
             Text(
                 "Tick the tabs to show, use the arrows to reorder them, and pick which one opens first.",
@@ -78,7 +113,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 // Keep at least one engine visible.
                                 if (next.size < Engine.entries.size) { hidden = next; prefs.hidden = next }
                             },
-                            colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = Bg, uncheckedColor = Muted),
+                            colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = OnAccent, uncheckedColor = Muted),
                         )
                         Text(e.title, color = Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         RadioButton(
@@ -106,7 +141,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         onClick = { lang = l; prefs.translateLang = l },
                         label = { Text(l.label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent, selectedLabelColor = Bg, labelColor = Ink,
+                            selectedContainerColor = Accent, selectedLabelColor = OnAccent, labelColor = Ink,
                         ),
                     )
                 }
@@ -119,7 +154,31 @@ fun SettingsScreen(onBack: () -> Unit) {
                     "date and all other hidden file details are left behind, so only the pixels are sent.",
                 color = Muted, fontSize = 13.sp, lineHeight = 19.sp,
             )
+
+            Spacer(Modifier.height(26.dp))
+            TextButton(onClick = { prefs.onboarded = false; onShowWelcome() }) {
+                Text("Show welcome screens again", color = Accent)
+            }
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, fontSize = 15.sp)
+            Text(subtitle, color = Muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent),
+        )
     }
 }
 

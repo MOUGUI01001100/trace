@@ -2,4 +2,7 @@
 <resources>
     <string name="widget_desc">Pick a photo and search it</string>
     <string name="tile_label">Search screenshot</string>
+    <string name="sc_camera">Camera</string>
+    <string name="sc_gallery">Gallery</string>
+    <string name="sc_last">Last search</string>
 </resources>

@@ -10,16 +10,28 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,12 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-val Bg = Color(0xFF0A0B0E)
-val Card = Color(0xFF14161C)
-val Line = Color(0x14FFFFFF)
-val Ink = Color(0xFFF2F4F8)
-val Muted = Color(0xFF8A93A6)
-val Accent = Color(0xFF9DB8FF)
 
 sealed interface SharedInput {
     class Image(val uri: Uri) : SharedInput
@@ -68,19 +74,41 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReports.install(this)
         Store.init(this)
+        Palette.load(Prefs(this))
+        Palette.refresh(this)
         enableEdgeToEdge()
         handle(intent)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Accent, onPrimary = Bg,
+            val dark = Palette.dark
+            LaunchedEffect(dark) {
+                val transparent = android.graphics.Color.TRANSPARENT
+                val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            val scheme = if (dark) {
+                darkColorScheme(
+                    primary = Accent, onPrimary = OnAccent,
                     secondaryContainer = Card, onSecondaryContainer = Ink,
                     background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted,
-                    surfaceContainer = Card,
-                ),
-            ) { TraceApp(shared, clip) }
+                    surfaceContainer = Card, surfaceContainerHigh = Card,
+                )
+            } else {
+                lightColorScheme(
+                    primary = Accent, onPrimary = OnAccent,
+                    secondaryContainer = Card, onSecondaryContainer = Ink,
+                    background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted,
+                    surfaceContainer = Card, surfaceContainerHigh = Card,
+                )
+            }
+            MaterialTheme(colorScheme = scheme) { TraceApp(shared, clip) }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Palette.refresh(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,7 +148,8 @@ class MainActivity : ComponentActivity() {
                     else -> null
                 }
             }
-            ACTION_PICK_PHOTO, ACTION_SEARCH_SCREENSHOT -> shared.value = SharedInput.Action(i.action!!)
+            ACTION_PICK_PHOTO, ACTION_SEARCH_SCREENSHOT, ACTION_OPEN_CAMERA, ACTION_LAST_SEARCH ->
+                shared.value = SharedInput.Action(i.action!!)
         }
     }
 }
@@ -131,17 +160,29 @@ private enum class After { NOTHING, SEARCH, CROP }
 fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember { Prefs(ctx) }
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     var query by remember { mutableStateOf<Query?>(null) }
+    var found by remember { mutableStateOf<List<Found>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var batchUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var batchIndex by remember { mutableIntStateOf(0) }
     var cropAfterPick by remember { mutableStateOf(false) }
+    var onboarding by remember { mutableStateOf(!prefs.onboarded) }
+    var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
     fun push(s: Screen) { stack.add(s) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+
+    // A new photo: find its objects on the phone, and (if allowed) start uploading straight away.
+    LaunchedEffect(query) {
+        found = emptyList()
+        val p = query as? Query.Photo ?: return@LaunchedEffect
+        if (prefs.instantUpload) Uploads.prefetch(p, browserUserAgent(ctx))
+        found = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5)
+    }
 
     /** Show results for [q] (replacing results already on screen) and record it in history. */
     fun openResults(q: Query, fromBatch: Boolean = false) {
@@ -169,14 +210,14 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
-    /** Camera shots, video frames, crops: turn the bitmap into a photo off the main thread, then search. */
-    fun searchBitmap(bmp: Bitmap) {
+    /** Camera shots, video frames, crops, tapped objects: make a photo off the main thread, then search. */
+    fun searchBitmap(bmp: Bitmap, popFirst: Boolean = true) {
         busy = true
         scope.launch {
             val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
             query = p
             busy = false
-            pop()
+            if (popFirst) pop()
             openResults(p)
         }
     }
@@ -221,7 +262,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
     fun pickImage() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
-    // Something arrived from outside: a share, the widget, or the Quick Settings tile.
+    // Something arrived from outside: a share, the widget, the Quick Settings tile, or an icon shortcut.
     LaunchedEffect(shared.value) {
         val s = shared.value ?: return@LaunchedEffect
         shared.value = null
@@ -230,77 +271,121 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         when (s) {
             is SharedInput.Image -> usePhoto(s.uri, After.SEARCH)
             is SharedInput.Text -> useLink(s.text)
-            is SharedInput.Action -> {
-                cropAfterPick = s.name == ACTION_SEARCH_SCREENSHOT
-                pickImage()
+            is SharedInput.Action -> when (s.name) {
+                ACTION_OPEN_CAMERA -> push(Screen.Camera)
+                ACTION_LAST_SEARCH -> {
+                    val q = Store.lastQuery()
+                    if (q == null) toast("No searches yet") else { query = q; push(Screen.Results(q)) }
+                }
+                else -> {
+                    cropAfterPick = s.name == ACTION_SEARCH_SCREENSHOT
+                    pickImage()
+                }
             }
         }
     }
 
+    if (onboarding) {
+        OnboardingScreen(onDone = { prefs.onboarded = true; onboarding = false })
+        return
+    }
+
     BackHandler(enabled = stack.size > 1) { pop() }
 
-    when (val screen = stack.last()) {
-        Screen.Home -> HomeScreen(
-            query = query,
-            busy = busy,
-            clip = clip.value,
-            act = HomeActions(
-                gallery = { pickImage() },
-                camera = { push(Screen.Camera) },
-                video = { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                link = { useLink(it) },
-                clear = { query = null },
-                search = { query?.let { openResults(it) } },
-                crop = { (query as? Query.Photo)?.let { push(Screen.Crop(it.bitmap, thenSearch = false)) } },
-                ocr = { (query as? Query.Photo)?.let { push(Screen.Ocr(it)) } },
-                clipSearch = {
-                    when (val c = clip.value) {
-                        is ClipOffer.Image -> usePhoto(c.uri, After.SEARCH)
-                        is ClipOffer.Link -> useLink(c.url)
-                        null -> Unit
-                    }
-                    clip.value = null
-                },
-                clipDismiss = { clip.value = null },
-                history = { push(Screen.History) },
-                favorites = { push(Screen.Favorites) },
-                settings = { push(Screen.Settings) },
-            ),
-        )
-        is Screen.Results -> key(screen) {
-            val total = batchUris.size
-            ResultsScreen(
-                query = screen.query,
-                onClose = { pop() },
-                onOcr = { push(Screen.Ocr(it)) },
-                batch = if (total > 1) BatchInfo(batchIndex, total) { if (!busy) loadBatch(batchIndex + 1) } else null,
+    // Screens slide in from the right going forward, and back out to the right going back.
+    AnimatedContent(
+        targetState = stack.last() to stack.size,
+        transitionSpec = {
+            val forward = targetState.second >= initialState.second
+            val dir = if (forward) 1 else -1
+            (slideInHorizontally(tween(320)) { w -> dir * w / 4 } + fadeIn(tween(260)) + scaleIn(tween(320), initialScale = 0.985f))
+                .togetherWith(slideOutHorizontally(tween(320)) { w -> -dir * w / 6 } + fadeOut(tween(200)))
+        },
+        contentKey = { it.first },
+        label = "screens",
+    ) { (screen, _) ->
+        when (screen) {
+            Screen.Home -> HomeScreen(
+                query = query,
+                busy = busy,
+                found = found,
+                clip = clip.value,
+                act = HomeActions(
+                    gallery = { pickImage() },
+                    camera = { push(Screen.Camera) },
+                    video = { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                    batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    link = { useLink(it) },
+                    clear = { query = null },
+                    search = { query?.let { openResults(it) } },
+                    crop = { (query as? Query.Photo)?.let { push(Screen.Crop(it.bitmap, thenSearch = false)) } },
+                    ocr = { (query as? Query.Photo)?.let { push(Screen.Ocr(it)) } },
+                    searchObject = { box -> (query as? Query.Photo)?.let { searchBitmap(cropTo(it.bitmap, box), popFirst = false) } },
+                    clipSearch = {
+                        when (val c = clip.value) {
+                            is ClipOffer.Image -> usePhoto(c.uri, After.SEARCH)
+                            is ClipOffer.Link -> useLink(c.url)
+                            null -> Unit
+                        }
+                        clip.value = null
+                    },
+                    clipDismiss = { clip.value = null },
+                    history = { push(Screen.History) },
+                    favorites = { push(Screen.Favorites) },
+                    settings = { push(Screen.Settings) },
+                ),
             )
+            is Screen.Results -> {
+                val total = batchUris.size
+                ResultsScreen(
+                    query = screen.query,
+                    onClose = { pop() },
+                    onOcr = { push(Screen.Ocr(it)) },
+                    batch = if (total > 1) BatchInfo(batchIndex, total) { if (!busy) loadBatch(batchIndex + 1) } else null,
+                )
+            }
+            is Screen.Crop -> CropScreen(
+                bitmap = screen.bitmap,
+                onCancel = { pop() },
+                onDone = { bmp ->
+                    if (screen.thenSearch) {
+                        searchBitmap(bmp)
+                    } else {
+                        query = photoFromBitmap(bmp)
+                        pop()
+                    }
+                },
+            )
+            is Screen.VideoFrame -> VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
+            Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
+            is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })
+            Screen.History -> HistoryScreen(
+                onBack = { pop() },
+                onOpen = { item ->
+                    val q = Store.queryOf(item)
+                    if (q == null) toast("That search is no longer available")
+                    else { query = q; batchUris = emptyList(); push(Screen.Results(q)) }
+                },
+            )
+            Screen.Favorites -> FavoritesScreen(onBack = { pop() })
+            Screen.Settings -> SettingsScreen(onBack = { pop() }, onShowWelcome = { home(); onboarding = true })
         }
-        is Screen.Crop -> CropScreen(
-            bitmap = screen.bitmap,
-            onCancel = { pop() },
-            onDone = { bmp ->
-                if (screen.thenSearch) {
-                    searchBitmap(bmp)
-                } else {
-                    query = photoFromBitmap(bmp)
-                    pop()
-                }
+    }
+
+    // Trace crashed last time: offer to send the report.
+    val report = crash
+    if (report != null) {
+        AlertDialog(
+            onDismissRequest = { CrashReports.clear(ctx); crash = null },
+            containerColor = Card,
+            title = { Text("Trace closed unexpectedly", color = Ink) },
+            text = { Text("Send a short error report so the problem can be fixed? It contains no photos.", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = { CrashReports.send(ctx, report); crash = null }) { Text("Send report", color = Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { CrashReports.clear(ctx); crash = null }) { Text("Not now", color = Muted) }
             },
         )
-        is Screen.VideoFrame -> VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
-        Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
-        is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })
-        Screen.History -> HistoryScreen(
-            onBack = { pop() },
-            onOpen = { item ->
-                val q = Store.queryOf(item)
-                if (q == null) toast("That search is no longer available")
-                else { query = q; batchUris = emptyList(); push(Screen.Results(q)) }
-            },
-        )
-        Screen.Favorites -> FavoritesScreen(onBack = { pop() })
-        Screen.Settings -> SettingsScreen(onBack = { pop() })
     }
 }

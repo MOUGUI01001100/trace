@@ -73,6 +73,26 @@ object Store {
         saveHistory()
     }
 
+    /** Remove an entry but keep its photo for a few seconds, so the deletion can be undone. */
+    fun takeHistory(id: String): Pair<Int, HistoryItem>? {
+        val i = history.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        val item = history.removeAt(i)
+        saveHistory()
+        return i to item
+    }
+
+    fun putBackHistory(index: Int, item: HistoryItem) {
+        history.add(index.coerceIn(0, history.size), item)
+        saveHistory()
+    }
+
+    /** Delete the leftover photo of an entry whose removal was not undone. */
+    fun dropFile(path: String?) {
+        if (path == null) return
+        if (history.none { it.photoPath == path } && favorites.none { it.thumbPath == path }) File(path).delete()
+    }
+
     fun clearHistory() {
         history.forEach { h -> h.photoPath?.let { File(it).delete() } }
         history.clear()
@@ -116,6 +136,22 @@ object Store {
         fav.thumbPath?.let { File(it).delete() }
         saveFavorites()
     }
+
+    fun takeFavorite(id: String): Pair<Int, Favorite>? {
+        val i = favorites.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        val fav = favorites.removeAt(i)
+        saveFavorites()
+        return i to fav
+    }
+
+    fun putBackFavorite(index: Int, fav: Favorite) {
+        favorites.add(index.coerceIn(0, favorites.size), fav)
+        saveFavorites()
+    }
+
+    /** The most recent search, for the "Last search" app shortcut. */
+    fun lastQuery(): Query? = history.firstOrNull()?.let { queryOf(it) }
 
     // ---- Files ----
 

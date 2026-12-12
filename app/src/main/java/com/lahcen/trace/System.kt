@@ -12,6 +12,8 @@ import android.widget.RemoteViews
 
 const val ACTION_PICK_PHOTO = "com.lahcen.trace.PICK_PHOTO"
 const val ACTION_SEARCH_SCREENSHOT = "com.lahcen.trace.SEARCH_SCREENSHOT"
+const val ACTION_OPEN_CAMERA = "com.lahcen.trace.OPEN_CAMERA"
+const val ACTION_LAST_SEARCH = "com.lahcen.trace.LAST_SEARCH"
 
 private fun launchIntent(ctx: Context, action: String) =
     Intent(ctx, MainActivity::class.java)

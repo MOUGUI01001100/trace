@@ -1,29 +1,38 @@
 package com.lahcen.trace
 
+import android.content.Context
+import android.content.Intent
 import android.text.format.DateUtils
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,53 +40,108 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import java.io.File
 
+/** Remove something with a "Deleted – Undo" bar instead of deleting it at once. */
+private fun CoroutineScope.undoable(
+    snackbar: SnackbarHostState,
+    message: String,
+    onUndo: () -> Unit,
+    onGone: () -> Unit,
+) = launch {
+    snackbar.currentSnackbarData?.dismiss()
+    val r = snackbar.showSnackbar(message, actionLabel = "Undo", withDismissAction = false, duration = SnackbarDuration.Short)
+    if (r == SnackbarResult.ActionPerformed) onUndo() else onGone()
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
+    val ctx = LocalContext.current
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
-        ScreenBar("History", onBack) {
-            if (Store.history.isNotEmpty()) {
-                TextButton(onClick = {
-                    if (confirmClear) { Store.clearHistory(); confirmClear = false } else confirmClear = true
-                }) { Text(if (confirmClear) "Tap again to clear" else "Clear all", color = if (confirmClear) Accent else Muted) }
+
+    fun delete(item: HistoryItem) {
+        val taken = Store.takeHistory(item.id) ?: return
+        haptics.tap()
+        scope.undoable(snackbar, "Search deleted", onUndo = { Store.putBackHistory(taken.first, taken.second) }) {
+            Store.dropFile(taken.second.photoPath)
+        }
+    }
+
+    Scaffold(
+        containerColor = Bg,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            ScreenBar("History", onBack) {
+                if (Store.history.isNotEmpty()) {
+                    TextButton(onClick = {
+                        haptics.tap()
+                        if (confirmClear) { Store.clearHistory(); confirmClear = false } else confirmClear = true
+                    }) { Text(if (confirmClear) "Tap again to clear" else "Clear all", color = if (confirmClear) Accent else Muted) }
+                }
             }
-        }
+        },
+    ) { pad ->
         if (Store.history.isEmpty()) {
-            Empty("Your searches will show up here.")
-            return@Column
+            Empty("No searches yet", "Photos and links you search will show up here.", TraceIcons.History, Modifier.padding(pad))
+            return@Scaffold
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
             items(Store.history, key = { it.id }) { item ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(item) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Thumb(item.photoPath)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            item.link ?: "Photo search",
-                            color = Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(ago(item.time), color = Muted, fontSize = 12.sp)
+                var menu by remember { mutableStateOf(false) }
+                Box(Modifier.animateItem()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { haptics.tap(); onOpen(item) },
+                                onLongClick = { haptics.longPress(); menu = true },
+                                onLongClickLabel = "More options",
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Thumb(item.photoPath, TraceIcons.Link.takeIf { item.link != null } ?: TraceIcons.Gallery)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                item.link ?: "Photo search",
+                                color = Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(ago(item.time), color = Muted, fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { haptics.tap(); menu = true }) {
+                            Icon(Icons.Default.MoreVert, "More options", tint = Muted)
+                        }
                     }
-                    IconButton(onClick = { Store.removeHistory(item.id) }) {
-                        Icon(Icons.Default.Delete, "Remove", tint = Muted)
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.align(Alignment.TopEnd)) {
+                        DropdownMenuItem(text = { Text("Search again") }, onClick = { menu = false; onOpen(item) })
+                        DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; shareHistory(ctx, item) })
+                        DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; delete(item) })
                     }
                 }
             }
@@ -85,17 +149,33 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
-        ScreenBar("Favorites", onBack)
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    fun delete(fav: Favorite) {
+        val taken = Store.takeFavorite(fav.id) ?: return
+        haptics.tap()
+        scope.undoable(snackbar, "Removed from favorites", onUndo = { Store.putBackFavorite(taken.first, taken.second) }) {
+            taken.second.thumbPath?.let { File(it).delete() }
+        }
+    }
+
+    Scaffold(
+        containerColor = Bg,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = { ScreenBar("Favorites", onBack) },
+    ) { pad ->
         if (Store.favorites.isEmpty()) {
-            Empty("Tap the star on a results page to save it here.")
-            return@Column
+            Empty("Nothing saved yet", "Tap the star on a results page to keep it here.", TraceIcons.Bookmark, Modifier.padding(pad))
+            return@Scaffold
         }
         val groups = Store.favorites.groupBy { it.collection }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
             for ((collection, favs) in groups) {
                 item(key = "h_$collection") {
                     Text(
@@ -105,21 +185,33 @@ fun FavoritesScreen(onBack: () -> Unit) {
                     )
                 }
                 items(favs, key = { it.id }) { fav ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { openInBrowser(ctx, fav.url) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Thumb(fav.thumbPath, star = true)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(fav.title, color = Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${fav.engine} · ${ago(fav.time)}", color = Muted, fontSize = 12.sp)
+                    var menu by remember { mutableStateOf(false) }
+                    Box(Modifier.animateItem()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { haptics.tap(); openInBrowser(ctx, fav.url) },
+                                    onLongClick = { haptics.longPress(); menu = true },
+                                    onLongClickLabel = "More options",
+                                )
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Thumb(fav.thumbPath, TraceIcons.Bookmark)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(fav.title, color = Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${fav.engine} · ${ago(fav.time)}", color = Muted, fontSize = 12.sp)
+                            }
+                            IconButton(onClick = { haptics.tap(); menu = true }) {
+                                Icon(Icons.Default.MoreVert, "More options", tint = Muted)
+                            }
                         }
-                        IconButton(onClick = { Store.removeFavorite(fav.id) }) {
-                            Icon(Icons.Default.Delete, "Remove", tint = Muted)
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.align(Alignment.TopEnd)) {
+                            DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; openInBrowser(ctx, fav.url) })
+                            DropdownMenuItem(text = { Text("Share link") }, onClick = { menu = false; shareLink(ctx, fav.url) })
+                            DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; delete(fav) })
                         }
                     }
                 }
@@ -128,8 +220,19 @@ fun FavoritesScreen(onBack: () -> Unit) {
     }
 }
 
+private fun shareHistory(ctx: Context, item: HistoryItem) {
+    val link = item.link
+    if (link != null) { shareLink(ctx, link); return }
+    val path = item.photoPath ?: return
+    val uri = runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(path)) }.getOrNull() ?: return
+    val send = Intent(Intent.ACTION_SEND).setType("image/jpeg")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 @Composable
-private fun Thumb(path: String?, star: Boolean = false) {
+private fun Thumb(path: String?, fallback: ImageVector) {
     var img by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) { if (path != null) img = decodeThumb(path) }
     Box(
@@ -140,15 +243,37 @@ private fun Thumb(path: String?, star: Boolean = false) {
         if (i != null) {
             Image(i, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Icon(if (star) Icons.Default.Star else Icons.Default.Search, null, tint = Muted)
+            Icon(fallback, null, tint = Muted)
         }
     }
 }
 
+/** Friendly empty state with a small illustration drawn in the theme's colours. */
 @Composable
-private fun Empty(text: String) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Muted, fontSize = 15.sp)
+private fun Empty(title: String, body: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    val accent = Accent
+    val card = Card
+    val line = Line
+    Column(
+        modifier.fillMaxSize().padding(40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(150.dp)) {
+                val w = size.width
+                drawRoundRect(card, Offset(w * 0.18f, w * 0.08f), Size(w * 0.64f, w * 0.5f), CornerRadius(26f))
+                drawRoundRect(line, Offset(w * 0.18f, w * 0.08f), Size(w * 0.64f, w * 0.5f), CornerRadius(26f), style = Stroke(3f))
+                drawRoundRect(card, Offset(w * 0.08f, w * 0.3f), Size(w * 0.84f, w * 0.6f), CornerRadius(30f))
+                drawRoundRect(line, Offset(w * 0.08f, w * 0.3f), Size(w * 0.84f, w * 0.6f), CornerRadius(30f), style = Stroke(3f))
+                drawCircle(accent.copy(alpha = 0.14f), w * 0.17f, Offset(w * 0.5f, w * 0.6f))
+            }
+            Icon(icon, null, tint = Accent, modifier = Modifier.padding(top = 26.dp).size(30.dp))
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(body, color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
 

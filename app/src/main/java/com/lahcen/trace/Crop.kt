@@ -43,6 +43,7 @@ private enum class Grab { NONE, MOVE, TL, TR, BL, BR }
 @Composable
 fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
     val img = remember(bitmap) { bitmap.asImageBitmap() }
+    val haptics = rememberHaptics()
     var area by remember { mutableStateOf(Size.Zero) }
     // Selection in image fractions (0..1).
     var sel by remember { mutableStateOf(Rect(0.1f, 0.1f, 0.9f, 0.9f)) }
@@ -65,9 +66,9 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
         f.left + r.right * f.width, f.top + r.bottom * f.height,
     )
 
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Crop", onCancel) {
-            TextButton(onClick = { sel = Rect(0f, 0f, 1f, 1f) }) { Text("Reset", color = Muted) }
+            TextButton(onClick = { haptics.tap(); sel = Rect(0f, 0f, 1f, 1f) }) { Text("Reset", color = Muted) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
             var grab by remember { mutableStateOf(Grab.NONE) }
@@ -88,6 +89,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
                                     s.contains(p) -> Grab.MOVE
                                     else -> Grab.NONE
                                 }
+                                if (grab != Grab.NONE) haptics.tick()
                             },
                             onDragEnd = { grab = Grab.NONE },
                             onDragCancel = { grab = Grab.NONE },

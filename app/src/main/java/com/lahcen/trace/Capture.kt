@@ -4,6 +4,20 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.graphics.RectF
+import androidx.camera.core.ImageAnalysis
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -96,7 +110,7 @@ fun VideoFrameScreen(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
         if (bmp != null) frame = bmp
     }
 
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Pick a frame", onCancel)
         Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
             val f = frame
@@ -136,10 +150,15 @@ private fun formatTime(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
-/** In-app viewfinder: point the camera, tap the shutter, search. Nothing is saved to the gallery. */
+/**
+ * In-app viewfinder. Objects are spotted live (on the phone) and marked with dots:
+ * tap a dot to search just that object, or tap the shutter to search the whole view.
+ * Nothing is saved to the gallery.
+ */
 @Composable
 fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
     val ctx = LocalContext.current
+    val haptics = rememberHaptics()
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -154,7 +173,34 @@ fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
     val capture = remember {
         ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
     }
+    val analysis = remember {
+        ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+    }
+    val detector = remember { liveObjectDetector() }
+    val analyzerThread = remember { Executors.newSingleThreadExecutor() }
+    var found by remember { mutableStateOf<List<Found>>(emptyList()) }
+    var frameSize by remember { mutableStateOf(IntSize(3, 4)) }
+    var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var busy by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        analysis.setAnalyzer(analyzerThread) { proxy ->
+            val rotation = proxy.imageInfo.rotationDegrees
+            val bmp = runCatching { rotate(proxy.toBitmap(), rotation) }.getOrNull()
+            if (bmp == null) { proxy.close(); return@setAnalyzer }
+            detector.process(InputImage.fromBitmap(bmp, 0))
+                .addOnSuccessListener { list ->
+                    frameSize = IntSize(bmp.width, bmp.height)
+                    found = toFound(list, bmp.width, bmp.height).take(4)
+                }
+                .addOnCompleteListener { proxy.close() }
+        }
+        onDispose {
+            analysis.clearAnalyzer()
+            detector.close()
+            analyzerThread.shutdown()
+        }
+    }
 
     DisposableEffect(granted) {
         if (!granted) return@DisposableEffect onDispose { }
@@ -164,7 +210,7 @@ fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
                 val provider = future.get()
                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
                 provider.unbindAll()
-                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
+                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
             }.onFailure {
                 Toast.makeText(ctx, "Couldn't start the camera", Toast.LENGTH_SHORT).show()
             }
@@ -172,17 +218,77 @@ fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
         onDispose { runCatching { future.get().unbindAll() } }
     }
 
+    /** Where a fraction-of-frame point lands on screen (the preview fills and centre-crops). */
+    fun toScreen(fx: Float, fy: Float): Offset {
+        val fw = frameSize.width.toFloat()
+        val fh = frameSize.height.toFloat()
+        val s = maxOf(viewSize.width / fw, viewSize.height / fh)
+        val dx = (viewSize.width - fw * s) / 2f
+        val dy = (viewSize.height - fh * s) / 2f
+        return Offset(fx * fw * s + dx, fy * fh * s + dy)
+    }
+
+    fun shoot(region: RectF?) {
+        if (busy) return
+        busy = true
+        if (region != null) haptics.success() else haptics.tap()
+        capture.takePicture(
+            ContextCompat.getMainExecutor(ctx),
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    val rotation = image.imageInfo.rotationDegrees
+                    val bmp = runCatching { rotate(image.toBitmap(), rotation) }.getOrNull()
+                    image.close()
+                    busy = false
+                    if (bmp != null) onCaptured(if (region != null) cropTo(bmp, region) else bmp)
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    busy = false
+                    haptics.reject()
+                    Toast.makeText(ctx, "Capture failed", Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (granted) {
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+            val dotRadius = with(LocalDensity.current) { 11.dp.toPx() }
+            val hit = with(LocalDensity.current) { 36.dp.toPx() }
+            val accent = Accent
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { viewSize = it }
+                    .pointerInput(Unit) {
+                        detectTapGestures { p ->
+                            val target = found.minByOrNull { f ->
+                                (toScreen(f.box.centerX(), f.box.centerY()) - p).getDistance()
+                            }
+                            if (target != null && (toScreen(target.box.centerX(), target.box.centerY()) - p).getDistance() < hit) {
+                                shoot(target.box)
+                            }
+                        }
+                    }
+                    .semantics { contentDescription = "Camera view. Tap a dot to search that object." },
+            ) {
+                found.forEach { f ->
+                    val c = toScreen(f.box.centerX(), f.box.centerY())
+                    drawCircle(Color.Black.copy(alpha = 0.25f), radius = dotRadius * 1.9f, center = c)
+                    drawCircle(Color.White, radius = dotRadius, center = c)
+                    drawCircle(accent, radius = dotRadius * 1.6f, center = c, style = Stroke(width = 2.dp.toPx()))
+                }
+            }
         } else {
             Text(
                 "Allow camera access to use the viewfinder",
-                color = Muted, modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.Center).padding(24.dp),
             )
         }
         IconButton(
-            onClick = onCancel,
+            onClick = { haptics.tap(); onCancel() },
             modifier = Modifier.statusBarsPadding().padding(8.dp).background(Color(0x66000000), CircleShape),
         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
         Column(
@@ -190,7 +296,11 @@ fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Tap to search", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+            Text(
+                if (found.isNotEmpty()) "Tap a dot to search that object" else "Tap to search",
+                color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
+                modifier = Modifier.background(Color(0x55000000), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),
+            )
             Box(
                 Modifier
                     .size(78.dp)
@@ -198,27 +308,9 @@ fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
                     .border(4.dp, Color.White, CircleShape)
                     .padding(8.dp)
                     .clip(CircleShape)
-                    .background(if (busy) Muted else Color.White)
-                    .clickable(enabled = granted && !busy) {
-                        busy = true
-                        capture.takePicture(
-                            ContextCompat.getMainExecutor(ctx),
-                            object : ImageCapture.OnImageCapturedCallback() {
-                                override fun onCaptureSuccess(image: ImageProxy) {
-                                    val rotation = image.imageInfo.rotationDegrees
-                                    val bmp = runCatching { image.toBitmap() }.getOrNull()
-                                    image.close()
-                                    busy = false
-                                    if (bmp != null) onCaptured(rotate(bmp, rotation))
-                                }
-
-                                override fun onError(exception: ImageCaptureException) {
-                                    busy = false
-                                    Toast.makeText(ctx, "Capture failed", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                        )
-                    },
+                    .background(if (busy) Color.Gray else Color.White)
+                    .semantics { contentDescription = "Shutter: search the whole view" }
+                    .clickable(enabled = granted && !busy) { shoot(null) },
             )
         }
     }

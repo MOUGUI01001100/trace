@@ -66,7 +66,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Text in photo", onBack)
         Box(
             Modifier

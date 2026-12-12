@@ -22,6 +22,11 @@ Results open inside the app (one tab per engine, each keeps its page).
 - Location and all metadata removed before upload
 - Choose, reorder and hide engines; pick the first tab
 - Offers to search an image or image link you just copied
+- Tap-to-search object dots on photos and live in the camera (on-device ML Kit)
+- "Looks like…" labels, swipe between engines, all engines preload, pull to refresh
+- Light/dark/system theme, wallpaper colours, haptics, smooth transitions, onboarding
+- Undo for deletions, long-press menus, app icon shortcuts, crash reports you choose to send
+- Play Store listing text and feature graphic in `docs/play-store/`
 
 ## How it works
 No API keys and no server. For a photo, the app shrinks it to ≤1600 px, then builds each engine's own upload form in a tiny local page and submits it — the same request the engine's website makes when you pick a file. For a link, it opens each engine's search-by-URL address.

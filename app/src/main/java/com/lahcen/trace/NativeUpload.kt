@@ -4,12 +4,31 @@ import android.webkit.CookieManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+
+/**
+ * One shared upload per photo, kept for the whole app session. Starting it early (as soon as a
+ * photo is picked) means the results are often ready the moment Search is tapped.
+ */
+object Uploads {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val byPhoto = java.util.WeakHashMap<Query.Photo, SharedUpload>()
+
+    fun forPhoto(photo: Query.Photo, userAgent: String): SharedUpload =
+        byPhoto.getOrPut(photo) { SharedUpload(scope, photo.jpeg, userAgent) }
+
+    fun prefetch(photo: Query.Photo, userAgent: String) {
+        val up = forPhoto(photo, userAgent)
+        scope.launch { runCatching { up.get() } }
+    }
+}
 
 /** Result of one Yandex upload: its results page, and the public address of the uploaded copy. */
 class YandexUpload(val resultsUrl: String, val imageUrl: String?) {
