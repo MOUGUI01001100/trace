@@ -122,6 +122,13 @@ class HomeActions(
 fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer?, act: HomeActions) {
     var link by rememberSaveable { mutableStateOf("") }
     val haptics = rememberHaptics()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val rc = Remote.config
+    val prefs = remember { Prefs(ctx) }
+    var dismissedBanner by remember { mutableStateOf(prefs.dismissedBanner) }
+    val updateUrl = rc.updateUrl
+    val installed = remember { installedBuild(ctx) }
+    val showUpdate = updateUrl != null && rc.latestBuild > installed
     val scroll = rememberScrollState()
     val cardShape = RoundedCornerShape(28.dp)
 
@@ -135,6 +142,20 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
                 .imePadding()
                 .padding(start = 20.dp, end = 20.dp, top = 84.dp, bottom = 24.dp),
         ) {
+            if (showUpdate && updateUrl != null) {
+                NoticeCard("A new version of Trace is ready", "Update") { haptics.tap(); openInBrowser(ctx, updateUrl) }
+                Spacer(Modifier.height(12.dp))
+            }
+            val banner = rc.banner
+            if (banner != null && banner.id != dismissedBanner) {
+                NoticeCard(
+                    banner.text,
+                    if (banner.url != null) "Open" else null,
+                    onDismiss = { dismissedBanner = banner.id; prefs.dismissedBanner = banner.id },
+                ) { banner.url?.let { openInBrowser(ctx, it) } }
+                Spacer(Modifier.height(12.dp))
+            }
+
             AnimatedVisibility(visible = clip != null, enter = fadeIn(), exit = fadeOut()) {
                 Column {
                     ClipBanner(clip, onSearch = { haptics.tap(); act.clipSearch() }, onDismiss = act.clipDismiss)
@@ -157,7 +178,9 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
             ) {
                 when {
                     busy -> Shimmer(Modifier.fillMaxWidth().height(260.dp), cardShape)
-                    query is Query.Photo -> PhotoWithDots(query, found) { box -> haptics.success(); act.searchObject(box) }
+                    query is Query.Photo -> PhotoWithDots(query, found, circle = rc.feature("circleToSearch")) { box ->
+                        haptics.success(); act.searchObject(box)
+                    }
                     query is Query.Link -> Column(
                         Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -175,9 +198,9 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.Default.Add, null, tint = Accent) }
                         Spacer(Modifier.height(14.dp))
-                        Text("Choose a photo", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                        Text(rc.text("chooseTitle", "Choose a photo"), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(4.dp))
-                        Text("or share one to Trace from any app", color = Muted, fontSize = 13.sp)
+                        Text(rc.text("chooseSubtitle", "or share one to Trace from any app"), color = Muted, fontSize = 13.sp)
                     }
                 }
                 if (query != null && !busy) {
@@ -195,8 +218,9 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
 
             if (query is Query.Photo && !busy) {
                 Spacer(Modifier.height(10.dp))
+                val circleHint = rc.text("circleHint", "Circle anything to search it")
                 Text(
-                    if (found.isNotEmpty()) "Circle anything to search it, or tap a dot" else "Circle anything to search it",
+                    if (found.isNotEmpty()) "$circleHint, or tap a dot" else circleHint,
                     color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -263,7 +287,7 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
             ) {
                 Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Search", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(rc.text("searchButton", "Search"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(Modifier.height(14.dp))
@@ -282,10 +306,10 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "Trace", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                        rc.text("homeTitle", "Trace"), color = Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.semantics { heading() },
                     )
-                    Text("Reverse image search", color = Muted, fontSize = 13.sp)
+                    Text(rc.text("homeSubtitle", "Reverse image search"), color = Muted, fontSize = 13.sp)
                 }
                 IconButton(onClick = { haptics.tap(); act.favorites() }) { Icon(TraceIcons.Bookmark, "Favorites", tint = Muted) }
                 IconButton(onClick = { haptics.tap(); act.history() }) { Icon(TraceIcons.History, "History", tint = Muted) }
@@ -301,7 +325,7 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
  * that part is searched. Objects found on the phone also get a dot you can tap.
  */
 @Composable
-private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, onPick: (RectF) -> Unit) {
+private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, circle: Boolean = true, onPick: (RectF) -> Unit) {
     val haptics = rememberHaptics()
     val ratio = photo.preview.width.toFloat() / photo.preview.height.coerceAtLeast(1)
     val density = LocalDensity.current
@@ -350,7 +374,8 @@ private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, onPick: (RectF
                         }
                     }
                 }
-                .pointerInput(photo) {
+                .pointerInput(photo, circle) {
+                    if (!circle) return@pointerInput
                     detectDragGestures(
                         onDragStart = { p -> selection = null; stroke = listOf(p); haptics.tick() },
                         onDrag = { change, _ ->
@@ -428,6 +453,23 @@ private fun smoothPath(points: List<Offset>): Path = Path().apply {
         quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
     }
     lineTo(points.last().x, points.last().y)
+}
+
+/** A small card for updates and announcements set in the remote settings file. */
+@Composable
+private fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, onAction: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Accent.copy(alpha = 0.12f))
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        if (action != null) TextButton(onClick = onAction) { Text(action, color = Accent, fontWeight = FontWeight.SemiBold) }
+        if (onDismiss != null) IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
+    }
 }
 
 @Composable

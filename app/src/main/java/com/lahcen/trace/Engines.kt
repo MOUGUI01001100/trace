@@ -61,9 +61,14 @@ enum class Engine(
         byUrl = { "https://yandex.com/images/search?rpt=imageview&cbir_page=sites&url=${enc(it)}" },
     );
 
-    fun linkSearch(imageUrl: String) = byUrl(imageUrl)
+    /** Remote settings can replace an engine's addresses if an engine changes its site. */
+    private fun template(kind: String): String? = Remote.config.engineUrls[this]?.get(kind)
 
-    fun uploadEndpoint() = upload()
+    fun linkSearch(imageUrl: String): String =
+        template("byUrl")?.replace("{url}", enc(imageUrl)) ?: byUrl(imageUrl)
+
+    fun uploadEndpoint(): String =
+        template("upload")?.replace("{ts}", System.currentTimeMillis().toString()) ?: upload()
 
     /** Address the local upload page pretends to live at (same site as the engine). */
     val stubUrl get() = origin + STUB_PATH
@@ -90,7 +95,7 @@ enum class Engine(
  @keyframes r{to{transform:rotate(360deg)}}
  form{display:none}
 </style></head><body><div class="s" id="s"></div><div id="m">Uploading to $title…</div>
-<form id="f" method="post" enctype="multipart/form-data" action="${upload()}"></form>
+<form id="f" method="post" enctype="multipart/form-data" action="${uploadEndpoint()}"></form>
 <script>
  const f = document.getElementById('f');
  function fail(e){ document.getElementById('s').remove();

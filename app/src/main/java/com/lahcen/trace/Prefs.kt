@@ -15,14 +15,16 @@ class Prefs(ctx: Context) {
 
     var order: List<Engine>
         get() {
-            val saved = sp.getString("order", null).orEmpty().split(",")
-                .mapNotNull { name -> Engine.entries.firstOrNull { it.name == name } }
+            val saved = sp.getString("order", null)?.split(",")
+                ?.mapNotNull { name -> Engine.entries.firstOrNull { it.name == name } }
+                ?: Remote.config.engineOrder // not customised yet: use the remote default
             return (saved + Engine.entries.filter { it !in saved }).distinct()
         }
         set(value) = sp.edit().putString("order", value.joinToString(",") { it.name }).apply()
 
     var hidden: Set<Engine>
-        get() = sp.getStringSet("hidden", emptySet()).orEmpty()
+        get() = if (!sp.contains("hidden")) Remote.config.hiddenEngines
+        else sp.getStringSet("hidden", emptySet()).orEmpty()
             .mapNotNull { name -> Engine.entries.firstOrNull { it.name == name } }.toSet()
         set(value) = sp.edit().putStringSet("hidden", value.map { it.name }.toSet()).apply()
 
@@ -44,8 +46,13 @@ class Prefs(ctx: Context) {
 
     /** Start uploading as soon as a photo is chosen, so results appear faster. */
     var instantUpload: Boolean
-        get() = sp.getBoolean("instant", true)
+        get() = sp.getBoolean("instant", Remote.config.feature("instantUploadDefault", true))
         set(value) = sp.edit().putBoolean("instant", value).apply()
+
+    /** The remote announcement the user already closed. */
+    var dismissedBanner: String
+        get() = sp.getString("banner", "").orEmpty()
+        set(value) = sp.edit().putString("banner", value).apply()
 
     var onboarded: Boolean
         get() = sp.getBoolean("onboarded", false)

@@ -1,0 +1,40 @@
+{
+  "_help": "Edit this file on GitHub and Trace picks it up when it next opens (or within ~10 min). No APK needed. Remove a key to use the app's built-in value.",
+  "accentDark": "#9DB8FF",
+  "accentLight": "#3A5FD9",
+  "texts": {
+    "homeTitle": "Trace",
+    "homeSubtitle": "Reverse image search",
+    "chooseTitle": "Choose a photo",
+    "chooseSubtitle": "or share one to Trace from any app",
+    "circleHint": "Circle anything to search it",
+    "searchButton": "Search"
+  },
+  "engineOrder": [
+    "GOOGLE",
+    "BING",
+    "YANDEX",
+    "SOURCES"
+  ],
+  "hiddenEngines": [],
+  "engineUrls": {
+    "_example": {
+      "upload": "https://example.com/upload?ts={ts}",
+      "byUrl": "https://example.com/search?url={url}"
+    }
+  },
+  "features": {
+    "objectDots": true,
+    "circleToSearch": true,
+    "summaryCard": true,
+    "swipeTabs": true,
+    "instantUploadDefault": true
+  },
+  "banner": {
+    "id": "",
+    "text": "",
+    "url": ""
+  },
+  "latestBuild": 0,
+  "updateUrl": "https://github.com/MOUGUI01001100/trace/releases/latest"
+}

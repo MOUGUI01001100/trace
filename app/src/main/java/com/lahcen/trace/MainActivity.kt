@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CrashReports.install(this)
         Store.init(this)
+        Remote.load(this)
         Palette.load(Prefs(this))
         Palette.refresh(this)
         enableEdgeToEdge()
@@ -104,6 +106,11 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = scheme) { TraceApp(shared, clip) }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch { Remote.refresh(this@MainActivity) }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -181,6 +188,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         found = emptyList()
         val p = query as? Query.Photo ?: return@LaunchedEffect
         if (prefs.instantUpload) Uploads.prefetch(p, browserUserAgent(ctx))
+        if (!Remote.config.feature("objectDots")) return@LaunchedEffect
         found = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5)
     }
 

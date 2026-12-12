@@ -253,7 +253,7 @@ fun ResultsScreen(
             }
         }
 
-        if (query is Query.Photo) SummaryCard(query, onLabel = { label ->
+        if (query is Query.Photo && Remote.config.feature("summaryCard")) SummaryCard(query, onLabel = { label ->
             haptics.tap()
             views[engine]?.loadUrl("https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(label, "UTF-8"))
         })
@@ -277,6 +277,7 @@ fun ResultsScreen(
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = engines.size,
+            userScrollEnabled = Remote.config.feature("swipeTabs"),
             key = { engines[it].name },
             modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
         ) { page ->
