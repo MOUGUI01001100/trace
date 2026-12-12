@@ -6,6 +6,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -181,12 +195,10 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
 
             if (query is Query.Photo && !busy) {
                 Spacer(Modifier.height(10.dp))
-                if (found.isNotEmpty()) {
-                    Text(
-                        "Tap a dot to search just that object",
-                        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                    )
-                }
+                Text(
+                    if (found.isNotEmpty()) "Circle anything to search it, or tap a dot" else "Circle anything to search it",
+                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     SmallAction("Crop", TraceIcons.Crop) { haptics.tap(); act.crop() }
                     SmallAction("Copy text", TraceIcons.Text) { haptics.tap(); act.ocr() }
@@ -284,13 +296,39 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
     }
 }
 
-/** The chosen photo, with a dot on each object found on the phone. Tap a dot to search that object. */
+/**
+ * The chosen photo. Like Google's "Circle to Search": draw around anything with a finger and
+ * that part is searched. Objects found on the phone also get a dot you can tap.
+ */
 @Composable
 private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, onPick: (RectF) -> Unit) {
+    val haptics = rememberHaptics()
     val ratio = photo.preview.width.toFloat() / photo.preview.height.coerceAtLeast(1)
-    val dot = with(LocalDensity.current) { 10.dp.toPx() }
-    val hit = with(LocalDensity.current) { 34.dp.toPx() }
+    val density = LocalDensity.current
+    val dot = with(density) { 10.dp.toPx() }
+    val hit = with(density) { 34.dp.toPx() }
+    val minSide = with(density) { 28.dp.toPx() }
     val accent = Accent
+
+    var stroke by remember(photo) { mutableStateOf<List<Offset>>(emptyList()) }
+    var selection by remember(photo) { mutableStateOf<Rect?>(null) }
+    var area by remember { mutableStateOf(Size.Zero) }
+    val reveal = remember(photo) { Animatable(0f) }
+
+    // After a circle is drawn: animate the selection in, then search that part.
+    LaunchedEffect(selection) {
+        val r = selection ?: return@LaunchedEffect
+        reveal.snapTo(0f)
+        reveal.animateTo(1f, tween(380))
+        delay(120)
+        if (area.width > 0f && area.height > 0f) {
+            onPick(RectF(r.left / area.width, r.top / area.height, r.right / area.width, r.bottom / area.height))
+        }
+        delay(300)
+        stroke = emptyList()
+        selection = null
+    }
+
     Box(Modifier.heightIn(max = 420.dp).aspectRatio(ratio)) {
         Image(
             bitmap = photo.preview,
@@ -298,22 +336,72 @@ private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, onPick: (RectF
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
-        if (found.isNotEmpty()) {
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(found) {
-                        detectTapGestures { p ->
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-                            val best = found.minByOrNull { (Offset(it.box.centerX() * w, it.box.centerY() * h) - p).getDistance() }
-                            if (best != null && (Offset(best.box.centerX() * w, best.box.centerY() * h) - p).getDistance() < hit) {
-                                onPick(best.box)
-                            }
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { area = it.toSize() }
+                .pointerInput(found) {
+                    detectTapGestures { p ->
+                        val w = size.width.toFloat()
+                        val h = size.height.toFloat()
+                        val best = found.minByOrNull { (Offset(it.box.centerX() * w, it.box.centerY() * h) - p).getDistance() }
+                        if (best != null && (Offset(best.box.centerX() * w, best.box.centerY() * h) - p).getDistance() < hit) {
+                            onPick(best.box)
                         }
                     }
-                    .semantics { contentDescription = "${found.size} objects found. Tap a dot to search one." },
-            ) {
+                }
+                .pointerInput(photo) {
+                    detectDragGestures(
+                        onDragStart = { p -> selection = null; stroke = listOf(p); haptics.tick() },
+                        onDrag = { change, _ ->
+                            change.consume() // keep the page from scrolling while drawing
+                            val p = change.position
+                            stroke = stroke + Offset(p.x.coerceIn(0f, size.width.toFloat()), p.y.coerceIn(0f, size.height.toFloat()))
+                        },
+                        onDragEnd = {
+                            val r = boundsOf(stroke)
+                            if (r != null && r.width >= minSide && r.height >= minSide) {
+                                haptics.success()
+                                selection = r
+                            } else {
+                                stroke = emptyList()
+                            }
+                        },
+                        onDragCancel = { stroke = emptyList() },
+                    )
+                }
+                .semantics {
+                    contentDescription = "Photo. Draw a circle around anything to search it" +
+                        if (found.isNotEmpty()) ", or tap one of ${found.size} dots." else "."
+                },
+        ) {
+            val sel = selection
+            if (sel != null) {
+                // Dim everything outside the selection, then a bright rounded frame.
+                val k = reveal.value
+                val dim = Color.Black.copy(alpha = 0.45f * k)
+                drawRect(dim, Offset.Zero, Size(size.width, sel.top))
+                drawRect(dim, Offset(0f, sel.bottom), Size(size.width, size.height - sel.bottom))
+                drawRect(dim, Offset(0f, sel.top), Size(sel.left, sel.height))
+                drawRect(dim, Offset(sel.right, sel.top), Size(size.width - sel.right, sel.height))
+                val grow = (1f - k) * 18f
+                val frame = Rect(sel.left - grow, sel.top - grow, sel.right + grow, sel.bottom + grow)
+                drawRoundRect(
+                    accent.copy(alpha = 0.35f * k), frame.topLeft, frame.size, CornerRadius(26f),
+                    style = Stroke(width = 10.dp.toPx()),
+                )
+                drawRoundRect(
+                    Color.White.copy(alpha = k), frame.topLeft, frame.size, CornerRadius(26f),
+                    style = Stroke(width = 3.dp.toPx()),
+                )
+            }
+            if (stroke.size > 1) {
+                val path = smoothPath(stroke)
+                val fade = if (sel != null) 1f - reveal.value else 1f
+                drawPath(path, accent.copy(alpha = 0.35f * fade), style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, Color.White.copy(alpha = 0.95f * fade), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            if (sel == null && stroke.isEmpty()) {
                 found.forEach { f ->
                     val c = Offset(f.box.centerX() * size.width, f.box.centerY() * size.height)
                     drawCircle(Color.Black.copy(alpha = 0.25f), radius = dot * 1.9f, center = c)
@@ -323,6 +411,23 @@ private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, onPick: (RectF
             }
         }
     }
+}
+
+/** The smallest rectangle around the drawn points. */
+private fun boundsOf(points: List<Offset>): Rect? {
+    if (points.size < 3) return null
+    return Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
+}
+
+/** A smooth line through the finger's points (midpoint curves), so the circle looks hand-drawn, not jagged. */
+private fun smoothPath(points: List<Offset>): Path = Path().apply {
+    moveTo(points[0].x, points[0].y)
+    for (i in 1 until points.size) {
+        val prev = points[i - 1]
+        val cur = points[i]
+        quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+    }
+    lineTo(points.last().x, points.last().y)
 }
 
 @Composable
