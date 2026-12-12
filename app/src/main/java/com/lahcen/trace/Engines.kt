@@ -11,6 +11,8 @@ enum class Upload {
     YANDEX_JSON,
     /** Search the public copy of the photo that the Yandex upload created, by its link. */
     VIA_HOSTED,
+    /** Yandex's "sites" page for the same upload: where the image appears online. */
+    YANDEX_SOURCES,
 }
 
 /** A reverse-image search engine: how to upload a photo to it, and how to search an image link. */
@@ -44,13 +46,19 @@ enum class Engine(
     YANDEX(
         "Yandex",
         "https://yandex.com/",
-        {
-            "https://yandex.com/images/search?rpt=imageview&format=json&request=" +
-                enc("""{"blocks":[{"block":"b-page_type_search-by-image__link"}]}""")
-        },
+        { yandexEndpoint() },
         field = "upfile",
         mode = Upload.YANDEX_JSON,
         byUrl = { "https://yandex.com/images/search?rpt=imageview&url=${enc(it)}" },
+    ),
+    /** Find the original source: the pages and sites where this image appears. */
+    SOURCES(
+        "Sources",
+        "https://yandex.com/",
+        { yandexEndpoint() },
+        field = "upfile",
+        mode = Upload.YANDEX_SOURCES,
+        byUrl = { "https://yandex.com/images/search?rpt=imageview&cbir_page=sites&url=${enc(it)}" },
     );
 
     fun linkSearch(imageUrl: String) = byUrl(imageUrl)
@@ -70,7 +78,7 @@ enum class Engine(
             .entries.joinToString("") { (k, v) -> "add('$k','$v');" }
         val send = when (mode) {
             Upload.FORM -> "f.submit();"
-            Upload.YANDEX_JSON, Upload.VIA_HOSTED -> ""  // handled by the app itself (NativeUpload.kt)
+            Upload.YANDEX_JSON, Upload.VIA_HOSTED, Upload.YANDEX_SOURCES -> ""  // handled by the app itself (NativeUpload.kt)
         }
         return """
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -122,3 +130,7 @@ enum class Engine(
 }
 
 private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+private fun yandexEndpoint(): String =
+    "https://yandex.com/images/search?rpt=imageview&format=json&request=" +
+        enc("""{"blocks":[{"block":"b-page_type_search-by-image__link"}]}""")

@@ -4,6 +4,20 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.view.ViewGroup
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import java.net.URLEncoder
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -23,8 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,16 +67,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
+/** Shown on the results screen while working through several photos. */
+class BatchInfo(val index: Int, val total: Int, val onNext: () -> Unit)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ResultsScreen(query: Query, onClose: () -> Unit) {
+fun ResultsScreen(
+    query: Query,
+    onClose: () -> Unit,
+    onOcr: (Query.Photo) -> Unit,
+    batch: BatchInfo? = null,
+) {
     val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
+    val engines = remember { prefs.visibleEngines() }
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
     val upload = remember(query) {
         (query as? Query.Photo)?.let { SharedUpload(scope, it.jpeg, browserUserAgent(ctx)) }
     }
-    var engine by rememberSaveable { mutableStateOf(Engine.GOOGLE) }
+    var engine by rememberSaveable { mutableStateOf(prefs.firstEngine()) }
     val progress = remember { mutableStateMapOf<Engine, Int>() }
     val views = remember { mutableMapOf<Engine, WebView>() }
+    var menu by remember { mutableStateOf(false) }
+    var saveDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { scope.cancel(); views.values.forEach { it.destroy() }; views.clear() }
@@ -72,6 +97,12 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
 
     fun viewFor(e: Engine): WebView = views.getOrPut(e) {
         makeWebView(ctx) { progress[e] = it }.also { start(it, e, query, scope, upload) }
+    }
+
+    fun withPage(action: (String) -> Unit) {
+        val url = currentUrl(views[engine])
+        if (url == null) Toast.makeText(ctx, "Wait for the results to load", Toast.LENGTH_SHORT).show()
+        else action(url)
     }
 
     BackHandler {
@@ -92,30 +123,56 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
                 color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { views[engine]?.let { upload?.reset(); start(it, engine, query, scope, upload) } }) {
-                Icon(Icons.Default.Refresh, "Search again", tint = Muted)
+            IconButton(onClick = { withPage { saveDialog = true } }) {
+                Icon(Icons.Default.Star, "Save to favorites", tint = Accent)
             }
-            IconButton(onClick = { currentUrl(views[engine])?.let { shareLink(ctx, it) } }) {
-                Icon(Icons.Default.Share, "Share results", tint = Muted)
-            }
-            TextButton(onClick = { currentUrl(views[engine])?.let { openInBrowser(ctx, it) } }) {
-                Text("Browser", color = Accent)
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Default.MoreVert, "More", tint = Muted)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Search again") },
+                        onClick = {
+                            menu = false
+                            views[engine]?.let { upload?.reset(); start(it, engine, query, scope, upload) }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Translate page (${prefs.translateLang.label})") },
+                        onClick = { menu = false; withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } },
+                    )
+                    if (query is Query.Photo) {
+                        DropdownMenuItem(
+                            text = { Text("Copy text from photo") },
+                            onClick = { menu = false; onOcr(query) },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Share link") },
+                        onClick = { menu = false; withPage { shareLink(ctx, it) } },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Open in browser") },
+                        onClick = { menu = false; withPage { openInBrowser(ctx, it) } },
+                    )
+                }
             }
         }
 
         TabRow(
-            selectedTabIndex = engine.ordinal,
+            selectedTabIndex = engines.indexOf(engine).coerceAtLeast(0),
             containerColor = Bg,
             contentColor = Accent,
             divider = {},
         ) {
-            Engine.entries.forEach { e ->
+            engines.forEach { e ->
                 Tab(
                     selected = e == engine,
                     onClick = { engine = e },
                     selectedContentColor = Ink,
                     unselectedContentColor = Muted,
-                    text = { Text(e.title, fontSize = 14.sp) },
+                    text = { Text(e.title, fontSize = 13.sp, maxLines = 1) },
                 )
             }
         }
@@ -132,6 +189,21 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
             Spacer(Modifier.fillMaxWidth().height(2.dp).background(Line))
         }
 
+        if (batch != null) {
+            Row(
+                Modifier.fillMaxWidth().background(Card).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Photo ${batch.index + 1} of ${batch.total}",
+                    color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                )
+                if (batch.index < batch.total - 1) {
+                    TextButton(onClick = batch.onNext) { Text("Next photo", color = Accent) }
+                }
+            }
+        }
+
         key(engine) {
             AndroidView(
                 factory = { viewFor(engine).also { (it.parent as? ViewGroup)?.removeView(it) } },
@@ -139,7 +211,68 @@ fun ResultsScreen(query: Query, onClose: () -> Unit) {
             )
         }
     }
+
+    if (saveDialog) {
+        var name by remember { mutableStateOf(Store.collections().firstOrNull() ?: "Saved") }
+        val existing = remember { Store.collections() }
+        AlertDialog(
+            onDismissRequest = { saveDialog = false },
+            containerColor = Card,
+            title = { Text("Save to favorites", color = Ink) },
+            text = {
+                Column {
+                    if (existing.isNotEmpty()) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            existing.forEach { c ->
+                                FilterChip(
+                                    selected = c == name,
+                                    onClick = { name = c },
+                                    label = { Text(c) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        label = { Text("Collection") },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val wv = views[engine]
+                    val url = currentUrl(wv)
+                    if (url != null) {
+                        Store.addFavorite(
+                            title = wv?.title?.takeIf { it.isNotBlank() } ?: engine.title,
+                            url = url,
+                            engine = engine,
+                            collection = name.trim().ifEmpty { "Saved" },
+                            photo = query as? Query.Photo,
+                        )
+                        Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show()
+                    }
+                    saveDialog = false
+                }) { Text("Save", color = Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveDialog = false }) { Text("Cancel", color = Muted) }
+            },
+        )
+    }
 }
+
+fun translatePageUrl(url: String, lang: TranslateLang): String =
+    "https://translate.google.com/translate?sl=auto&tl=${lang.code}&u=" + URLEncoder.encode(url, "UTF-8")
+
+fun translateTextUrl(text: String, lang: TranslateLang): String =
+    "https://translate.google.com/?sl=auto&tl=${lang.code}&op=translate&text=" + URLEncoder.encode(text.take(4000), "UTF-8")
 
 private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, upload: SharedUpload?) {
     when (q) {
@@ -154,6 +287,7 @@ private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, uploa
                     val url = when (e.mode) {
                         Upload.VIA_HOSTED -> up.imageUrl?.let { e.linkSearch(it) }
                             ?: throw IllegalStateException("No public copy of the photo to search")
+                        Upload.YANDEX_SOURCES -> up.sourcesUrl
                         else -> up.resultsUrl
                     }
                     runCatching { wv.loadUrl(url) }
@@ -192,13 +326,13 @@ private fun canGoBackSafely(wv: WebView): Boolean {
 
 private fun currentUrl(wv: WebView?): String? = wv?.url?.takeUnless { isStub(it) }
 
-private fun openInBrowser(ctx: Context, url: String) {
+fun openInBrowser(ctx: Context, url: String) {
     runCatching {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 
-private fun shareLink(ctx: Context, url: String) {
+fun shareLink(ctx: Context, url: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
     ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

@@ -1,0 +1,162 @@
+package com.lahcen.trace
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.asImageBitmap
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+/** One past search. Photo searches keep their JPEG so they can be searched again. */
+class HistoryItem(val id: String, val time: Long, val photoPath: String?, val link: String?)
+
+/** A saved results page, filed under a collection name. */
+class Favorite(
+    val id: String,
+    val time: Long,
+    val title: String,
+    val url: String,
+    val engine: String,
+    val collection: String,
+    val thumbPath: String?,
+)
+
+/** History and favorites, stored as small JSON files in the app's private storage. */
+object Store {
+    private const val MAX_HISTORY = 100
+
+    private lateinit var dir: File
+    private val historyFile get() = File(dir, "history.json")
+    private val favoritesFile get() = File(dir, "favorites.json")
+
+    val history = mutableStateListOf<HistoryItem>()
+    val favorites = mutableStateListOf<Favorite>()
+
+    fun init(ctx: Context) {
+        if (::dir.isInitialized) return
+        dir = File(ctx.filesDir, "store").apply { mkdirs() }
+        history.clear(); history.addAll(readHistory())
+        favorites.clear(); favorites.addAll(readFavorites())
+    }
+
+    // ---- History ----
+
+    fun addHistory(q: Query) {
+        val id = UUID.randomUUID().toString()
+        val item = when (q) {
+            is Query.Photo -> {
+                val f = File(dir, "h_$id.jpg")
+                runCatching { f.writeBytes(q.jpeg) }
+                HistoryItem(id, System.currentTimeMillis(), f.absolutePath, null)
+            }
+            is Query.Link -> {
+                history.firstOrNull { it.link == q.url }?.let { removeHistory(it.id) }
+                HistoryItem(id, System.currentTimeMillis(), null, q.url)
+            }
+        }
+        history.add(0, item)
+        while (history.size > MAX_HISTORY) {
+            val old = history.removeAt(history.lastIndex)
+            old.photoPath?.let { File(it).delete() }
+        }
+        saveHistory()
+    }
+
+    fun removeHistory(id: String) {
+        val item = history.firstOrNull { it.id == id } ?: return
+        history.remove(item)
+        item.photoPath?.let { File(it).delete() }
+        saveHistory()
+    }
+
+    fun clearHistory() {
+        history.forEach { h -> h.photoPath?.let { File(it).delete() } }
+        history.clear()
+        saveHistory()
+    }
+
+    /** Rebuild the search from a history entry. */
+    fun queryOf(item: HistoryItem): Query? {
+        item.link?.let { return Query.Link(it) }
+        val path = item.photoPath ?: return null
+        val f = File(path)
+        if (!f.exists()) return null
+        val bytes = f.readBytes()
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        return Query.Photo(bytes, bmp.asImageBitmap())
+    }
+
+    // ---- Favorites ----
+
+    fun collections(): List<String> = favorites.map { it.collection }.distinct()
+
+    fun addFavorite(title: String, url: String, engine: Engine, collection: String, photo: Query.Photo?) {
+        val id = UUID.randomUUID().toString()
+        val thumb = photo?.let { p ->
+            val f = File(dir, "f_$id.jpg")
+            runCatching {
+                val src = p.bitmap
+                val s = minOf(1f, 320f / maxOf(src.width, src.height))
+                val small = Bitmap.createScaledBitmap(src, (src.width * s).toInt().coerceAtLeast(1), (src.height * s).toInt().coerceAtLeast(1), true)
+                FileOutputStream(f).use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                f.absolutePath
+            }.getOrNull()
+        }
+        favorites.add(0, Favorite(id, System.currentTimeMillis(), title, url, engine.title, collection, thumb))
+        saveFavorites()
+    }
+
+    fun removeFavorite(id: String) {
+        val fav = favorites.firstOrNull { it.id == id } ?: return
+        favorites.remove(fav)
+        fav.thumbPath?.let { File(it).delete() }
+        saveFavorites()
+    }
+
+    // ---- Files ----
+
+    private fun saveHistory() {
+        val arr = JSONArray()
+        history.forEach { h ->
+            arr.put(JSONObject().put("id", h.id).put("time", h.time).put("photo", h.photoPath ?: "").put("link", h.link ?: ""))
+        }
+        runCatching { historyFile.writeText(arr.toString()) }
+    }
+
+    private fun readHistory(): List<HistoryItem> = runCatching {
+        val arr = JSONArray(historyFile.readText())
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            HistoryItem(
+                o.getString("id"), o.getLong("time"),
+                o.optString("photo").ifEmpty { null }, o.optString("link").ifEmpty { null },
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveFavorites() {
+        val arr = JSONArray()
+        favorites.forEach { f ->
+            arr.put(
+                JSONObject().put("id", f.id).put("time", f.time).put("title", f.title).put("url", f.url)
+                    .put("engine", f.engine).put("collection", f.collection).put("thumb", f.thumbPath ?: "")
+            )
+        }
+        runCatching { favoritesFile.writeText(arr.toString()) }
+    }
+
+    private fun readFavorites(): List<Favorite> = runCatching {
+        val arr = JSONArray(favoritesFile.readText())
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Favorite(
+                o.getString("id"), o.getLong("time"), o.optString("title"), o.getString("url"),
+                o.optString("engine"), o.optString("collection").ifEmpty { "Saved" }, o.optString("thumb").ifEmpty { null },
+            )
+        }
+    }.getOrDefault(emptyList())
+}

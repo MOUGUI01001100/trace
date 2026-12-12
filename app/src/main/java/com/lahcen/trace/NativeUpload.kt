@@ -11,12 +11,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/**
- * Uploads the photo to Yandex straight from the app (not from inside the web page),
- * and returns the address of the results page to open.
- */
 /** Result of one Yandex upload: its results page, and the public address of the uploaded copy. */
-class YandexUpload(val resultsUrl: String, val imageUrl: String?)
+class YandexUpload(val resultsUrl: String, val imageUrl: String?) {
+    /** The "sites" view of the same upload: pages where the image appears. */
+    val sourcesUrl: String
+        get() = resultsUrl.replace("cbir_page=similar", "cbir_page=sites")
+            .let { if (it.contains("cbir_page=sites")) it else "$it&cbir_page=sites" }
+}
 
 /** Uploads the photo to Yandex once and shares the result between tabs (Yandex and Bing). */
 class SharedUpload(private val scope: CoroutineScope, private val jpeg: ByteArray, private val userAgent: String) {
@@ -31,6 +32,7 @@ class SharedUpload(private val scope: CoroutineScope, private val jpeg: ByteArra
     fun reset() { job = null }
 }
 
+/** Uploads the photo to Yandex straight from the app and reads back where its results live. */
 suspend fun yandexUpload(jpeg: ByteArray, userAgent: String): YandexUpload = withContext(Dispatchers.IO) {
     val endpoint = Engine.YANDEX.uploadEndpoint()
     val boundary = "----TraceBoundary${System.nanoTime()}"
