@@ -3,6 +3,7 @@ package com.lahcen.trace
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -56,7 +57,8 @@ sealed interface SharedInput {
 /** The app's screens. The last one in the stack is the one showing. */
 sealed interface Screen {
     data object Home : Screen
-    class Results(val query: Query) : Screen
+    /** [source] + [region]: when only a circled part is searched, the whole photo and where the part is. */
+    class Results(val query: Query, val source: Query.Photo? = null, val region: RectF? = null) : Screen
     class Crop(val bitmap: Bitmap, val thenSearch: Boolean) : Screen
     class VideoFrame(val uri: Uri) : Screen
     data object Camera : Screen
@@ -171,6 +173,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     var query by remember { mutableStateOf<Query?>(null) }
     var found by remember { mutableStateOf<List<Found>>(emptyList()) }
+    /** The part of the photo last circled or tapped. The photo itself stays whole. */
+    var highlight by remember { mutableStateOf<RectF?>(null) }
     var busy by remember { mutableStateOf(false) }
     var batchUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var batchIndex by remember { mutableIntStateOf(0) }
@@ -186,6 +190,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     // A new photo: find its objects on the phone, and (if allowed) start uploading straight away.
     LaunchedEffect(query) {
         found = emptyList()
+        highlight = null
         val p = query as? Query.Photo ?: return@LaunchedEffect
         if (prefs.instantUpload) Uploads.prefetch(p, browserUserAgent(ctx))
         if (!Remote.config.feature("objectDots")) return@LaunchedEffect
@@ -193,10 +198,20 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     /** Show results for [q] (replacing results already on screen) and record it in history. */
-    fun openResults(q: Query, fromBatch: Boolean = false) {
+    fun openResults(q: Query, fromBatch: Boolean = false, source: Query.Photo? = null, region: RectF? = null) {
         if (!fromBatch) batchUris = emptyList()
         Store.addHistory(q)
-        if (stack.last() is Screen.Results) stack[stack.lastIndex] = Screen.Results(q) else push(Screen.Results(q))
+        val s = Screen.Results(q, source, region)
+        if (stack.last() is Screen.Results) stack[stack.lastIndex] = s else push(s)
+    }
+
+    /** Search only [box] of [photo], keeping the whole photo on the home screen with that part highlighted. */
+    fun searchRegion(photo: Query.Photo, box: RectF) {
+        highlight = box
+        scope.launch {
+            val part = withContext(Dispatchers.Default) { photoFromBitmap(cropTo(photo.bitmap, box)) }
+            openResults(part, source = photo, region = box)
+        }
     }
 
     fun usePhoto(uri: Uri, after: After) {
@@ -317,6 +332,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 query = query,
                 busy = busy,
                 found = found,
+                highlight = highlight,
                 clip = clip.value,
                 act = HomeActions(
                     gallery = { pickImage() },
@@ -325,10 +341,15 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     link = { useLink(it) },
                     clear = { query = null },
-                    search = { query?.let { openResults(it) } },
+                    search = {
+                        val q = query
+                        val h = highlight
+                        if (q is Query.Photo && h != null) searchRegion(q, h) else q?.let { openResults(it) }
+                    },
                     crop = { (query as? Query.Photo)?.let { push(Screen.Crop(it.bitmap, thenSearch = false)) } },
                     ocr = { (query as? Query.Photo)?.let { push(Screen.Ocr(it)) } },
-                    searchObject = { box -> (query as? Query.Photo)?.let { searchBitmap(cropTo(it.bitmap, box), popFirst = false) } },
+                    searchObject = { box -> (query as? Query.Photo)?.let { searchRegion(it, box) } },
+                    clearHighlight = { highlight = null },
                     clipSearch = {
                         when (val c = clip.value) {
                             is ClipOffer.Image -> usePhoto(c.uri, After.SEARCH)
@@ -347,6 +368,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 val total = batchUris.size
                 ResultsScreen(
                     query = screen.query,
+                    source = screen.source,
+                    region = screen.region,
                     onClose = { pop() },
                     onOcr = { push(Screen.Ocr(it)) },
                     batch = if (total > 1) BatchInfo(batchIndex, total) { if (!busy) loadBatch(batchIndex + 1) } else null,

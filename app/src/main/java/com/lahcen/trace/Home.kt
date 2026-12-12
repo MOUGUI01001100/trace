@@ -111,6 +111,7 @@ class HomeActions(
     val crop: () -> Unit,
     val ocr: () -> Unit,
     val searchObject: (RectF) -> Unit,
+    val clearHighlight: () -> Unit,
     val clipSearch: () -> Unit,
     val clipDismiss: () -> Unit,
     val history: () -> Unit,
@@ -119,7 +120,7 @@ class HomeActions(
 )
 
 @Composable
-fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer?, act: HomeActions) {
+fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: RectF?, clip: ClipOffer?, act: HomeActions) {
     var link by rememberSaveable { mutableStateOf("") }
     val haptics = rememberHaptics()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -178,7 +179,7 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
             ) {
                 when {
                     busy -> Shimmer(Modifier.fillMaxWidth().height(260.dp), cardShape)
-                    query is Query.Photo -> PhotoWithDots(query, found, circle = rc.feature("circleToSearch")) { box ->
+                    query is Query.Photo -> PhotoWithDots(query, found, highlight, onClearHighlight = act.clearHighlight, circle = rc.feature("circleToSearch")) { box ->
                         haptics.success(); act.searchObject(box)
                     }
                     query is Query.Link -> Column(
@@ -325,7 +326,14 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, clip: ClipOffer
  * that part is searched. Objects found on the phone also get a dot you can tap.
  */
 @Composable
-private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, circle: Boolean = true, onPick: (RectF) -> Unit) {
+private fun PhotoWithDots(
+    photo: Query.Photo,
+    found: List<Found>,
+    highlight: RectF?,
+    onClearHighlight: () -> Unit,
+    circle: Boolean = true,
+    onPick: (RectF) -> Unit,
+) {
     val haptics = rememberHaptics()
     val ratio = photo.preview.width.toFloat() / photo.preview.height.coerceAtLeast(1)
     val density = LocalDensity.current
@@ -350,7 +358,7 @@ private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, circle: Boolea
         }
         delay(300)
         stroke = emptyList()
-        selection = null
+        selection = null // the highlight passed in by the app keeps the part outlined
     }
 
     Box(Modifier.heightIn(max = 420.dp).aspectRatio(ratio)) {
@@ -364,13 +372,17 @@ private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, circle: Boolea
             Modifier
                 .fillMaxSize()
                 .onSizeChanged { area = it.toSize() }
-                .pointerInput(found) {
+                .pointerInput(found, highlight) {
                     detectTapGestures { p ->
                         val w = size.width.toFloat()
                         val h = size.height.toFloat()
                         val best = found.minByOrNull { (Offset(it.box.centerX() * w, it.box.centerY() * h) - p).getDistance() }
-                        if (best != null && (Offset(best.box.centerX() * w, best.box.centerY() * h) - p).getDistance() < hit) {
+                        if (best != null && highlight == null &&
+                            (Offset(best.box.centerX() * w, best.box.centerY() * h) - p).getDistance() < hit
+                        ) {
                             onPick(best.box)
+                        } else if (highlight != null) {
+                            onClearHighlight() // tap the photo to clear the selection
                         }
                     }
                 }
@@ -400,10 +412,13 @@ private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, circle: Boolea
                         if (found.isNotEmpty()) ", or tap one of ${found.size} dots." else "."
                 },
         ) {
-            val sel = selection
+            // While drawing/animating use the live selection; afterwards keep the last searched part outlined.
+            val sel = selection ?: highlight?.let {
+                Rect(it.left * size.width, it.top * size.height, it.right * size.width, it.bottom * size.height)
+            }
             if (sel != null) {
                 // Dim everything outside the selection, then a bright rounded frame.
-                val k = reveal.value
+                val k = if (selection != null) reveal.value else 1f
                 val dim = Color.Black.copy(alpha = 0.45f * k)
                 drawRect(dim, Offset.Zero, Size(size.width, sel.top))
                 drawRect(dim, Offset(0f, sel.bottom), Size(size.width, size.height - sel.bottom))
@@ -422,7 +437,7 @@ private fun PhotoWithDots(photo: Query.Photo, found: List<Found>, circle: Boolea
             }
             if (stroke.size > 1) {
                 val path = smoothPath(stroke)
-                val fade = if (sel != null) 1f - reveal.value else 1f
+                val fade = if (selection != null) 1f - reveal.value else 1f
                 drawPath(path, accent.copy(alpha = 0.35f * fade), style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(path, Color.White.copy(alpha = 0.95f * fade), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }

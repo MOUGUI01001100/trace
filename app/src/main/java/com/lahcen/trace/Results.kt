@@ -100,6 +100,8 @@ fun ResultsScreen(
     onClose: () -> Unit,
     onOcr: (Query.Photo) -> Unit,
     batch: BatchInfo? = null,
+    source: Query.Photo? = null,
+    region: android.graphics.RectF? = null,
 ) {
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
@@ -253,7 +255,7 @@ fun ResultsScreen(
             }
         }
 
-        if (query is Query.Photo && Remote.config.feature("summaryCard")) SummaryCard(query, onLabel = { label ->
+        if (query is Query.Photo && Remote.config.feature("summaryCard")) SummaryCard(query, source, region, onLabel = { label ->
             haptics.tap()
             views[engine]?.loadUrl("https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(label, "UTF-8"))
         })
@@ -347,7 +349,12 @@ fun ResultsScreen(
 
 /** "Looks like…" card: on-device labels for the photo; tap one to search that word. */
 @Composable
-private fun SummaryCard(photo: Query.Photo, onLabel: (String) -> Unit) {
+private fun SummaryCard(
+    photo: Query.Photo,
+    source: Query.Photo?,
+    region: android.graphics.RectF?,
+    onLabel: (String) -> Unit,
+) {
     var labels by remember(photo) { mutableStateOf<List<String>?>(null) }
     var hidden by remember(photo) { mutableStateOf(false) }
     LaunchedEffect(photo) { labels = runCatching { labelImage(photo.bitmap) }.getOrDefault(emptyList()) }
@@ -358,10 +365,26 @@ private fun SummaryCard(photo: Query.Photo, onLabel: (String) -> Unit) {
             .clip(RoundedCornerShape(18.dp)).background(Card).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(
-            photo.preview, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-        )
+        if (source != null && region != null) {
+            // The whole photo, with the searched part outlined.
+            val accent = Accent
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))) {
+                Image(source.preview, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val r = androidx.compose.ui.geometry.Rect(
+                        region.left * size.width, region.top * size.height,
+                        region.right * size.width, region.bottom * size.height,
+                    )
+                    drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f))
+                    drawRect(accent, r.topLeft, r.size, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+                }
+            }
+        } else {
+            Image(
+                photo.preview, null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+            )
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text("Looks like", color = Muted, fontSize = 11.sp)
