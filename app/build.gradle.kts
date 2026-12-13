@@ -62,4 +62,6 @@ dependencies {
     implementation("com.google.mlkit:image-labeling:17.0.9")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    // Real background blur for Liquid Glass (RenderEffect on Android 12+)
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
 }

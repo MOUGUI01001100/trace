@@ -180,6 +180,12 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
             AppStyle.CL_NAV -> HomeClNav(s, act, ui)
             AppStyle.CL_GRID -> HomeClGrid(s, act, ui)
             AppStyle.CL_SELECT -> HomeClSelect(s, act, ui)
+            AppStyle.IOS_TABS -> HomeIosTabs(s, act, ui)
+            AppStyle.IOS_LIBRARY -> HomeIosLibrary(s, act, ui)
+            AppStyle.IOS_CIRCLE -> HomeIosCircle(s, act, ui)
+            AppStyle.IOS_SHEET -> HomeIosSheet(s, act, ui)
+            AppStyle.IOS_TODAY -> HomeIosToday(s, act, ui)
+            AppStyle.IOS_GRID -> HomeIosGrid(s, act, ui)
         }
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })
