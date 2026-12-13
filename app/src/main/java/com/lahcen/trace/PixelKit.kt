@@ -19,6 +19,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -84,8 +86,8 @@ fun pxActive(s: HomeState): Boolean = s.query != null || s.busy
 fun timeAgo(t: Long): String =
     DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
-fun itemTitle(item: HistoryItem): String = item.label ?:
-    item.link?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() ?: "Image link" } ?: "Photo search"
+fun itemTitle(item: HistoryItem): String = item.label?.takeIf { it != "-" } ?:
+    item.link?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() ?: "Image link" } ?: "Photo"
 
 fun todayCount(): Int = Store.history.count { DateUtils.isToday(it.time) }
 
@@ -115,7 +117,7 @@ fun PxHome(s: HomeState, act: HomeActions, content: @Composable BoxScope.() -> U
 fun PxTop(
     title: String,
     act: HomeActions,
-    subtitle: String? = Remote.config.text("homeSubtitle", "Reverse image search"),
+    subtitle: String? = null,
     saved: Boolean = true,
     history: Boolean = false,
     size: Int = 32,
@@ -130,7 +132,7 @@ fun PxTop(
         if (history) SpringIcon(TraceIcons.History, "History", { haptics.tap(); act.history() }, cs.onSurfaceVariant, Color.Transparent)
         if (saved) SpringIcon(TraceIcons.Bookmark, "Saved", { haptics.tap(); act.favorites() }, cs.onSurfaceVariant, Color.Transparent)
         Spacer(Modifier.width(4.dp))
-        SpringIcon(Icons.Default.Settings, "Settings", { haptics.tap(); act.settings() }, cs.onSecondaryContainer, cs.secondaryContainer)
+        SpringIcon(Icons.Default.Settings, "Settings", { haptics.tap(); act.settings() }, cs.onSurfaceVariant, Color.Transparent)
     }
 }
 
@@ -243,12 +245,35 @@ fun PxRecentList(act: HomeActions, limit: Int = 3, items: List<HistoryItem> = St
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(itemTitle(item), color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text((if (item.link != null) "Link · " else "Photo · ") + timeAgo(item.time), color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    Text(timeAgo(item.time), color = cs.onSurfaceVariant, fontSize = 13.sp)
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
             }
         }
     }
+}
+
+/** A small hint card (fills the space while history is short). */
+@Composable
+fun PxTip(text: String = "Tip: share any picture to Trace from another app to search it right away.") {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainerLow).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(cs.tertiaryContainer), contentAlignment = Alignment.Center) {
+            Icon(TraceIcons.Lens, null, tint = cs.onTertiaryContainer, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(text, color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp)
+    }
+}
+
+/** Gentle Expressive press: the element sinks a little with a spring while pressed. */
+@Composable
+fun Modifier.pressSpring(source: MutableInteractionSource): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "press")
+    return this.graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 /** Shown where recent searches would be, before the first one. */

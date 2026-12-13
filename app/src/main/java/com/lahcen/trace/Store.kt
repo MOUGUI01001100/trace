@@ -75,6 +75,9 @@ object Store {
         return id
     }
 
+    /** Photo searches that still have no name (made before naming existed). */
+    fun unnamedPhotos(): List<HistoryItem> = history.filter { it.photoPath != null && it.label == null }.take(40)
+
     /** Give a photo search its on-device name. */
     fun setLabel(id: String, label: String) {
         val i = history.indexOfFirst { it.id == id }

@@ -213,6 +213,19 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     var batchUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var batchIndex by remember { mutableIntStateOf(0) }
     var cropAfterPick by remember { mutableStateOf(false) }
+    // Name older photo searches once, in the background, so Recent never shows "Photo search" twice.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            Store.unnamedPhotos().forEach { item ->
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                val bmp = runCatching { android.graphics.BitmapFactory.decodeFile(item.photoPath, opts) }.getOrNull() ?: return@forEach
+                val name = runCatching { labelImage(bmp) }.getOrNull()?.firstOrNull()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    Store.setLabel(item.id, name?.replaceFirstChar { it.uppercase() } ?: "-")
+                }
+            }
+        }
+    }
     var onboarding by remember { mutableStateOf(!prefs.onboarded) }
     var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
 
