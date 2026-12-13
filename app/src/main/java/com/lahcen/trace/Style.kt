@@ -66,9 +66,9 @@ enum class AppStyle(
     PL_TOOLBAR(8, "Floating toolbar", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
     PL_TILES(9, "Expressive tiles", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
     PL_LIST(10, "List + big FAB", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
-    IOS_TABS(4, "Liquid Glass", Family.IOS,
+    IOS_TABS(4, "Glass", Family.IOS,
         dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
-        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26");
+        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "Glass");
 
     /** Uses the Pixel (Material 3 Expressive) components and a full Material colour scheme. */
     val pixel: Boolean get() = seed != null

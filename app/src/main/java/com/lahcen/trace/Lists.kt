@@ -1,5 +1,11 @@
 package com.lahcen.trace
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import android.content.Context
 import android.content.Intent
 import android.text.format.DateUtils
@@ -115,6 +121,10 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
             Empty("No searches yet", "Photos and links you search will show up here.", TraceIcons.History, Modifier.padding(pad))
             return@Scaffold
         }
+        if (Fam == Family.IOS) {
+            GlassHistoryList(Modifier.padding(pad), onOpen, ::delete) { shareHistory(ctx, it) }
+            return@Scaffold
+        }
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
             itemsIndexed(Store.history, key = { _, it -> it.id }) { index, item ->
                 var menu by remember { mutableStateOf(false) }
@@ -134,7 +144,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                item.link ?: "Photo search",
+                                itemTitle(item),
                                 color = Ink, fontSize = listTitleSize, fontFamily = listTitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             Text(ago(item.time), color = Muted, fontSize = 12.sp)
@@ -226,7 +236,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
     }
 }
 
-private fun shareHistory(ctx: Context, item: HistoryItem) {
+internal fun shareHistory(ctx: Context, item: HistoryItem) {
     val link = item.link
     if (link != null) { shareLink(ctx, link); return }
     val path = item.photoPath ?: return
@@ -329,3 +339,94 @@ private fun Empty(title: String, body: String, icon: ImageVector, modifier: Modi
 
 private fun ago(time: Long): String =
     DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+
+/** Glass (iOS 26) history: search field, Today / Yesterday / Earlier groups, swipe left to delete. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun GlassHistoryList(modifier: Modifier, onOpen: (HistoryItem) -> Unit, onDelete: (HistoryItem) -> Unit, onShare: (HistoryItem) -> Unit) {
+    val haptics = rememberHaptics()
+    var q by remember { mutableStateOf("") }
+    val items = Store.history.filter { q.isBlank() || itemTitle(it).contains(q, ignoreCase = true) }
+    val day = 24 * 60 * 60 * 1000L
+    val groups = items.groupBy {
+        when {
+            android.text.format.DateUtils.isToday(it.time) -> "TODAY"
+            android.text.format.DateUtils.isToday(it.time + day) -> "YESTERDAY"
+            else -> "EARLIER"
+        }
+    }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+        item(key = "search") {
+            androidx.compose.foundation.text.BasicTextField(
+                value = q, onValueChange = { q = it }, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 17.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                decorationBox = { field ->
+                    Row(
+                        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(Muted.copy(alpha = 0.22f)).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (q.isEmpty()) Text("Search history", color = Muted, fontSize = 17.sp)
+                            field()
+                        }
+                    }
+                },
+            )
+        }
+        if (items.isEmpty()) item(key = "none") { Text("No matches", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(24.dp)) }
+        listOf("TODAY", "YESTERDAY", "EARLIER").forEach { g ->
+            val list = groups[g] ?: emptyList()
+            if (list.isNotEmpty()) {
+                item(key = "h_$g") {
+                    Text(g, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
+                        modifier = Modifier.padding(start = 32.dp, top = 18.dp, bottom = 8.dp))
+                }
+                itemsIndexed(list, key = { _, it -> it.id }) { index, item ->
+                    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+                        if (v == SwipeToDismissBoxValue.EndToStart) { onDelete(item); true } else false
+                    })
+                    val first = index == 0
+                    val last = index == list.lastIndex
+                    val r = 26.dp
+                    val shape = RoundedCornerShape(if (first) r else 0.dp, if (first) r else 0.dp, if (last) r else 0.dp, if (last) r else 0.dp)
+                    Box(Modifier.animateItem().padding(horizontal = 16.dp).clip(shape)) {
+                        SwipeToDismissBox(
+                            state = state,
+                            enableDismissFromStartToEnd = false,
+                            backgroundContent = {
+                                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFFF453A)).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Icons.Default.Delete, null, tint = androidx.compose.ui.graphics.Color.White)
+                                        Text("Delete", color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            },
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().background(if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color.White)
+                                    .combinedClickable(
+                                        onClick = { haptics.tap(); onOpen(item) },
+                                        onLongClick = { haptics.longPress(); onShare(item) },
+                                        onLongClickLabel = "Share",
+                                    ).padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HistoryThumb(item, Modifier.size(52.dp), RoundedCornerShape(12.dp))
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(itemTitle(item), color = Ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(timeAgo(item.time), color = Muted, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                        if (!last) Box(Modifier.align(Alignment.BottomEnd).padding(start = 82.dp).fillMaxWidth().height(0.5.dp).background(Line))
+                    }
+                }
+            }
+        }
+    }
+}

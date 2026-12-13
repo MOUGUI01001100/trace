@@ -73,6 +73,26 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Settings", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            if (Fam == Family.IOS) {
+                // App card, as at the top of an iOS app's settings.
+                val build = remember { installedBuild(ctx) }
+                val upToDate = Remote.config.latestBuild <= build
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 22.dp).clip(RoundedCornerShape(26.dp)).background(Card).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(60.dp).clip(RoundedCornerShape(15.dp))
+                            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF0A84FF), androidx.compose.ui.graphics.Color(0xFFBF5AF2)))),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(TraceIcons.Lens, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(32.dp)) }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Trace", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Version 0.$build · " + if (upToDate) "Up to date" else "Update available", color = if (upToDate) Muted else Accent, fontSize = 14.sp)
+                    }
+                }
+            }
             Section("App style")
             Text(
                 "Changes the whole app: home layout, bars, tabs, lists, buttons, fonts and colours.",
@@ -205,7 +225,12 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             thumbContent = if (Pixel && checked) {
                 { Icon(Icons.Default.Check, null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
             } else null,
-            colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent, checkedIconColor = Accent),
+            colors = if (Fam == Family.IOS) SwitchDefaults.colors(
+                checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF30D158), checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                uncheckedTrackColor = Muted.copy(alpha = 0.3f), uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+            ) else SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent, checkedIconColor = Accent),
         )
     }
     }
@@ -214,9 +239,9 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
 @Composable
 private fun Section(title: String) {
     Text(
-        if (Fam == Family.TERMINAL) "## " + title.lowercase() else title,
-        color = if (Fam == Family.TERMINAL || Fam == Family.RADAR) Accent else Ink,
-        fontSize = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 22.sp else 16.sp,
+        if (Fam == Family.TERMINAL) "## " + title.lowercase() else if (Fam == Family.IOS) title.uppercase() else title,
+        color = if (Fam == Family.TERMINAL || Fam == Family.RADAR) Accent else if (Fam == Family.IOS) Muted else Ink,
+        fontSize = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 22.sp else if (Fam == Family.IOS) 13.sp else 16.sp,
         fontWeight = FontWeight.SemiBold,
         fontFamily = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) HeadFont else LabelFont,
         modifier = Modifier.padding(bottom = 8.dp),
