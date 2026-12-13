@@ -217,7 +217,11 @@ fun ResultsScreen(
             EngineTabs(engines.map { it.title }, pager.currentPage) { i -> uiScope.launch { pager.animateScrollToPage(i) } }
 
             val p = progress[engine] ?: 0
-            if (p in 1..99) {
+            if (Pixel) {
+                // Material 3 Expressive wavy progress while the page loads.
+                if (p in 1..99 || engine !in ready) WavyProgress(if (p in 1..99) p / 100f else null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                else Spacer(Modifier.fillMaxWidth().height(18.dp))
+            } else if (p in 1..99) {
                 LinearProgressIndicator(
                     progress = { p / 100f },
                     modifier = Modifier.fillMaxWidth().height(2.dp),
@@ -263,7 +267,14 @@ fun ResultsScreen(
                     factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (e !in ready) ResultsSkeleton(e.title)
+                if (e !in ready) {
+                    if (Pixel) Box(Modifier.fillMaxSize().background(Bg), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            MorphLoader(size = 64.dp)
+                            Text("Searching ${e.title}…", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 18.dp))
+                        }
+                    } else ResultsSkeleton(e.title)
+                }
             }
         }
     }

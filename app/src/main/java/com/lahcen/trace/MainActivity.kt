@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             val surface = CardSolid
-            val scheme = if (dark) {
+            val scheme = Palette.pixelScheme ?: if (dark) {
                 darkColorScheme(
                     primary = Accent, onPrimary = OnAccent,
                     secondaryContainer = surface, onSecondaryContainer = Ink,
@@ -404,6 +404,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     favorites = { push(Screen.Favorites) },
                     settings = { push(Screen.Settings) },
                     openHistory = { item -> openHistoryItem(item) },
+                    screenshot = { cropAfterPick = true; pickImage() },
                 ),
             )
             is Screen.Results -> {

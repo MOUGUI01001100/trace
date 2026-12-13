@@ -107,7 +107,8 @@ fun StyledBox(
 ) {
     val shape = CardShape
     val base = modifier.clip(shape)
-    val styled = when (Fam) {
+    val styled = if (Pixel) modifier.clip(RoundedCornerShape(28.dp)).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer)
+    else when (Fam) {
         Family.IOS -> base.background(Card).border(1.dp, Line, shape)
         Family.GOOGLE, Family.HARMONY -> base.background(Card)
         Family.TERMINAL -> base.background(Card).border(1.dp, Line, shape)
@@ -171,6 +172,22 @@ fun TitleText(text: String, size: Int = 30, modifier: Modifier = Modifier, color
 fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     val haptics = rememberHaptics()
     val back = { haptics.tap(); onBack() }
+    if (Pixel) {
+        // Material 3 Expressive "medium flexible" top app bar.
+        val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        Column(Modifier.background(cs.surface).statusBarsPadding().padding(horizontal = 8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                SpringIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", back, cs.onSecondaryContainer, cs.secondaryContainer)
+                Spacer(Modifier.weight(1f))
+                actions()
+            }
+            Text(
+                title, color = cs.onSurface, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 12.dp).semantics { heading() },
+            )
+        }
+        return
+    }
     when (Fam) {
         Family.IOS -> Column(Modifier.background(Glass).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -313,6 +330,10 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 /** Engine tabs on the results screen, one look per family. */
 @Composable
 fun EngineTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    if (Pixel) {
+        ButtonGroup(labels, selected, onSelect, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+        return
+    }
     if (Fam == Family.GOOGLE) {
         TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = Accent, divider = {}) {
             labels.forEachIndexed { i, l ->

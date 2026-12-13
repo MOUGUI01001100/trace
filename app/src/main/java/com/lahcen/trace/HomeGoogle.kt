@@ -65,6 +65,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.GenericShape
 import kotlin.math.PI
 import kotlin.math.cos
@@ -158,68 +163,133 @@ fun HomeLens(s: HomeState, act: HomeActions, ui: HomeUi) {
     }
 }
 
-/** 6 · Material You: tonal hero card, chips, recent grid and an extended camera FAB. */
+/**
+ * 6 · Pixel (Material 3 Expressive): wallpaper colours, an emphasized header, a search bar,
+ * a hero card with a morphing shape and a connected button group, a Pixel-Settings style
+ * segmented list, a carousel of recent finds and a floating toolbar with a FAB.
+ */
 @Composable
 fun HomeMaterialYou(s: HomeState, act: HomeActions, ui: HomeUi) {
     val haptics = rememberHaptics()
-    Box(Modifier.fillMaxSize()) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "hero")
+    val morph by tr.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2400), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "heroMorph",
+    )
+    Box(Modifier.fillMaxSize().background(cs.surface)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TitleText(Remote.config.text("homeTitle", "Trace"), 28, Modifier.weight(1f))
-                IconButton(onClick = act.history) { Icon(TraceIcons.History, "History", tint = Muted) }
-                IconButton(onClick = act.favorites) { Icon(TraceIcons.Bookmark, "Favorites", tint = Muted) }
-                IconButton(onClick = act.settings) { Icon(Icons.Default.Settings, "Settings", tint = Muted) }
-            }
-            LinkField(act)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("Gallery" to act.gallery, "Video" to act.video, "Several" to act.batch).forEach { (l, f) ->
-                    TextButton(
-                        onClick = { haptics.tap(); f() }, shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, Line), contentPadding = PaddingValues(horizontal = 14.dp),
-                    ) { Text(l, color = Muted, fontSize = 14.sp) }
+            // Emphasized header
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(Remote.config.text("homeSubtitle", "Reverse image search"), color = cs.onSurfaceVariant, fontSize = 14.sp)
+                    Text(Remote.config.text("homeTitle", "Trace"), color = cs.onSurface, fontSize = 36.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() })
                 }
+                SpringIcon(Icons.Default.Settings, "Settings", { haptics.tap(); act.settings() }, cs.onSecondaryContainer, cs.secondaryContainer)
             }
+
+            // Search bar
+            Row(
+                Modifier.fillMaxWidth().height(60.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
+                    .clickable(onClickLabel = "Paste an image link") { haptics.tap(); ui.askLink() }.padding(start = 20.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Search, null, tint = cs.onSurfaceVariant)
+                Spacer(Modifier.width(14.dp))
+                Text("Paste a link or search", color = cs.onSurfaceVariant, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                SpringIcon(TraceIcons.Lens, "Search with camera", { haptics.tap(); act.camera() }, cs.onPrimary, cs.primary)
+            }
+
             HomeNotices(s, act)
-            if (s.query != null || s.busy) {
-                PhotoPanel(s, act)
-                PhotoTools(s, act)
-                PrimaryButton(searchLabel(s), act.search, Modifier.fillMaxWidth(), enabled = s.ready, icon = Icons.Default.Search)
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().clip(CardShape).background(Accent.copy(alpha = 0.22f)).padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Circle to search", color = Ink, fontSize = 22.sp)
-                        Text("Pick a photo, then draw around anything in it.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-                        PrimaryButton("Choose photo", act.gallery)
+
+            // Hero card
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(cs.primaryContainer).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (s.query != null || s.busy) {
+                    if (s.busy) {
+                        Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) { MorphLoader(size = 64.dp) }
+                    } else {
+                        PhotoPanel(s, act, shape = RoundedCornerShape(24.dp), background = cs.surfaceContainerHighest)
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).background(Accent.copy(alpha = 0.3f)), contentAlignment = Alignment.Center) {
-                        Icon(TraceIcons.Lens, null, tint = Ink, modifier = Modifier.size(40.dp))
+                    if (s.photo != null && !s.busy) {
+                        Text(
+                            if (s.highlight != null) "Your selection is ready" else Remote.config.text("circleHint", "Circle anything to search it"),
+                            color = cs.onPrimaryContainer, fontSize = 15.sp,
+                        )
+                        ButtonGroup(listOf("Crop", "Copy text"), null, { if (it == 0) act.crop() else act.ocr() }, icons = listOf(TraceIcons.Crop, TraceIcons.Text))
+                    }
+                    ExpressiveButton(searchLabel(s), act.search, Modifier.fillMaxWidth(), enabled = s.ready, icon = Icons.Default.Search)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Circle to search", color = cs.onPrimaryContainer, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                            Text("Pick a photo, then draw around anything in it.", color = cs.onPrimaryContainer.copy(alpha = 0.8f), fontSize = 15.sp,
+                                modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.size(92.dp).rotate(morph * 45f).clip(morphShape(morph)).background(cs.primary), contentAlignment = Alignment.Center) {
+                            Icon(TraceIcons.Lens, null, tint = cs.onPrimary, modifier = Modifier.size(40.dp).rotate(-morph * 45f))
+                        }
+                    }
+                    ButtonGroup(
+                        listOf("Gallery", "Camera"), 0, { haptics.tap(); if (it == 0) act.gallery() else act.camera() },
+                        icons = listOf(TraceIcons.Gallery, TraceIcons.Camera),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Lock, null, tint = cs.onPrimaryContainer.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Location & metadata removed before upload", color = cs.onPrimaryContainer.copy(alpha = 0.7f), fontSize = 12.sp)
+                }
+            }
+
+            // More ways (Pixel-Settings style segmented list)
+            Text("More ways to search", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+            SegmentGroup {
+                SegmentRow(TraceIcons.Video, "Video frame", "Scrub to a moment and search it", 0, 3, act.video)
+                SegmentRow(TraceIcons.Batch, "Several photos", "Up to 10, one after another", 1, 3, act.batch,
+                    iconColor = cs.onTertiaryContainer, iconBg = cs.tertiaryContainer)
+                SegmentRow(TraceIcons.Link, "Paste a link", "Search an image from the web", 2, 3, ui.askLink,
+                    iconColor = cs.onSecondaryContainer, iconBg = cs.secondaryContainer)
+            }
+
+            // Recent carousel: the first item is the large "hero" item, the rest shrink
+            val recent = Store.history.take(8)
+            if (recent.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recent", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { haptics.tap(); act.history() }) { Text("See all", color = cs.primary) }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recent.forEachIndexed { i, item ->
+                        HistoryThumb(
+                            item,
+                            Modifier.size(width = if (i == 0) 200.dp else if (i == 1) 120.dp else 64.dp, height = 180.dp)
+                                .clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) },
+                            RoundedCornerShape(28.dp),
+                        )
                     }
                 }
             }
-            if (Store.history.isNotEmpty()) {
-                Text("Recent searches", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                RecentGrid(act)
-            }
         }
-        Button(
-            onClick = { haptics.tap(); act.camera() },
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp).height(64.dp),
-            shape = RoundedCornerShape(20.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-            contentPadding = PaddingValues(horizontal = 22.dp),
-        ) {
-            Icon(TraceIcons.Camera, null)
-            Spacer(Modifier.width(10.dp))
-            Text("Camera", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        }
+
+        FloatingToolbar(
+            items = listOf(
+                Triple(TraceIcons.History, "History", act.history),
+                Triple(TraceIcons.Bookmark, "Saved", act.favorites),
+                Triple(TraceIcons.Gallery, "Gallery", act.gallery),
+            ),
+            fabIcon = TraceIcons.Camera, fabLabel = "Camera", onFab = act.camera,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+        )
     }
 }
 

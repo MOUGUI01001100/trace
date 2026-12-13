@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -30,6 +31,20 @@ object Palette {
     var useWallpaper by mutableStateOf(false)
     private var wallDark by mutableStateOf<Color?>(null)
     private var wallLight by mutableStateOf<Color?>(null)
+    /** Full wallpaper-based colour schemes (Pixel style uses every role from these). */
+    var dynamicDark by mutableStateOf<ColorScheme?>(null)
+        private set
+    var dynamicLight by mutableStateOf<ColorScheme?>(null)
+        private set
+
+    /** The Pixel style (6) always takes the phone's wallpaper colours, like Google's own apps. */
+    val pixelScheme: ColorScheme?
+        get() {
+            val wall = if (dark) dynamicDark else dynamicLight
+            if (style == AppStyle.MATERIAL_YOU) return wall
+            val seed = style.seed ?: return null
+            return if (useWallpaper && wall != null) wall else seed.scheme(dark)
+        }
 
     val dark: Boolean
         get() = style.alwaysDark || when (mode) {
@@ -38,18 +53,26 @@ object Palette {
             ThemeMode.DARK -> true
         }
 
-    val colors: StyleColors get() = style.colors(dark)
+    val colors: StyleColors
+        get() = pixelScheme?.let { cs ->
+            StyleColors(
+                bg = cs.surface, card = cs.surfaceContainerHigh, line = cs.outlineVariant, ink = cs.onSurface,
+                muted = cs.onSurfaceVariant, accent = cs.primary, onAccent = cs.onPrimary, glass = cs.surface.copy(alpha = 0.92f),
+            )
+        } ?: style.colors(dark)
 
     val wallpaperAccent: Color?
-        get() = if (!useWallpaper || style.alwaysDark) null else if (dark) wallDark else wallLight
+        get() = if (!useWallpaper || style.alwaysDark || style.pixel) null else if (dark) wallDark else wallLight
 
     /** Read the phone's night mode and wallpaper colours (call on start and on config change). */
     fun refresh(ctx: Context) {
         systemDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         if (Build.VERSION.SDK_INT >= 31) {
-            wallDark = dynamicDarkColorScheme(ctx).primary
-            wallLight = dynamicLightColorScheme(ctx).primary
+            dynamicDark = dynamicDarkColorScheme(ctx)
+            dynamicLight = dynamicLightColorScheme(ctx)
+            wallDark = dynamicDark?.primary
+            wallLight = dynamicLight?.primary
         }
     }
 

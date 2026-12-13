@@ -261,6 +261,11 @@ private fun Thumb(path: String?, fallback: ImageVector) {
 private fun Modifier.listItemFrame(index: Int, count: Int): Modifier {
     val first = index == 0
     val last = index == count - 1
+    if (Pixel) {
+        // Material 3 Expressive segmented list: big outer corners, small inner ones, 2dp gaps.
+        return this.padding(horizontal = 16.dp, vertical = 1.dp).clip(segmentShape(index, count))
+            .background(Palette.pixelScheme?.surfaceContainer ?: Card)
+    }
     return when (Fam) {
         Family.IOS -> {
             val r = 22.dp
