@@ -60,6 +60,12 @@ enum class AppStyle(
     CL_BIG(1, "One big button", Family.GOOGLE, Seed.GREEN.styleColors(true), Seed.GREEN.styleColors(false), seed = Seed.GREEN, groupLabel = "Material 3"),
     CL_NAV(2, "Nav bar + FAB", Family.GOOGLE, Seed.TEAL.styleColors(true), Seed.TEAL.styleColors(false), seed = Seed.TEAL, groupLabel = "Material 3"),
     PX_SETTINGS(3, "Simple list", Family.GOOGLE, Seed.PURPLE.styleColors(true), Seed.PURPLE.styleColors(false), seed = Seed.PURPLE, groupLabel = "Material 3"),
+    PL_HERO(5, "Hero + quick row", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
+    PL_SEARCH(6, "Search bar first", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
+    PL_SPLIT(7, "Split button", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
+    PL_TOOLBAR(8, "Floating toolbar", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
+    PL_TILES(9, "Expressive tiles", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
+    PL_LIST(10, "List + big FAB", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Material 3"),
     IOS_TABS(4, "Liquid Glass", Family.IOS,
         dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
         light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26");

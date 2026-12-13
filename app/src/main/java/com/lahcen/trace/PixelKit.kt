@@ -84,7 +84,7 @@ fun pxActive(s: HomeState): Boolean = s.query != null || s.busy
 fun timeAgo(t: Long): String =
     DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
-fun itemTitle(item: HistoryItem): String =
+fun itemTitle(item: HistoryItem): String = item.label ?:
     item.link?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() ?: "Image link" } ?: "Photo search"
 
 fun todayCount(): Int = Store.history.count { DateUtils.isToday(it.time) }
@@ -243,7 +243,7 @@ fun PxRecentList(act: HomeActions, limit: Int = 3, items: List<HistoryItem> = St
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(itemTitle(item), color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(timeAgo(item.time), color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    Text((if (item.link != null) "Link · " else "Photo · ") + timeAgo(item.time), color = cs.onSurfaceVariant, fontSize = 13.sp)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
             }
