@@ -121,7 +121,25 @@ enum class AppStyle(
     CL_SEARCHBAR(31, "Search bar", Family.GOOGLE, Seed.PEACH.styleColors(true), Seed.PEACH.styleColors(false), seed = Seed.PEACH, groupLabel = "Clean"),
     CL_NAV(32, "Nav bar + FAB", Family.GOOGLE, Seed.TEAL.styleColors(true), Seed.TEAL.styleColors(false), seed = Seed.TEAL, groupLabel = "Clean"),
     CL_GRID(33, "Photo grid", Family.GOOGLE, Seed.ROSE.styleColors(true), Seed.ROSE.styleColors(false), seed = Seed.ROSE, groupLabel = "Clean"),
-    CL_SELECT(34, "Select & search", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Clean");
+    CL_SELECT(34, "Select & search", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Clean"),
+    IOS_TABS(35, "Floating tab bar", Family.IOS,
+        dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
+        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26"),
+    IOS_LIBRARY(36, "Library", Family.IOS,
+        dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
+        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26"),
+    IOS_CIRCLE(37, "Circle & search", Family.IOS,
+        dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
+        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26"),
+    IOS_SHEET(38, "Glass sheet", Family.IOS,
+        dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
+        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26"),
+    IOS_TODAY(39, "Today", Family.IOS,
+        dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
+        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26"),
+    IOS_GRID(40, "Results grid", Family.IOS,
+        dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
+        light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "iOS 26");
 
     /** Uses the Pixel (Material 3 Expressive) components and a full Material colour scheme. */
     val pixel: Boolean get() = this == MATERIAL_YOU || seed != null
