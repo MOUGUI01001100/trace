@@ -63,7 +63,7 @@ import kotlin.math.sin
 // Material 3 Expressive pieces, hand-built to match Google's Pixel apps (style 6).
 
 /** True when the Pixel / Material 3 Expressive style is active. */
-val Pixel: Boolean get() = Palette.style == AppStyle.MATERIAL_YOU
+val Pixel: Boolean get() = Palette.style.pixel
 
 /** Radius of a soft "wavy" polygon at angle [t]: [bumps] waves of relative [depth]. */
 private fun waveRadius(t: Float, r: Float, bumps: Int, depth: Float) =

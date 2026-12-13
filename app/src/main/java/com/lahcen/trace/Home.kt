@@ -118,6 +118,8 @@ class HomeActions(
     val favorites: () -> Unit,
     val settings: () -> Unit,
     val openHistory: (HistoryItem) -> Unit,
+    /** Pick the newest screenshot (photo picker, then the crop box). */
+    val screenshot: () -> Unit = gallery,
 )
 
 /** What the home screen shows right now. */
@@ -160,6 +162,24 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
             AppStyle.EDITORIAL -> HomeEditorial(s, act, ui)
             AppStyle.RADAR -> HomeRadar(s, act, ui)
             AppStyle.SCRAPBOOK -> HomeScrapbook(s, act, ui)
+            AppStyle.PX_CAMERA -> HomePxCamera(s, act, ui)
+            AppStyle.PX_PHOTOS -> HomePxPhotos(s, act, ui)
+            AppStyle.PX_SETTINGS -> HomePxSettings(s, act, ui)
+            AppStyle.PX_CIRCLE -> HomePxCircle(s, act, ui)
+            AppStyle.PX_EXPRESSIVE -> HomePxExpressive(s, act, ui)
+            AppStyle.PX_GLANCE -> HomePxGlance(s, act, ui)
+            AppStyle.MY_DISCOVER -> HomeMyDiscover(s, act, ui)
+            AppStyle.MY_FAB -> HomeMyFab(s, act, ui)
+            AppStyle.MY_TABS -> HomeMyTabs(s, act, ui)
+            AppStyle.MY_CAROUSEL -> HomeMyCarousel(s, act, ui)
+            AppStyle.MY_WEEK -> HomeMyWeek(s, act, ui)
+            AppStyle.MY_SCANNER -> HomeMyScanner(s, act, ui)
+            AppStyle.CL_BIG -> HomeClBig(s, act, ui)
+            AppStyle.CL_SOURCE -> HomeClSource(s, act, ui)
+            AppStyle.CL_SEARCHBAR -> HomeClSearchBar(s, act, ui)
+            AppStyle.CL_NAV -> HomeClNav(s, act, ui)
+            AppStyle.CL_GRID -> HomeClGrid(s, act, ui)
+            AppStyle.CL_SELECT -> HomeClSelect(s, act, ui)
         }
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })

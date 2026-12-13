@@ -404,6 +404,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     favorites = { push(Screen.Favorites) },
                     settings = { push(Screen.Settings) },
                     openHistory = { item -> openHistoryItem(item) },
+                    screenshot = { cropAfterPick = true; pickImage() },
                 ),
             )
             is Screen.Results -> {

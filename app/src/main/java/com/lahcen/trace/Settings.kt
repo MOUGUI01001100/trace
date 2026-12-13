@@ -78,14 +78,18 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                 "Changes the whole app: home layout, bars, tabs, lists, buttons, fonts and colours.",
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp),
             )
-            AppStyle.entries.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { st ->
-                        StylePreview(st, Palette.style == st, onClick = {
-                            haptics.success(); Palette.style = st; prefs.appStyle = st
-                        }, modifier = Modifier.weight(1f))
+            val groups = AppStyle.entries.groupBy { if (it.number <= 16) "Original 16" else it.group }
+            groups.forEach { (name, styles) ->
+                Text(name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+                styles.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { st ->
+                            StylePreview(st, Palette.style == st, onClick = {
+                                haptics.success(); Palette.style = st; prefs.appStyle = st
+                            }, modifier = Modifier.weight(1f))
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             if (Palette.style.alwaysDark) {
@@ -109,7 +113,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             Spacer(Modifier.height(8.dp))
             SwitchRow(
                 "Wallpaper colours",
-                "Match Trace's accent colour to your wallpaper",
+                if (Palette.style.seed != null) "Use your wallpaper colours instead of this style's own" else "Match Trace's accent colour to your wallpaper",
                 Palette.useWallpaper,
             ) { on -> haptics.tick(); Palette.useWallpaper = on; prefs.wallpaperColors = on }
 
@@ -254,6 +258,6 @@ private fun StylePreview(style: AppStyle, selected: Boolean, onClick: () -> Unit
             Box(Modifier.fillMaxWidth().height(16.dp).clip(btn).background(c.accent))
         }
         Text("${style.number}. ${style.label}", color = Ink, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-        Text(style.family.label, color = Muted, fontSize = 10.sp, maxLines = 1)
+        Text(style.group, color = Muted, fontSize = 10.sp, maxLines = 1)
     }
 }

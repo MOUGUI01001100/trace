@@ -39,7 +39,12 @@ object Palette {
 
     /** The Pixel style (6) always takes the phone's wallpaper colours, like Google's own apps. */
     val pixelScheme: ColorScheme?
-        get() = if (style == AppStyle.MATERIAL_YOU) (if (dark) dynamicDark else dynamicLight) else null
+        get() {
+            val wall = if (dark) dynamicDark else dynamicLight
+            if (style == AppStyle.MATERIAL_YOU) return wall
+            val seed = style.seed ?: return null
+            return if (useWallpaper && wall != null) wall else seed.scheme(dark)
+        }
 
     val dark: Boolean
         get() = style.alwaysDark || when (mode) {
@@ -57,7 +62,7 @@ object Palette {
         } ?: style.colors(dark)
 
     val wallpaperAccent: Color?
-        get() = if (!useWallpaper || style.alwaysDark || style == AppStyle.MATERIAL_YOU) null else if (dark) wallDark else wallLight
+        get() = if (!useWallpaper || style.alwaysDark || style.pixel) null else if (dark) wallDark else wallLight
 
     /** Read the phone's night mode and wallpaper colours (call on start and on config change). */
     fun refresh(ctx: Context) {

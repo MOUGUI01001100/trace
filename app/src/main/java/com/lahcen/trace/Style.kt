@@ -52,6 +52,10 @@ enum class AppStyle(
     private val lightColors: StyleColors?,
     /** Soft colour glows behind iOS-style glass. */
     val glows: List<Color> = emptyList(),
+    /** Pixel / Material You / Clean styles: their own Material 3 colour scheme. */
+    val seed: Seed? = null,
+    /** Group heading in Settings. */
+    private val groupLabel: String? = null,
 ) {
     GLASS_HUB(1, "Glass hub", Family.IOS,
         dark(0xFF05060A, 0x14FFFFFF, 0xFF9DB8FF, glass = 0xB305060A), light(0xFFF2F3F7, 0xCCFFFFFF, 0xFF3A5FD9),
@@ -98,7 +102,32 @@ enum class AppStyle(
     RADAR(15, "Radar", Family.RADAR,
         dark(0xFF03070A, 0xFF06121A, 0xFF4FD1C5, onAccent = 0xFF03070A, line = 0xFF14373E, ink = 0xFFDDF7F2, muted = 0xFF84ABA5), null),
     SCRAPBOOK(16, "Scrapbook", Family.SCRAPBOOK,
-        dark(0xFF1A1512, 0xFF27201B, 0xFFF4C77A, onAccent = 0xFF1A1512, line = 0xFF5A4B3E, ink = 0xFFEFE7DA, muted = 0xFFB0A193), null);
+        dark(0xFF1A1512, 0xFF27201B, 0xFFF4C77A, onAccent = 0xFF1A1512, line = 0xFF5A4B3E, ink = 0xFFEFE7DA, muted = 0xFFB0A193), null),
+
+    PX_CAMERA(17, "Camera first", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Pixel"),
+    PX_PHOTOS(18, "Photos", Family.GOOGLE, Seed.GREEN.styleColors(true), Seed.GREEN.styleColors(false), seed = Seed.GREEN, groupLabel = "Pixel"),
+    PX_SETTINGS(19, "Settings style", Family.GOOGLE, Seed.PURPLE.styleColors(true), Seed.PURPLE.styleColors(false), seed = Seed.PURPLE, groupLabel = "Pixel"),
+    PX_CIRCLE(20, "Circle to Search", Family.GOOGLE, Seed.INDIGO.styleColors(true), Seed.INDIGO.styleColors(false), seed = Seed.INDIGO, groupLabel = "Pixel"),
+    PX_EXPRESSIVE(21, "Expressive", Family.GOOGLE, Seed.RED.styleColors(true), Seed.RED.styleColors(false), seed = Seed.RED, groupLabel = "Pixel"),
+    PX_GLANCE(22, "At a glance", Family.GOOGLE, Seed.CYAN.styleColors(true), Seed.CYAN.styleColors(false), seed = Seed.CYAN, groupLabel = "Pixel"),
+    MY_DISCOVER(23, "Discover feed", Family.GOOGLE, Seed.AMBER.styleColors(true), Seed.AMBER.styleColors(false), seed = Seed.AMBER, groupLabel = "Material You"),
+    MY_FAB(24, "FAB menu", Family.GOOGLE, Seed.INDIGO.styleColors(true), Seed.INDIGO.styleColors(false), seed = Seed.INDIGO, groupLabel = "Material You"),
+    MY_TABS(25, "Tabs & list", Family.GOOGLE, Seed.ROSE.styleColors(true), Seed.ROSE.styleColors(false), seed = Seed.ROSE, groupLabel = "Material You"),
+    MY_CAROUSEL(26, "Carousel", Family.GOOGLE, Seed.CYAN.styleColors(true), Seed.CYAN.styleColors(false), seed = Seed.CYAN, groupLabel = "Material You"),
+    MY_WEEK(27, "Your week", Family.GOOGLE, Seed.OLIVE.styleColors(true), Seed.OLIVE.styleColors(false), seed = Seed.OLIVE, groupLabel = "Material You"),
+    MY_SCANNER(28, "Minimal scanner", Family.GOOGLE, Seed.MONO.styleColors(true), Seed.MONO.styleColors(false), seed = Seed.MONO, groupLabel = "Material You"),
+    CL_BIG(29, "One big button", Family.GOOGLE, Seed.GREEN.styleColors(true), Seed.GREEN.styleColors(false), seed = Seed.GREEN, groupLabel = "Clean"),
+    CL_SOURCE(30, "Pick a source", Family.GOOGLE, Seed.INDIGO.styleColors(true), Seed.INDIGO.styleColors(false), seed = Seed.INDIGO, groupLabel = "Clean"),
+    CL_SEARCHBAR(31, "Search bar", Family.GOOGLE, Seed.PEACH.styleColors(true), Seed.PEACH.styleColors(false), seed = Seed.PEACH, groupLabel = "Clean"),
+    CL_NAV(32, "Nav bar + FAB", Family.GOOGLE, Seed.TEAL.styleColors(true), Seed.TEAL.styleColors(false), seed = Seed.TEAL, groupLabel = "Clean"),
+    CL_GRID(33, "Photo grid", Family.GOOGLE, Seed.ROSE.styleColors(true), Seed.ROSE.styleColors(false), seed = Seed.ROSE, groupLabel = "Clean"),
+    CL_SELECT(34, "Select & search", Family.GOOGLE, Seed.BLUE.styleColors(true), Seed.BLUE.styleColors(false), seed = Seed.BLUE, groupLabel = "Clean");
+
+    /** Uses the Pixel (Material 3 Expressive) components and a full Material colour scheme. */
+    val pixel: Boolean get() = this == MATERIAL_YOU || seed != null
+
+    /** Heading this style is listed under in Settings. */
+    val group: String get() = groupLabel ?: family.label
 
     /** Surprise styles were designed for dark mode only. */
     val alwaysDark: Boolean get() = lightColors == null
