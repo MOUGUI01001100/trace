@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalView
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
@@ -22,6 +24,7 @@ enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK
  * repaints by itself when the theme or wallpaper colours change.
  */
 object Palette {
+    var style by mutableStateOf(AppStyle.GLASS_HUB)
     var mode by mutableStateOf(ThemeMode.SYSTEM)
     var systemDark by mutableStateOf(true)
     var useWallpaper by mutableStateOf(false)
@@ -29,14 +32,16 @@ object Palette {
     private var wallLight by mutableStateOf<Color?>(null)
 
     val dark: Boolean
-        get() = when (mode) {
+        get() = style.alwaysDark || when (mode) {
             ThemeMode.SYSTEM -> systemDark
             ThemeMode.LIGHT -> false
             ThemeMode.DARK -> true
         }
 
+    val colors: StyleColors get() = style.colors(dark)
+
     val wallpaperAccent: Color?
-        get() = if (!useWallpaper) null else if (dark) wallDark else wallLight
+        get() = if (!useWallpaper || style.alwaysDark) null else if (dark) wallDark else wallLight
 
     /** Read the phone's night mode and wallpaper colours (call on start and on config change). */
     fun refresh(ctx: Context) {
@@ -51,21 +56,27 @@ object Palette {
     fun load(prefs: Prefs) {
         mode = prefs.themeMode
         useWallpaper = prefs.wallpaperColors
+        style = prefs.appStyle
     }
 }
 
-val Bg: Color get() = if (Palette.dark) Color(0xFF0A0B0E) else Color(0xFFF4F5F8)
-val Card: Color get() = if (Palette.dark) Color(0xFF14161C) else Color(0xFFFFFFFF)
-val Line: Color get() = if (Palette.dark) Color(0x14FFFFFF) else Color(0x16000000)
-val Ink: Color get() = if (Palette.dark) Color(0xFFF2F4F8) else Color(0xFF101217)
-val Muted: Color get() = if (Palette.dark) Color(0xFF8A93A6) else Color(0xFF5D6575)
+val Bg: Color get() = Palette.colors.bg
+val Card: Color get() = Palette.colors.card
+/** [Card] made fully opaque, for dialogs and menus that float over content. */
+val CardSolid: Color get() = Palette.colors.card.compositeOver(Palette.colors.bg)
+val Line: Color get() = Palette.colors.line
+val Ink: Color get() = Palette.colors.ink
+val Muted: Color get() = Palette.colors.muted
 val Accent: Color
     get() = Palette.wallpaperAccent
-        ?: (if (Palette.dark) Remote.config.accentDark else Remote.config.accentLight)
-        ?: if (Palette.dark) Color(0xFF9DB8FF) else Color(0xFF3A5FD9)
-val OnAccent: Color get() = if (Palette.dark) Color(0xFF0A0B0E) else Color.White
+        ?: (if (Palette.style.number == 1) (if (Palette.dark) Remote.config.accentDark else Remote.config.accentLight) else null)
+        ?: Palette.colors.accent
+val OnAccent: Color get() = Palette.colors.onAccent
 /** Translucent bar colour that content scrolls underneath. */
-val Glass: Color get() = if (Palette.dark) Color(0xD90A0B0E) else Color(0xE6F4F5F8)
+val Glass: Color get() = Palette.colors.glass
+val HeadFont: FontFamily get() = Palette.style.headFont
+val LabelFont: FontFamily get() = Palette.style.labelFont
+val Fam: Family get() = Palette.style.family
 
 /** Light, consistent haptic feedback. */
 class Haptics(private val view: View) {

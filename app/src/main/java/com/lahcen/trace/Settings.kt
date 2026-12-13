@@ -1,6 +1,9 @@
 package com.lahcen.trace
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +71,26 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Settings", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Section("App style")
+            Text(
+                "Changes the whole app: home layout, bars, tabs, lists, buttons, fonts and colours.",
+                color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp),
+            )
+            AppStyle.entries.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { st ->
+                        StylePreview(st, Palette.style == st, onClick = {
+                            haptics.success(); Palette.style = st; prefs.appStyle = st
+                        }, modifier = Modifier.weight(1f))
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (Palette.style.alwaysDark) {
+                Text("This style is always dark.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+            }
+
+            Spacer(Modifier.height(20.dp))
             Section("Appearance")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { m ->
@@ -103,7 +126,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                 color = Muted, fontSize = 13.sp,
             )
             Spacer(Modifier.height(10.dp))
-            Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Card)) {
+            StyledBox {
                 order.forEachIndexed { i, e ->
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
@@ -165,8 +188,8 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
 
 @Composable
 private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(horizontal = 16.dp, vertical = 10.dp),
+    StyledBox(Modifier.fillMaxWidth()) { Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -180,9 +203,52 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent),
         )
     }
+    }
 }
 
 @Composable
 private fun Section(title: String) {
-    Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
+    Text(
+        if (Fam == Family.TERMINAL) "## " + title.lowercase() else title,
+        color = if (Fam == Family.TERMINAL || Fam == Family.RADAR) Accent else Ink,
+        fontSize = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 22.sp else 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFamily = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) HeadFont else LabelFont,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
+}
+
+/** A small picture of each style, drawn from its own colours, font and shapes. */
+@Composable
+private fun StylePreview(style: AppStyle, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = style.colors(Palette.dark)
+    val r = style.cardRadius.coerceAtMost(14)
+    val shape = if (r == 0) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(r.dp)
+    val btn = when (style.buttonRadius) { 0 -> androidx.compose.ui.graphics.RectangleShape; 999 -> androidx.compose.foundation.shape.CircleShape; else -> RoundedCornerShape(6.dp) }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) Accent else Line, RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = "Use ${style.label} style") { onClick() }
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(12.dp)).background(c.bg).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                if (style.family == Family.TERMINAL) "TRACE_" else "Trace",
+                color = if (style.family == Family.TERMINAL || style.family == Family.SCRAPBOOK) c.accent else c.ink,
+                fontFamily = style.headFont, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1,
+            )
+            Box(
+                Modifier.fillMaxWidth().weight(1f).clip(shape).background(if (style.glass) c.ink.copy(alpha = 0.12f) else c.card)
+                    .then(if (style.family == Family.TERMINAL || style.family == Family.RADAR) Modifier.border(1.dp, c.line, shape) else Modifier),
+            )
+            Box(Modifier.fillMaxWidth().height(16.dp).clip(btn).background(c.accent))
+        }
+        Text("${style.number}. ${style.label}", color = Ink, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+        Text(style.family.label, color = Muted, fontSize = 10.sp, maxLines = 1)
+    }
 }

@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -111,9 +116,9 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
             return@Scaffold
         }
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
-            items(Store.history, key = { it.id }) { item ->
+            itemsIndexed(Store.history, key = { _, it -> it.id }) { index, item ->
                 var menu by remember { mutableStateOf(false) }
-                Box(Modifier.animateItem()) {
+                Box(Modifier.animateItem().listItemFrame(index, Store.history.size)) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -130,7 +135,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 item.link ?: "Photo search",
-                                color = Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = Ink, fontSize = listTitleSize, fontFamily = listTitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             Text(ago(item.time), color = Muted, fontSize = 12.sp)
                         }
@@ -179,14 +184,15 @@ fun FavoritesScreen(onBack: () -> Unit) {
             for ((collection, favs) in groups) {
                 item(key = "h_$collection") {
                     Text(
-                        collection,
-                        color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp),
+                        if (Fam == Family.TERMINAL) "## " + collection.lowercase() else collection,
+                        color = Accent, fontSize = if (Fam == Family.SCRAPBOOK || Fam == Family.EDITORIAL) 20.sp else 13.sp,
+                        fontWeight = FontWeight.SemiBold, fontFamily = if (Fam == Family.SCRAPBOOK || Fam == Family.EDITORIAL) HeadFont else LabelFont,
+                        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
-                items(favs, key = { it.id }) { fav ->
+                itemsIndexed(favs, key = { _, it -> it.id }) { index, fav ->
                     var menu by remember { mutableStateOf(false) }
-                    Box(Modifier.animateItem()) {
+                    Box(Modifier.animateItem().listItemFrame(index, favs.size)) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -201,7 +207,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
                             Thumb(fav.thumbPath, TraceIcons.Bookmark)
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(fav.title, color = Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(fav.title, color = Ink, fontSize = listTitleSize, fontFamily = listTitleFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text("${fav.engine} · ${ago(fav.time)}", color = Muted, fontSize = 12.sp)
                             }
                             IconButton(onClick = { haptics.tap(); menu = true }) {
@@ -235,8 +241,11 @@ private fun shareHistory(ctx: Context, item: HistoryItem) {
 private fun Thumb(path: String?, fallback: ImageVector) {
     var img by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) { if (path != null) img = decodeThumb(path) }
+    val frame = if (Fam == Family.SCRAPBOOK) {
+        Modifier.rotate(-3f).background(androidx.compose.ui.graphics.Color(0xFFEFE7DA)).padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)
+    } else Modifier
     Box(
-        Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Card),
+        frame.size(56.dp).clip(if (Fam == Family.SCRAPBOOK) RectangleShape else smallShape(12)).background(CardSolid),
         contentAlignment = Alignment.Center,
     ) {
         val i = img
@@ -247,6 +256,42 @@ private fun Thumb(path: String?, fallback: ImageVector) {
         }
     }
 }
+
+/** How each family frames a list row: iOS grouped card, Harmony separate cards, Terminal boxes… */
+private fun Modifier.listItemFrame(index: Int, count: Int): Modifier {
+    val first = index == 0
+    val last = index == count - 1
+    return when (Fam) {
+        Family.IOS -> {
+            val r = 22.dp
+            this.padding(horizontal = 16.dp).clip(
+                RoundedCornerShape(
+                    topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp,
+                    bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp,
+                ),
+            ).background(Card)
+        }
+        Family.HARMONY -> this.padding(horizontal = 16.dp, vertical = 5.dp).clip(CardShape).background(Card)
+        Family.TERMINAL -> this.padding(horizontal = 16.dp, vertical = 4.dp).border(1.dp, Line, RectangleShape)
+        Family.RADAR -> this.padding(horizontal = 16.dp, vertical = 5.dp).border(1.dp, Line, RoundedCornerShape(16.dp))
+        Family.EDITORIAL -> {
+            val line = Line
+            this.padding(horizontal = 12.dp).drawBehind {
+                drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            }
+        }
+        Family.SCRAPBOOK -> this.padding(horizontal = 16.dp, vertical = 6.dp).dashedBorder(Line, 14.dp)
+        Family.GOOGLE -> this
+    }
+}
+
+private val listTitleFont get() = when (Fam) {
+    Family.EDITORIAL, Family.SCRAPBOOK -> HeadFont
+    Family.TERMINAL -> LabelFont
+    else -> null
+}
+
+private val listTitleSize get() = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 19.sp else 15.sp
 
 /** Friendly empty state with a small illustration drawn in the theme's colours. */
 @Composable

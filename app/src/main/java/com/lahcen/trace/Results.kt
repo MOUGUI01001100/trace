@@ -175,25 +175,14 @@ fun ResultsScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
-        Column(Modifier.background(Glass).statusBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Ink)
-                }
-                Text(
-                    "Results",
-                    color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
+        Column(Modifier.background(if (Fam == Family.IOS) Glass else Bg)) {
+            ScreenBar("Results", onClose) {
                 IconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
-                    Icon(Icons.Default.Star, "Save to favorites", tint = Accent)
+                    Icon(TraceIcons.Bookmark, "Save to favorites", tint = Accent)
                 }
                 Box {
                     IconButton(onClick = { haptics.tap(); menu = true }) {
-                        Icon(Icons.Default.MoreVert, "More options", tint = Muted)
+                        Icon(Icons.Default.MoreVert, "More options", tint = if (Fam == Family.TERMINAL) Accent else Muted)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
@@ -225,22 +214,7 @@ fun ResultsScreen(
                 }
             }
 
-            TabRow(
-                selectedTabIndex = pager.currentPage,
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                contentColor = Accent,
-                divider = {},
-            ) {
-                engines.forEachIndexed { i, e ->
-                    Tab(
-                        selected = i == pager.currentPage,
-                        onClick = { uiScope.launch { pager.animateScrollToPage(i) } },
-                        selectedContentColor = Ink,
-                        unselectedContentColor = Muted,
-                        text = { Text(e.title, fontSize = 13.sp, maxLines = 1) },
-                    )
-                }
-            }
+            EngineTabs(engines.map { it.title }, pager.currentPage) { i -> uiScope.launch { pager.animateScrollToPage(i) } }
 
             val p = progress[engine] ?: 0
             if (p in 1..99) {
@@ -299,8 +273,8 @@ fun ResultsScreen(
         val existing = remember { Store.collections() }
         AlertDialog(
             onDismissRequest = { saveDialog = false },
-            containerColor = Card,
-            title = { Text("Save to favorites", color = Ink) },
+            containerColor = CardSolid,
+            title = { Text("Save to favorites", color = Ink, fontFamily = HeadFont) },
             text = {
                 Column {
                     if (existing.isNotEmpty()) {
@@ -362,7 +336,7 @@ private fun SummaryCard(
     if (hidden || (l != null && l.isEmpty())) return
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(18.dp)).background(Card).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+            .clip(CardShape).background(Card).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (source != null && region != null) {

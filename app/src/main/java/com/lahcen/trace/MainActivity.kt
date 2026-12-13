@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,22 +92,55 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
+            val surface = CardSolid
             val scheme = if (dark) {
                 darkColorScheme(
                     primary = Accent, onPrimary = OnAccent,
-                    secondaryContainer = Card, onSecondaryContainer = Ink,
-                    background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted,
-                    surfaceContainer = Card, surfaceContainerHigh = Card,
+                    secondaryContainer = surface, onSecondaryContainer = Ink,
+                    background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted, outline = Line,
+                    surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
+                    inverseSurface = Ink, inverseOnSurface = Bg, inversePrimary = Accent,
                 )
             } else {
                 lightColorScheme(
                     primary = Accent, onPrimary = OnAccent,
-                    secondaryContainer = Card, onSecondaryContainer = Ink,
-                    background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted,
-                    surfaceContainer = Card, surfaceContainerHigh = Card,
+                    secondaryContainer = surface, onSecondaryContainer = Ink,
+                    background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted, outline = Line,
+                    surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
+                    inverseSurface = Ink, inverseOnSurface = Bg, inversePrimary = Accent,
                 )
             }
-            MaterialTheme(colorScheme = scheme) { TraceApp(shared, clip) }
+            // The style's font for all text, and its corner radius for dialogs, menus, chips and fields.
+            val style = Palette.style
+            val typography = remember(style) {
+                val base = androidx.compose.material3.Typography()
+                val f = style.bodyFont
+                base.copy(
+                    displayLarge = base.displayLarge.copy(fontFamily = style.headFont),
+                    displayMedium = base.displayMedium.copy(fontFamily = style.headFont),
+                    displaySmall = base.displaySmall.copy(fontFamily = style.headFont),
+                    headlineLarge = base.headlineLarge.copy(fontFamily = style.headFont),
+                    headlineMedium = base.headlineMedium.copy(fontFamily = style.headFont),
+                    headlineSmall = base.headlineSmall.copy(fontFamily = style.headFont),
+                    titleLarge = base.titleLarge.copy(fontFamily = style.headFont),
+                    titleMedium = base.titleMedium.copy(fontFamily = f),
+                    titleSmall = base.titleSmall.copy(fontFamily = f),
+                    bodyLarge = base.bodyLarge.copy(fontFamily = f),
+                    bodyMedium = base.bodyMedium.copy(fontFamily = f),
+                    bodySmall = base.bodySmall.copy(fontFamily = f),
+                    labelLarge = base.labelLarge.copy(fontFamily = f),
+                    labelMedium = base.labelMedium.copy(fontFamily = f),
+                    labelSmall = base.labelSmall.copy(fontFamily = f),
+                )
+            }
+            val shapes = remember(style) {
+                val r = style.cardRadius
+                fun sh(max: Int) = androidx.compose.foundation.shape.RoundedCornerShape(minOf(r, max).dp)
+                androidx.compose.material3.Shapes(
+                    extraSmall = sh(4), small = sh(8), medium = sh(12), large = sh(16), extraLarge = sh(28),
+                )
+            }
+            MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) { TraceApp(shared, clip) }
         }
     }
 
@@ -212,6 +246,13 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             val part = withContext(Dispatchers.Default) { photoFromBitmap(cropTo(photo.bitmap, box)) }
             openResults(part, source = photo, region = box)
         }
+    }
+
+    /** Search a past entry again (from History or a recent thumbnail on home). */
+    fun openHistoryItem(item: HistoryItem) {
+        val q = Store.queryOf(item)
+        if (q == null) toast("That search is no longer available")
+        else { query = q; batchUris = emptyList(); push(Screen.Results(q)) }
     }
 
     fun usePhoto(uri: Uri, after: After) {
@@ -362,6 +403,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     history = { push(Screen.History) },
                     favorites = { push(Screen.Favorites) },
                     settings = { push(Screen.Settings) },
+                    openHistory = { item -> openHistoryItem(item) },
                 ),
             )
             is Screen.Results -> {
@@ -392,11 +434,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })
             Screen.History -> HistoryScreen(
                 onBack = { pop() },
-                onOpen = { item ->
-                    val q = Store.queryOf(item)
-                    if (q == null) toast("That search is no longer available")
-                    else { query = q; batchUris = emptyList(); push(Screen.Results(q)) }
-                },
+                onOpen = { item -> openHistoryItem(item) },
             )
             Screen.Favorites -> FavoritesScreen(onBack = { pop() })
             Screen.Settings -> SettingsScreen(onBack = { pop() }, onShowWelcome = { home(); onboarding = true })

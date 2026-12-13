@@ -36,6 +36,13 @@ class Prefs(ctx: Context) {
         get() = TranslateLang.entries.firstOrNull { it.name == sp.getString("lang", null) } ?: TranslateLang.ARABIC
         set(value) = sp.edit().putString("lang", value.name).apply()
 
+    /** The chosen app style; until the user picks one, the remote default (else Glass hub). */
+    var appStyle: AppStyle
+        get() = AppStyle.byName(sp.getString("style", null))
+            ?: AppStyle.byName(Remote.config.defaultStyle)
+            ?: AppStyle.GLASS_HUB
+        set(value) = sp.edit().putString("style", value.name).apply()
+
     var themeMode: ThemeMode
         get() = ThemeMode.entries.firstOrNull { it.name == sp.getString("theme", null) } ?: ThemeMode.SYSTEM
         set(value) = sp.edit().putString("theme", value.name).apply()

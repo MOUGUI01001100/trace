@@ -28,6 +28,8 @@ class RemoteConfig(
     val banner: Banner? = null,
     val latestBuild: Int = 0,
     val updateUrl: String? = null,
+    /** App style for people who haven't picked one (an AppStyle name, e.g. GLASS_HUB). */
+    val defaultStyle: String? = null,
 ) {
     fun text(key: String, fallback: String): String = texts[key]?.takeIf { it.isNotBlank() } ?: fallback
     fun feature(key: String, default: Boolean = true): Boolean = features[key] ?: default
@@ -109,6 +111,7 @@ object Remote {
             banner = banner,
             latestBuild = o.optInt("latestBuild", 0),
             updateUrl = o.optString("updateUrl").ifBlank { null },
+            defaultStyle = o.optString("defaultStyle").ifBlank { null },
         )
     }
 }

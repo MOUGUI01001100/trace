@@ -73,7 +73,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(16.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(CardShape)
                 .background(Card),
         ) {
             val t = text

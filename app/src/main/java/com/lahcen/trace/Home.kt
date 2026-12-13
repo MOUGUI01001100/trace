@@ -117,208 +117,52 @@ class HomeActions(
     val history: () -> Unit,
     val favorites: () -> Unit,
     val settings: () -> Unit,
+    val openHistory: (HistoryItem) -> Unit,
 )
 
+/** What the home screen shows right now. */
+class HomeState(
+    val query: Query?,
+    val busy: Boolean,
+    val found: List<Found>,
+    val highlight: RectF?,
+    val clip: ClipOffer?,
+) {
+    val photo: Query.Photo? get() = query as? Query.Photo
+    val ready: Boolean get() = query != null && !busy
+}
+
+/** Things only the home screen itself handles. */
+class HomeUi(val askLink: () -> Unit)
+
+/** The home screen: one completely different layout per app style. */
 @Composable
 fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: RectF?, clip: ClipOffer?, act: HomeActions) {
-    var link by rememberSaveable { mutableStateOf("") }
-    val haptics = rememberHaptics()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val rc = Remote.config
-    val prefs = remember { Prefs(ctx) }
-    var dismissedBanner by remember { mutableStateOf(prefs.dismissedBanner) }
-    val updateUrl = rc.updateUrl
-    val installed = remember { installedBuild(ctx) }
-    val showUpdate = updateUrl != null && rc.latestBuild > installed
-    val scroll = rememberScrollState()
-    val cardShape = RoundedCornerShape(28.dp)
-
+    val s = HomeState(query, busy, found, highlight, clip)
+    var linkOpen by remember { mutableStateOf(false) }
+    val ui = HomeUi(askLink = { linkOpen = true })
     Box(Modifier.fillMaxSize().background(Bg)) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(scroll)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(start = 20.dp, end = 20.dp, top = 84.dp, bottom = 24.dp),
-        ) {
-            if (showUpdate && updateUrl != null) {
-                NoticeCard("A new version of Trace is ready", "Update") { haptics.tap(); openInBrowser(ctx, updateUrl) }
-                Spacer(Modifier.height(12.dp))
-            }
-            val banner = rc.banner
-            if (banner != null && banner.id != dismissedBanner) {
-                NoticeCard(
-                    banner.text,
-                    if (banner.url != null) "Open" else null,
-                    onDismiss = { dismissedBanner = banner.id; prefs.dismissedBanner = banner.id },
-                ) { banner.url?.let { openInBrowser(ctx, it) } }
-                Spacer(Modifier.height(12.dp))
-            }
-
-            AnimatedVisibility(visible = clip != null, enter = fadeIn(), exit = fadeOut()) {
-                Column {
-                    ClipBanner(clip, onSearch = { haptics.tap(); act.clipSearch() }, onDismiss = act.clipDismiss)
-                    Spacer(Modifier.height(14.dp))
-                }
-            }
-
-            // Photo card
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 240.dp)
-                    .clip(cardShape)
-                    .background(Card)
-                    .border(1.dp, Line, cardShape)
-                    .clickable(enabled = query == null && !busy, onClickLabel = "Choose a photo") {
-                        haptics.tap(); act.gallery()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    busy -> Shimmer(Modifier.fillMaxWidth().height(260.dp), cardShape)
-                    query is Query.Photo -> PhotoWithDots(query, found, highlight, onClearHighlight = act.clearHighlight, circle = rc.feature("circleToSearch")) { box ->
-                        haptics.success(); act.searchObject(box)
-                    }
-                    query is Query.Link -> Column(
-                        Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(TraceIcons.Link, null, tint = Accent)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            query.url, color = Ink, fontSize = 14.sp,
-                            maxLines = 4, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                        )
-                    }
-                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.size(60.dp).clip(CircleShape).background(Accent.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Default.Add, null, tint = Accent) }
-                        Spacer(Modifier.height(14.dp))
-                        Text(rc.text("chooseTitle", "Choose a photo"), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(rc.text("chooseSubtitle", "or share one to Trace from any app"), color = Muted, fontSize = 13.sp)
-                    }
-                }
-                if (query != null && !busy) {
-                    IconButton(
-                        onClick = { haptics.tap(); act.clear() },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x99000000)),
-                    ) { Icon(Icons.Default.Close, "Remove photo", tint = Color.White) }
-                }
-            }
-
-            if (query is Query.Photo && !busy) {
-                Spacer(Modifier.height(10.dp))
-                val circleHint = rc.text("circleHint", "Circle anything to search it")
-                Text(
-                    if (found.isNotEmpty()) "$circleHint, or tap a dot" else circleHint,
-                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SmallAction("Crop", TraceIcons.Crop) { haptics.tap(); act.crop() }
-                    SmallAction("Copy text", TraceIcons.Text) { haptics.tap(); act.ocr() }
-                }
-                Row(Modifier.padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Location & metadata removed before upload", color = Muted, fontSize = 12.sp)
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SoftButton("Gallery", TraceIcons.Gallery, Modifier.weight(1f)) { haptics.tap(); act.gallery() }
-                SoftButton("Camera", TraceIcons.Camera, Modifier.weight(1f)) { haptics.tap(); act.camera() }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SoftButton("Video frame", TraceIcons.Video, Modifier.weight(1f)) { haptics.tap(); act.video() }
-                SoftButton("Several", TraceIcons.Batch, Modifier.weight(1f)) { haptics.tap(); act.batch() }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            OutlinedTextField(
-                value = link,
-                onValueChange = { link = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp),
-                leadingIcon = { Icon(TraceIcons.Link, null, tint = Muted) },
-                placeholder = { Text("Paste an image link", color = Muted) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) act.link(link) }),
-                trailingIcon = {
-                    IconButton(onClick = { if (link.isNotBlank()) { haptics.tap(); act.link(link) } }) {
-                        Icon(Icons.Default.Search, "Search this link", tint = if (link.isBlank()) Muted else Accent)
-                    }
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Accent.copy(alpha = 0.6f),
-                    unfocusedBorderColor = Line,
-                    focusedContainerColor = Card,
-                    unfocusedContainerColor = Card,
-                    cursorColor = Accent,
-                    focusedTextColor = Ink,
-                    unfocusedTextColor = Ink,
-                ),
-            )
-
-            Spacer(Modifier.height(20.dp))
-            val ready = query != null && !busy
-            val pop by animateFloatAsState(if (ready) 1f else 0.97f, spring(dampingRatio = 0.6f), label = "searchPop")
-            Button(
-                onClick = { haptics.tap(); act.search() },
-                enabled = ready,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).scale(pop),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Accent, contentColor = OnAccent,
-                    disabledContainerColor = Card, disabledContentColor = Muted,
-                ),
-            ) {
-                Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(rc.text("searchButton", "Search"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "Google Lens · Bing · Yandex · Sources",
-                color = Muted, fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-            )
-        }
-
-        // Glass header that the page scrolls underneath.
-        Column(Modifier.fillMaxWidth().background(Glass).statusBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        rc.text("homeTitle", "Trace"), color = Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(rc.text("homeSubtitle", "Reverse image search"), color = Muted, fontSize = 13.sp)
-                }
-                IconButton(onClick = { haptics.tap(); act.favorites() }) { Icon(TraceIcons.Bookmark, "Favorites", tint = Muted) }
-                IconButton(onClick = { haptics.tap(); act.history() }) { Icon(TraceIcons.History, "History", tint = Muted) }
-                IconButton(onClick = { haptics.tap(); act.settings() }) { Icon(Icons.Default.Settings, "Settings", tint = Muted) }
-            }
-            if (scroll.value > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        StyleGlows()
+        when (Palette.style) {
+            AppStyle.GLASS_HUB -> HomeGlassHub(s, act, ui)
+            AppStyle.SPOTLIGHT -> HomeSpotlight(s, act, ui)
+            AppStyle.PHOTO_SHEET -> HomePhotoSheet(s, act, ui)
+            AppStyle.WIDGETS -> HomeWidgets(s, act, ui)
+            AppStyle.LENS -> HomeLens(s, act, ui)
+            AppStyle.MATERIAL_YOU -> HomeMaterialYou(s, act, ui)
+            AppStyle.EXPRESSIVE -> HomeExpressive(s, act, ui)
+            AppStyle.BOTTOM_NAV -> HomeBottomNav(s, act, ui)
+            AppStyle.SERVICE_CARDS -> HomeServiceCards(s, act, ui)
+            AppStyle.ORB -> HomeOrb(s, act, ui)
+            AppStyle.SPLIT -> HomeSplit(s, act, ui)
+            AppStyle.ATOMIC -> HomeAtomic(s, act, ui)
+            AppStyle.TERMINAL -> HomeTerminal(s, act, ui)
+            AppStyle.EDITORIAL -> HomeEditorial(s, act, ui)
+            AppStyle.RADAR -> HomeRadar(s, act, ui)
+            AppStyle.SCRAPBOOK -> HomeScrapbook(s, act, ui)
         }
     }
+    if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })
 }
 
 /**
@@ -326,7 +170,7 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
  * that part is searched. Objects found on the phone also get a dot you can tap.
  */
 @Composable
-private fun PhotoWithDots(
+fun PhotoWithDots(
     photo: Query.Photo,
     found: List<Found>,
     highlight: RectF?,
@@ -472,7 +316,7 @@ private fun smoothPath(points: List<Offset>): Path = Path().apply {
 
 /** A small card for updates and announcements set in the remote settings file. */
 @Composable
-private fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, onAction: () -> Unit) {
+fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, onAction: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -488,7 +332,7 @@ private fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? =
 }
 
 @Composable
-private fun ClipBanner(clip: ClipOffer?, onSearch: () -> Unit, onDismiss: () -> Unit) {
+fun ClipBanner(clip: ClipOffer?, onSearch: () -> Unit, onDismiss: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -511,35 +355,5 @@ private fun ClipBanner(clip: ClipOffer?, onSearch: () -> Unit, onDismiss: () -> 
         }
         TextButton(onClick = onSearch) { Text("Search", color = Accent) }
         IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
-    }
-}
-
-@Composable
-private fun SmallAction(label: String, icon: ImageVector, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, Line),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = Card, contentColor = Ink),
-    ) {
-        Icon(icon, null, modifier = Modifier.size(16.dp), tint = Accent)
-        Spacer(Modifier.width(6.dp))
-        Text(label, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun SoftButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 54.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Line),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = Card, contentColor = Ink),
-    ) {
-        Icon(icon, null, modifier = Modifier.size(20.dp), tint = Accent)
-        Spacer(Modifier.width(8.dp))
-        Text(label, fontSize = 15.sp, maxLines = 1)
     }
 }
