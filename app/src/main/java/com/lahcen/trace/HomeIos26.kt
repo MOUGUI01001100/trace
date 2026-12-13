@@ -40,6 +40,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,17 +76,51 @@ private val IosBlue: Color get() = Accent
 private val SheetBg: Color get() = if (Palette.dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
 private val GroupBg: Color get() = if (Palette.dark) Color(0xFF2C2C2E) else Color.White
 
-/** Liquid Glass: translucent fill, bright hairline edge, soft shadow. */
+/** The content that floating glass blurs (set by each iOS 26 home). */
+private val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
+/** True inside [Floating]: glass there really blurs what scrolls behind it. */
+private val LocalGlassBlur = staticCompositionLocalOf { false }
+
+/** Mark the content that floating glass blurs. */
+@Composable
+private fun Modifier.glassSource(): Modifier {
+    val st = LocalHazeState.current
+    return if (st != null) this.haze(st) else this
+}
+
+/** Glass placed in here (tab bars, toolbars, top bars) blurs the content behind it for real. */
+@Composable
+private fun Floating(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalGlassBlur provides true, content = content)
+}
+
+/**
+ * Liquid Glass. Floating glass: a real blur of what is behind (Haze, RenderEffect), a light tint,
+ * a bright hairline edge and a soft shadow. Glass inside the content itself is translucent instead.
+ */
+@Composable
 fun Modifier.liquidGlass(shape: Shape, tinted: Boolean = false, shadow: Boolean = true): Modifier {
     val dark = Palette.dark
+    val st = LocalHazeState.current
+    val blur = LocalGlassBlur.current && st != null
     val fill = when {
-        tinted -> Accent.copy(alpha = 0.78f)
-        dark -> Color.White.copy(alpha = 0.13f)
-        else -> Color.White.copy(alpha = 0.78f)
+        tinted -> Accent.copy(alpha = if (blur) 0.62f else 0.78f)
+        dark -> Color.White.copy(alpha = if (blur) 0.08f else 0.13f)
+        else -> Color.White.copy(alpha = if (blur) 0.55f else 0.78f)
     }
     val edge = if (tinted) Color.White.copy(alpha = 0.35f) else if (dark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)
-    return (if (shadow) this.shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f)) else this)
-        .clip(shape).background(fill).border(1.dp, edge, shape)
+    var m = if (shadow) this.shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f)) else this
+    m = m.clip(shape)
+    m = if (blur && st != null) {
+        val base = Bg
+        m.hazeChild(st) {
+            backgroundColor = base
+            tints = listOf(HazeTint(fill))
+            blurRadius = 26.dp
+            noiseFactor = 0.05f
+        }
+    } else m.background(fill)
+    return m.border(1.dp, edge, shape)
 }
 
 /** A round glass icon button. */
@@ -116,8 +156,11 @@ private fun LargeTitle(text: String, modifier: Modifier = Modifier) {
 /** Every iOS 26 home: its own layout, or the full-screen circle-and-search view once something is picked. */
 @Composable
 private fun IosHome(s: HomeState, act: HomeActions, content: @Composable BoxScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Bg)) {
-        if (s.query != null || s.busy) IosStage(s, act) else content()
+    val haze = remember { HazeState() }
+    CompositionLocalProvider(LocalHazeState provides haze) {
+        Box(Modifier.fillMaxSize().background(Bg)) {
+            if (s.query != null || s.busy) IosStage(s, act) else content()
+        }
     }
 }
 
@@ -125,7 +168,8 @@ private fun IosHome(s: HomeState, act: HomeActions, content: @Composable BoxScop
 @Composable
 private fun IosStage(s: HomeState, act: HomeActions) {
     Box(Modifier.fillMaxSize()) {
-        PhotoPanel(s, act, Modifier.fillMaxSize().background(Color.Black).statusBarsPadding(), shape = RoundedCornerShape(0.dp), minHeight = 300.dp, background = Color.Black)
+        PhotoPanel(s, act, Modifier.fillMaxSize().glassSource().background(Color.Black).statusBarsPadding(), shape = RoundedCornerShape(0.dp), minHeight = 300.dp, background = Color.Black)
+        Floating {
         if (s.photo != null && !s.busy) {
             Row(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp).liquidGlass(CircleShape).padding(horizontal = 4.dp)) {
                 IosBarIcon(TraceIcons.Crop, "Crop", act.crop)
@@ -140,6 +184,7 @@ private fun IosStage(s: HomeState, act: HomeActions) {
                 )
             }
             GlassCapsule(searchLabel(s), Icons.Default.Search, act.search, Modifier.fillMaxWidth(), tinted = true, height = 58.dp, enabled = s.ready)
+        }
         }
     }
 }
@@ -209,6 +254,7 @@ private fun IosSheet(onDismiss: () -> Unit, act: HomeActions, ui: HomeUi) {
 @Composable
 private fun BoxScope.IosTabBar(active: Int, act: HomeActions, first: Pair<ImageVector, String>, onNew: () -> Unit, newIcon: ImageVector = TraceIcons.Lens) {
     val haptics = rememberHaptics()
+    Floating {
     Row(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -229,6 +275,7 @@ private fun BoxScope.IosTabBar(active: Int, act: HomeActions, first: Pair<ImageV
         }
         GlassCircle(newIcon, "New search", onNew, 62.dp)
     }
+    }
 }
 
 /** I1 · Floating tab bar: big title, a photo card with "Choose a photo", recent grid, glass tab bar. */
@@ -238,7 +285,7 @@ fun HomeIosTabs(s: HomeState, act: HomeActions, ui: HomeUi) {
     val haptics = rememberHaptics()
     IosHome(s, act) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+            Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassCircle(Icons.Default.Person, "Settings", act.settings) }
@@ -272,7 +319,7 @@ fun HomeIosLibrary(s: HomeState, act: HomeActions, ui: HomeUi) {
     val haptics = rememberHaptics()
     IosHome(s, act) {
         val cells: List<Any> = if (tab == 0) Store.history.take(60) else Store.favorites.take(60)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) {
+        Column(Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) {
             Spacer(Modifier.statusBarsPadding().height(120.dp))
             if (cells.isEmpty()) {
                 PxEmptyIos(if (tab == 0) "Tap + to search your first picture" else "Results you save show up here")
@@ -292,6 +339,7 @@ fun HomeIosLibrary(s: HomeState, act: HomeActions, ui: HomeUi) {
         }
         // Title over a fade
         Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.verticalGradient(listOf(Bg.copy(alpha = 0.92f), Bg.copy(alpha = 0f)))))
+        Floating {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 LargeTitle("Library")
@@ -314,6 +362,7 @@ fun HomeIosLibrary(s: HomeState, act: HomeActions, ui: HomeUi) {
                 }
             }
             GlassCircle(Icons.Default.Add, "New search", { sheet = true }, 54.dp, tinted = true)
+        }
         }
         if (sheet) IosSheet({ sheet = false }, act, ui)
     }
@@ -368,7 +417,7 @@ fun HomeIosCircle(s: HomeState, act: HomeActions, ui: HomeUi) {
 @Composable
 fun HomeIosSheet(s: HomeState, act: HomeActions, ui: HomeUi) {
     IosHome(s, act) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState())) {
             Column(Modifier.statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LargeTitle("Trace", Modifier.weight(1f).padding(start = 4.dp))
@@ -405,7 +454,7 @@ fun HomeIosToday(s: HomeState, act: HomeActions, ui: HomeUi) {
     IosHome(s, act) {
         if (Palette.dark) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF1A2A4A), Color.Black), radius = 1400f, center = androidx.compose.ui.geometry.Offset(150f, 0f))))
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+            Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassCircle(Icons.Default.Person, "Settings", act.settings) }
@@ -475,7 +524,7 @@ fun HomeIosGrid(s: HomeState, act: HomeActions, ui: HomeUi) {
     val haptics = rememberHaptics()
     IosHome(s, act) {
         val items = Store.history.filter { when (tab) { 1 -> it.photoPath != null; 2 -> it.link != null; else -> true } }.take(30)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
+        Column(Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
             Spacer(Modifier.statusBarsPadding().height(118.dp))
             HomeNotices(s, act, Modifier.padding(bottom = 12.dp))
             if (items.isEmpty()) PxEmptyIos("Your searches show up here as cards")
@@ -494,6 +543,7 @@ fun HomeIosGrid(s: HomeState, act: HomeActions, ui: HomeUi) {
             }
         }
         Box(Modifier.fillMaxWidth().height(200.dp).background(Brush.verticalGradient(0.55f to Bg, 1f to Bg.copy(alpha = 0f))))
+        Floating {
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LargeTitle("Searches", Modifier.weight(1f).padding(start = 4.dp))
@@ -516,6 +566,7 @@ fun HomeIosGrid(s: HomeState, act: HomeActions, ui: HomeUi) {
             GlassCircle(TraceIcons.Bookmark, "Saved", act.favorites, 54.dp)
             GlassCapsule("New search", TraceIcons.Lens, { sheet = true }, Modifier.weight(1f), tinted = true)
             GlassCircle(TraceIcons.History, "All history", act.history, 54.dp)
+        }
         }
         if (sheet) IosSheet({ sheet = false }, act, ui)
     }
