@@ -25,7 +25,7 @@ enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK
  * repaints by itself when the theme or wallpaper colours change.
  */
 object Palette {
-    var style by mutableStateOf(AppStyle.GLASS_HUB)
+    var style by mutableStateOf(AppStyle.CL_BIG)
     var mode by mutableStateOf(ThemeMode.SYSTEM)
     var systemDark by mutableStateOf(true)
     var useWallpaper by mutableStateOf(false)
@@ -41,7 +41,6 @@ object Palette {
     val pixelScheme: ColorScheme?
         get() {
             val wall = if (dark) dynamicDark else dynamicLight
-            if (style == AppStyle.MATERIAL_YOU) return wall
             val seed = style.seed ?: return null
             return if (useWallpaper && wall != null) wall else seed.scheme(dark)
         }
@@ -92,7 +91,7 @@ val Ink: Color get() = Palette.colors.ink
 val Muted: Color get() = Palette.colors.muted
 val Accent: Color
     get() = Palette.wallpaperAccent
-        ?: (if (Palette.style.number == 1) (if (Palette.dark) Remote.config.accentDark else Remote.config.accentLight) else null)
+        ?: (if (Palette.style.family == Family.IOS) (if (Palette.dark) Remote.config.accentDark else Remote.config.accentLight) else null)
         ?: Palette.colors.accent
 val OnAccent: Color get() = Palette.colors.onAccent
 /** Translucent bar colour that content scrolls underneath. */

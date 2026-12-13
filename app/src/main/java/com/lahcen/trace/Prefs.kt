@@ -36,11 +36,11 @@ class Prefs(ctx: Context) {
         get() = TranslateLang.entries.firstOrNull { it.name == sp.getString("lang", null) } ?: TranslateLang.ARABIC
         set(value) = sp.edit().putString("lang", value.name).apply()
 
-    /** The chosen app style; until the user picks one, the remote default (else Glass hub). */
+    /** The chosen app style; until the user picks one, the remote default (else One big button). */
     var appStyle: AppStyle
         get() = AppStyle.byName(sp.getString("style", null))
             ?: AppStyle.byName(Remote.config.defaultStyle)
-            ?: AppStyle.GLASS_HUB
+            ?: AppStyle.CL_BIG
         set(value) = sp.edit().putString("style", value.name).apply()
 
     var themeMode: ThemeMode
@@ -48,7 +48,7 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putString("theme", value.name).apply()
 
     var wallpaperColors: Boolean
-        get() = sp.getBoolean("wallpaper", false)
+        get() = sp.getBoolean("wallpaper", true)
         set(value) = sp.edit().putBoolean("wallpaper", value).apply()
 
     /** Start uploading as soon as a photo is chosen, so results appear faster. */
