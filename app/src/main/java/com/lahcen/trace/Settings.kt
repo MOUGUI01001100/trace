@@ -78,18 +78,14 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                 "Changes the whole app: home layout, bars, tabs, lists, buttons, fonts and colours.",
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp),
             )
-            val groups = AppStyle.entries.groupBy { if (it.number <= 16) "Original 16" else it.group }
-            groups.forEach { (name, styles) ->
-                Text(name, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-                styles.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { st ->
-                            StylePreview(st, Palette.style == st, onClick = {
-                                haptics.success(); Palette.style = st; prefs.appStyle = st
-                            }, modifier = Modifier.weight(1f))
-                        }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            AppStyle.entries.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { st ->
+                        StylePreview(st, Palette.style == st, onClick = {
+                            haptics.success(); Palette.style = st; prefs.appStyle = st
+                        }, modifier = Modifier.weight(1f))
                     }
+                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             if (Palette.style.alwaysDark) {
