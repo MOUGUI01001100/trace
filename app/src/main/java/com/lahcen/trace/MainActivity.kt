@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             val surface = CardSolid
-            val scheme = if (dark) {
+            val scheme = Palette.pixelScheme ?: if (dark) {
                 darkColorScheme(
                     primary = Accent, onPrimary = OnAccent,
                     secondaryContainer = surface, onSecondaryContainer = Ink,

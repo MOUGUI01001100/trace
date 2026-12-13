@@ -105,6 +105,7 @@ fun PhotoPanel(
     ) {
         val photo = s.photo
         when {
+            s.busy && Pixel -> Box(Modifier.fillMaxWidth().height(minHeight), contentAlignment = Alignment.Center) { MorphLoader(size = 56.dp) }
             s.busy -> Shimmer(Modifier.fillMaxWidth().height(minHeight), shape)
             photo != null -> PhotoWithDots(photo, s.found, s.highlight, onClearHighlight = act.clearHighlight, circle = rc.feature("circleToSearch")) { box ->
                 haptics.success(); act.searchObject(box)
