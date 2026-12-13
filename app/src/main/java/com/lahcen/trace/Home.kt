@@ -150,6 +150,12 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
             AppStyle.CL_NAV -> HomeClNav(s, act, ui)
             AppStyle.PX_SETTINGS -> HomePxSettings(s, act, ui)
             AppStyle.IOS_TABS -> HomeIosTabs(s, act, ui)
+            AppStyle.PL_HERO -> HomePlHero(s, act, ui)
+            AppStyle.PL_SEARCH -> HomePlSearch(s, act, ui)
+            AppStyle.PL_SPLIT -> HomePlSplit(s, act, ui)
+            AppStyle.PL_TOOLBAR -> HomePlToolbar(s, act, ui)
+            AppStyle.PL_TILES -> HomePlTiles(s, act, ui)
+            AppStyle.PL_LIST -> HomePlList(s, act, ui)
         }
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })

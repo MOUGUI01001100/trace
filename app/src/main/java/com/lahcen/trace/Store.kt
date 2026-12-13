@@ -12,7 +12,14 @@ import java.io.FileOutputStream
 import java.util.UUID
 
 /** One past search. Photo searches keep their JPEG so they can be searched again. */
-class HistoryItem(val id: String, val time: Long, val photoPath: String?, val link: String?)
+class HistoryItem(
+    val id: String,
+    val time: Long,
+    val photoPath: String?,
+    val link: String?,
+    /** What's in the photo, named on the phone (e.g. "Cat"), shown instead of "Photo search". */
+    val label: String? = null,
+)
 
 /** A saved results page, filed under a collection name. */
 class Favorite(
@@ -45,7 +52,8 @@ object Store {
 
     // ---- History ----
 
-    fun addHistory(q: Query) {
+    /** Records [q] and returns the new entry's id. */
+    fun addHistory(q: Query): String {
         val id = UUID.randomUUID().toString()
         val item = when (q) {
             is Query.Photo -> {
@@ -63,6 +71,16 @@ object Store {
             val old = history.removeAt(history.lastIndex)
             old.photoPath?.let { File(it).delete() }
         }
+        saveHistory()
+        return id
+    }
+
+    /** Give a photo search its on-device name. */
+    fun setLabel(id: String, label: String) {
+        val i = history.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val h = history[i]
+        history[i] = HistoryItem(h.id, h.time, h.photoPath, h.link, label)
         saveHistory()
     }
 
@@ -158,7 +176,7 @@ object Store {
     private fun saveHistory() {
         val arr = JSONArray()
         history.forEach { h ->
-            arr.put(JSONObject().put("id", h.id).put("time", h.time).put("photo", h.photoPath ?: "").put("link", h.link ?: ""))
+            arr.put(JSONObject().put("id", h.id).put("time", h.time).put("photo", h.photoPath ?: "").put("link", h.link ?: "").put("label", h.label ?: ""))
         }
         runCatching { historyFile.writeText(arr.toString()) }
     }
@@ -170,6 +188,7 @@ object Store {
             HistoryItem(
                 o.getString("id"), o.getLong("time"),
                 o.optString("photo").ifEmpty { null }, o.optString("link").ifEmpty { null },
+                o.optString("label").ifEmpty { null },
             )
         }
     }.getOrDefault(emptyList())

@@ -234,7 +234,13 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     /** Show results for [q] (replacing results already on screen) and record it in history. */
     fun openResults(q: Query, fromBatch: Boolean = false, source: Query.Photo? = null, region: RectF? = null) {
         if (!fromBatch) batchUris = emptyList()
-        Store.addHistory(q)
+        val id = Store.addHistory(q)
+        // Name the photo on the phone ("Cat", "Cup"…) so Recent shows what was searched.
+        if (q is Query.Photo) scope.launch {
+            runCatching { labelImage(q.bitmap) }.getOrNull()?.firstOrNull()?.let { name ->
+                Store.setLabel(id, name.replaceFirstChar { it.uppercase() })
+            }
+        }
         val s = Screen.Results(q, source, region)
         if (stack.last() is Screen.Results) stack[stack.lastIndex] = s else push(s)
     }
