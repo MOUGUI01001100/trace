@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -67,23 +69,35 @@ fun HomeClBig(s: HomeState, act: HomeActions, ui: HomeUi) {
             ) {
                 PxTop(Remote.config.text("homeTitle", "Trace"), act, saved = false)
                 HomeNotices(s, act)
+                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Column(
-                    Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(48.dp)).background(cs.primaryContainer)
-                        .clickable(onClickLabel = "Search an image") { haptics.success(); sheet = true },
+                    Modifier.fillMaxWidth().pressSpring(press).height(232.dp).clip(RoundedCornerShape(44.dp)).background(cs.primaryContainer)
+                        .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, onClickLabel = "Pick a photo") {
+                            haptics.success(); act.gallery()
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(Modifier.size(112.dp).clip(morphShape(0.35f)).background(cs.primary), contentAlignment = Alignment.Center) {
-                        Icon(TraceIcons.Lens, null, tint = cs.onPrimary, modifier = Modifier.size(48.dp))
+                    Box(Modifier.size(96.dp).clip(morphShape(0.35f)).background(cs.primary), contentAlignment = Alignment.Center) {
+                        Icon(TraceIcons.Lens, null, tint = cs.onPrimary, modifier = Modifier.size(42.dp))
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
                     Text("Search an image", color = cs.onPrimaryContainer, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("Photo, camera, screenshot or link", color = cs.onPrimaryContainer.copy(alpha = 0.8f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
+                    Text("Pick a photo, then circle anything", color = cs.onPrimaryContainer.copy(alpha = 0.8f), fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
                 }
-                val recent = Store.history.take(3)
+                Row(
+                    Modifier.align(Alignment.CenterHorizontally).offset(y = (-6).dp).clip(CircleShape)
+                        .clickable(onClickLabel = "Other ways to search") { haptics.tap(); sheet = true }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Camera, screenshot, link and more", color = cs.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Default.KeyboardArrowDown, null, tint = cs.primary, modifier = Modifier.size(20.dp))
+                }
+                val recent = Store.history.take(5)
                 if (recent.isNotEmpty()) {
                     PxSection("Recent")
                     PxRecentList(act, items = recent)
                 }
+                if (recent.size < 4) PxTip()
                 // Room for the home-screen ad banner sits naturally here, under Recent.
             }
             CleanNavBar(0, act)
