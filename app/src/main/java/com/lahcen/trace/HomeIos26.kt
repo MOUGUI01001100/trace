@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -108,7 +109,7 @@ fun Modifier.liquidGlass(shape: Shape, tinted: Boolean = false, shadow: Boolean 
     val blur = LocalGlassBlur.current && st != null
     val fill = when {
         tinted -> Accent.copy(alpha = if (blur) 0.62f else 0.78f)
-        dark -> Color.White.copy(alpha = if (blur) 0.08f else 0.13f)
+        dark -> Color.White.copy(alpha = if (blur) 0.16f else 0.14f)
         else -> Color.White.copy(alpha = if (blur) 0.55f else 0.78f)
     }
     val edge = if (tinted) Color.White.copy(alpha = 0.35f) else if (dark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)
@@ -123,7 +124,10 @@ fun Modifier.liquidGlass(shape: Shape, tinted: Boolean = false, shadow: Boolean 
             noiseFactor = 0.05f
         }
     } else m.background(fill)
-    return m.border(1.dp, edge, shape)
+    // Specular edge: brighter on top, fading down, like light catching real glass.
+    val rim = if (dark && !tinted) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.06f)))
+    else Brush.verticalGradient(listOf(edge, edge))
+    return m.border(1.dp, rim, shape)
 }
 
 /** A round glass icon button. */
@@ -267,7 +271,7 @@ private fun BoxScope.IosTabBar(active: Int, act: HomeActions, first: Pair<ImageV
             tabs.forEachIndexed { i, (icon, label) ->
                 val on = i == active
                 Column(
-                    Modifier.weight(1f).fillMaxSize().clip(CircleShape).background(if (on) Ink.copy(alpha = 0.10f) else Color.Transparent)
+                    Modifier.weight(1f).fillMaxSize().clip(CircleShape).background(if (on) Ink.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable(onClickLabel = label) { haptics.tap(); when (i) { 1 -> act.history(); 2 -> act.favorites() } },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
@@ -296,25 +300,34 @@ fun HomeIosTabs(s: HomeState, act: HomeActions, ui: HomeUi) {
                 Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassCircle(Icons.Default.Person, "Settings", act.settings) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassCircle(Icons.Default.Settings, "Settings", act.settings) }
                 LargeTitle(Remote.config.text("homeTitle", "Trace"), Modifier.padding(start = 4.dp))
                 HomeNotices(s, act)
-                // Hero: your last photo (or a colour wash) with one glass button.
+                // Hero: a clean colour scene (never a busy screenshot), big glass lens, one glass button.
                 val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
-                    Modifier.fillMaxWidth().pressSpring(press).height(236.dp).clip(RoundedCornerShape(34.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF1E3A8A), Color(0xFF7C3AED), Color(0xFFDB2777))))
+                    Modifier.fillMaxWidth().pressSpring(press).height(260.dp).clip(RoundedCornerShape(34.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF0B2A6F), Color(0xFF3B1F8F), Color(0xFF8E1F5C))))
                         .clickable(interactionSource = press, indication = null, onClickLabel = "Choose Photo") { haptics.success(); act.gallery() },
                 ) {
-                    Store.history.firstOrNull { it.photoPath != null }?.let { HistoryThumb(it, Modifier.fillMaxSize(), RoundedCornerShape(0.dp)) }
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.5f to Color.Transparent, 1f to Color(0x59000000))))
-                    Column(Modifier.padding(start = 20.dp, top = 18.dp)) {
-                        Text("REVERSE IMAGE SEARCH", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
-                        Text("Where is this\npicture from?", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont,
-                            modifier = Modifier.padding(top = 4.dp))
+                    // Soft light blobs behind the glass.
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(Brush.radialGradient(listOf(Color(0xCC0A84FF), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.2f), radius = size.width * 0.5f),
+                            radius = size.width * 0.5f, center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.2f))
+                        drawCircle(Brush.radialGradient(listOf(Color(0xAAFF375F), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.95f), radius = size.width * 0.45f),
+                            radius = size.width * 0.45f, center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.95f))
+                    }
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 22.dp).size(96.dp).liquidGlass(CircleShape, shadow = false),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(TraceIcons.Lens, null, tint = Color.White, modifier = Modifier.size(44.dp)) }
+                    Column(Modifier.padding(start = 22.dp, top = 24.dp)) {
+                        Text("REVERSE IMAGE SEARCH", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                        Text("Where is this\npicture from?", color = Color.White, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont,
+                            modifier = Modifier.padding(top = 6.dp))
                     }
                     Row(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp).height(50.dp).liquidGlass(CircleShape, shadow = false),
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp).height(52.dp).liquidGlass(CircleShape, shadow = false),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(TraceIcons.Gallery, null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -328,12 +341,12 @@ fun HomeIosTabs(s: HomeState, act: HomeActions, ui: HomeUi) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         recent.forEach { item ->
                             Column(
-                                Modifier.width(150.dp).clip(RoundedCornerShape(24.dp)).combinedClickable(
+                                Modifier.width(164.dp).clip(RoundedCornerShape(24.dp)).combinedClickable(
                                     onClickLabel = "Search again", onLongClickLabel = "More options",
                                     onLongClick = { haptics.longPress(); menuFor = item },
                                 ) { haptics.tap(); act.openHistory(item) },
                             ) {
-                                HistoryThumb(item, Modifier.fillMaxWidth().height(190.dp), RoundedCornerShape(24.dp))
+                                HistoryThumb(item, Modifier.fillMaxWidth().height(218.dp), RoundedCornerShape(24.dp))
                                 Text(itemTitle(item), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(start = 4.dp, top = 8.dp))
                                 Text(timeAgo(item.time), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
@@ -362,7 +375,13 @@ fun HomeIosTabs(s: HomeState, act: HomeActions, ui: HomeUi) {
             }
             if (!searchOpen) IosTabBar(0, act, Pair(Icons.Default.Home, "Home"), { searchOpen = true })
         }
-        if (searchOpen) GlassSearchTab(s, act, ui) { searchOpen = false }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = searchOpen,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 400f), initialScale = 0.94f),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(160), targetScale = 0.96f),
+        ) { GlassSearchTab(s, act, ui) { searchOpen = false } }
         menuFor?.let { item -> GlassMenu(item, act, onDismiss = { menuFor = null }) }
         if (sheet) IosSheet({ sheet = false }, act, ui)
     }
