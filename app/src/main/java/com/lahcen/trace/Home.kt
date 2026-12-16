@@ -120,6 +120,8 @@ class HomeActions(
     val openHistory: (HistoryItem) -> Unit,
     /** Pick the newest screenshot (photo picker, then the crop box). */
     val screenshot: () -> Unit = gallery,
+    /** Search a picture taken on the home screen (camera-first style). */
+    val captured: (android.graphics.Bitmap) -> Unit = {},
 )
 
 /** What the home screen shows right now. */
@@ -150,6 +152,12 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
             AppStyle.CL_NAV -> HomeClNav(s, act, ui)
             AppStyle.PX_SETTINGS -> HomePxSettings(s, act, ui)
             AppStyle.IOS_TABS -> HomeIosTabs(s, act, ui)
+            AppStyle.G_WALL -> HomeGWall(s, act, ui)
+            AppStyle.G_FEATURED -> HomeGFeatured(s, act, ui)
+            AppStyle.G_CAMERA -> HomeGCamera(s, act, ui)
+            AppStyle.G_TODAY -> HomeGToday(s, act, ui)
+            AppStyle.G_SEARCH -> HomeGSearch(s, act, ui)
+            AppStyle.G_SAVED -> HomeGSaved(s, act, ui)
             AppStyle.PL_HERO -> HomePlHero(s, act, ui)
             AppStyle.PL_SEARCH -> HomePlSearch(s, act, ui)
             AppStyle.PL_SPLIT -> HomePlSplit(s, act, ui)
