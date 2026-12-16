@@ -51,6 +51,21 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("wallpaper", true)
         set(value) = sp.edit().putBoolean("wallpaper", value).apply()
 
+    /** Glass styles: which "+" menu design (0–11). */
+    var plusMenu: Int
+        get() = sp.getInt("plusMenu", 0)
+        set(value) = sp.edit().putInt("plusMenu", value).apply()
+
+    /** Glass styles: hold "+", slide to an option, let go. */
+    var pressSlide: Boolean
+        get() = sp.getBoolean("pressSlide", true)
+        set(value) = sp.edit().putBoolean("pressSlide", value).apply()
+
+    /** Glass look: 0 Clear, 1 Default, 2 Tinted (more opaque, larger menu text). */
+    var glassLook: Int
+        get() = sp.getInt("glassLook", 1)
+        set(value) = sp.edit().putInt("glassLook", value).apply()
+
     /** Start uploading as soon as a photo is chosen, so results appear faster. */
     var instantUpload: Boolean
         get() = sp.getBoolean("instant", Remote.config.feature("instantUploadDefault", true))
