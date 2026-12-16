@@ -2,6 +2,8 @@
 
 package com.lahcen.trace
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.animateContentSize
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -257,123 +259,195 @@ private fun IosSheet(onDismiss: () -> Unit, act: HomeActions, ui: HomeUi) {
     }
 }
 
-/** Floating glass tab bar with a separate round button on the right (iOS 26). */
+/**
+ * Floating glass tab bar (iOS 26). Scrolling down shrinks it to just the current tab, and the
+ * accessory (last search) slides in beside it; scrolling up expands it again with the accessory above.
+ */
 @Composable
-private fun BoxScope.IosTabBar(active: Int, act: HomeActions, first: Pair<ImageVector, String>, onNew: () -> Unit, newIcon: ImageVector = TraceIcons.Lens) {
+private fun BoxScope.IosTabBar(
+    active: Int, act: HomeActions, first: Pair<ImageVector, String>, onNew: () -> Unit,
+    minimized: Boolean = false, accessory: (@Composable (Modifier) -> Unit)? = null,
+) {
     val haptics = rememberHaptics()
     Floating {
-    Row(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(Modifier.weight(1f).height(62.dp).liquidGlass(CircleShape).padding(4.dp)) {
-            val tabs = listOf(first, TraceIcons.History to "History", TraceIcons.Bookmark to "Saved")
-            tabs.forEachIndexed { i, (icon, label) ->
-                val on = i == active
-                Column(
-                    Modifier.weight(1f).fillMaxSize().clip(CircleShape).background(if (on) Ink.copy(alpha = 0.18f) else Color.Transparent)
-                        .clickable(onClickLabel = label) { haptics.tap(); when (i) { 1 -> act.history(); 2 -> act.favorites() } },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = accessory != null && !minimized,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom),
+            ) { accessory?.invoke(Modifier.fillMaxWidth()) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                val tabs = listOf(first, TraceIcons.History to "History", TraceIcons.Bookmark to "Saved")
+                Row(
+                    Modifier.then(if (minimized) Modifier.width(62.dp) else Modifier.weight(1f)).animateContentSize(
+                        androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f),
+                    ).height(62.dp).liquidGlass(CircleShape).padding(4.dp),
                 ) {
-                    Icon(icon, null, tint = if (on) IosBlue else Ink, modifier = Modifier.size(22.dp))
-                    Text(label, color = if (on) IosBlue else Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    tabs.forEachIndexed { i, (icon, label) ->
+                        if (!minimized || i == active) {
+                        val on = i == active
+                        Column(
+                            Modifier.weight(1f).fillMaxSize().clip(CircleShape).background(if (on && !minimized) Ink.copy(alpha = 0.18f) else Color.Transparent)
+                                .clickable(onClickLabel = label) { haptics.tap(); when (i) { 1 -> act.history(); 2 -> act.favorites() } },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(icon, null, tint = if (on) IosBlue else Ink, modifier = Modifier.size(22.dp))
+                            if (!minimized) Text(label, color = if (on) IosBlue else Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        }
+                    }
                 }
+                if (minimized && accessory != null) accessory(Modifier.weight(1f))
+                else if (minimized) Spacer(Modifier.weight(1f))
+                GlassCircle(TraceIcons.Lens, "Search", onNew, 62.dp)
             }
         }
-        GlassCircle(newIcon, "New search", onNew, 62.dp)
-    }
     }
 }
 
-/** G1 · Glass home: photo hero, named recent cards (long-press for a menu), collections, glass tab bar + search tab. */
+/** The tab bar accessory: your last search, like Music's mini player. */
+@Composable
+private fun LastSearchAccessory(item: HistoryItem, act: HomeActions, modifier: Modifier) {
+    val haptics = rememberHaptics()
+    Row(
+        modifier.height(54.dp).liquidGlass(CircleShape).clickable(onClickLabel = "Open last search") { haptics.tap(); act.openHistory(item) }
+            .padding(start = 7.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HistoryThumb(item, Modifier.size(40.dp), CircleShape)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(itemTitle(item), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Last search · ${timeAgo(item.time)}", color = Muted, fontSize = 12.sp, maxLines = 1)
+        }
+        Icon(TraceIcons.Lens, null, tint = Ink, modifier = Modifier.size(18.dp))
+    }
+}
+
+/**
+ * G1 · Glass home, content first: a full-bleed colour scene runs under the status bar, your recent
+ * photos fill a grid that scrolls under the glass; glass is only on the top button, tab bar and search.
+ * The big title collapses into a small centred one with a soft fade at the top edge.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeIosTabs(s: HomeState, act: HomeActions, ui: HomeUi) {
-    var sheet by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<HistoryItem?>(null) }
     val haptics = rememberHaptics()
+    val scroll = rememberScrollState()
+    var minimized by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(scroll) {
+        var last = 0
+        androidx.compose.runtime.snapshotFlow { scroll.value }.collect { v ->
+            if (v > last + 6 && v > 240) minimized = true else if (v < last - 6 || v < 120) minimized = false
+            last = v
+        }
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val heroPx = with(density) { 300.dp.toPx() }
+    val collapse = (scroll.value / heroPx).coerceIn(0f, 1f)
     val blur by androidx.compose.animation.core.animateDpAsState(if (menuFor != null) 18.dp else 0.dp, label = "menuBlur")
     IosHome(s, act) {
         Box(Modifier.fillMaxSize().blur(blur)) {
-            Column(
-                Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassCircle(Icons.Default.Settings, "Settings", act.settings) }
-                LargeTitle(Remote.config.text("homeTitle", "Trace"), Modifier.padding(start = 4.dp))
-                HomeNotices(s, act)
-                // Hero: a clean colour scene (never a busy screenshot), big glass lens, one glass button.
-                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Box(
-                    Modifier.fillMaxWidth().pressSpring(press).height(260.dp).clip(RoundedCornerShape(34.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF0B2A6F), Color(0xFF3B1F8F), Color(0xFF8E1F5C))))
-                        .clickable(interactionSource = press, indication = null, onClickLabel = "Choose Photo") { haptics.success(); act.gallery() },
-                ) {
-                    // Soft light blobs behind the glass.
+            Column(Modifier.fillMaxSize().glassSource().verticalScroll(scroll)) {
+                // Full-bleed hero: colour scene under the status bar, title and one prominent button.
+                Box(Modifier.fillMaxWidth().height(420.dp)) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0B2A6F), Color(0xFF3B1F8F), Color(0xFF8E1F5C)))))
                     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(Brush.radialGradient(listOf(Color(0xCC0A84FF), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.2f), radius = size.width * 0.5f),
-                            radius = size.width * 0.5f, center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.2f))
-                        drawCircle(Brush.radialGradient(listOf(Color(0xAAFF375F), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.95f), radius = size.width * 0.45f),
-                            radius = size.width * 0.45f, center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.95f))
+                        val a = androidx.compose.ui.geometry.Offset(size.width * 0.9f, size.height * 0.25f)
+                        val b = androidx.compose.ui.geometry.Offset(size.width * 0.1f, size.height * 0.85f)
+                        drawCircle(Brush.radialGradient(listOf(Color(0xCC0A84FF), Color.Transparent), center = a, radius = size.width * 0.6f), size.width * 0.6f, a)
+                        drawCircle(Brush.radialGradient(listOf(Color(0xAAFF375F), Color.Transparent), center = b, radius = size.width * 0.55f), size.width * 0.55f, b)
                     }
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 22.dp).size(96.dp).liquidGlass(CircleShape, shadow = false),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(TraceIcons.Lens, null, tint = Color.White, modifier = Modifier.size(44.dp)) }
-                    Column(Modifier.padding(start = 22.dp, top = 24.dp)) {
-                        Text("REVERSE IMAGE SEARCH", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
-                        Text("Where is this\npicture from?", color = Color.White, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont,
-                            modifier = Modifier.padding(top = 6.dp))
-                    }
-                    Row(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp).height(52.dp).liquidGlass(CircleShape, shadow = false),
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(TraceIcons.Gallery, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Choose Photo", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                val recent = Store.history.take(10)
-                if (recent.isNotEmpty()) {
-                    IosHeader("Recent", act.history)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        recent.forEach { item ->
-                            Column(
-                                Modifier.width(164.dp).clip(RoundedCornerShape(24.dp)).combinedClickable(
-                                    onClickLabel = "Search again", onLongClickLabel = "More options",
-                                    onLongClick = { haptics.longPress(); menuFor = item },
-                                ) { haptics.tap(); act.openHistory(item) },
-                            ) {
-                                HistoryThumb(item, Modifier.fillMaxWidth().height(218.dp), RoundedCornerShape(24.dp))
-                                Text(itemTitle(item), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-                                Text(timeAgo(item.time), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
-                            }
+                    // Melt into the page below.
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Bg))))
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 26.dp).graphicsLayer { alpha = (1f - collapse * 1.6f).coerceIn(0f, 1f) }) {
+                        Text(Remote.config.text("homeTitle", "Trace"), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont,
+                            modifier = Modifier.semantics { heading() })
+                        Text("Where is this picture from?", color = Color.White.copy(alpha = 0.85f), fontSize = 19.sp, fontFamily = HeadFont,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 18.dp))
+                        val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        Row(
+                            Modifier.pressSpring(press).height(54.dp).clip(CircleShape).background(Color.White)
+                                .clickable(interactionSource = press, indication = null, onClickLabel = "Choose Photo") { haptics.success(); act.gallery() }
+                                .padding(horizontal = 26.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(TraceIcons.Gallery, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text("Choose Photo", color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-                val collections = Store.favorites.groupBy { it.collection }.entries.take(6)
-                if (collections.isNotEmpty()) {
-                    IosHeader("Collections", act.favorites)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        collections.forEach { (name, favs) ->
-                            Column(
-                                Modifier.width(112.dp).clip(RoundedCornerShape(22.dp)).background(GroupBg)
-                                    .clickable(onClickLabel = name) { haptics.tap(); act.favorites() }.padding(10.dp),
-                            ) {
-                                FavoriteThumb(favs.first(), Modifier.fillMaxWidth().height(76.dp), RoundedCornerShape(14.dp))
-                                Text(name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-                                Text(if (favs.size == 1) "1 item" else "${favs.size} items", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    HomeNotices(s, act)
+                    val recent = Store.history.take(20)
+                    if (recent.isEmpty()) PxTip("Your searches will fill this page. Tip: share any picture to Trace from another app to search it right away.")
+                    else {
+                        IosHeader("Recent", act.history)
+                        recent.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { item ->
+                                    Column(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).combinedClickable(
+                                            onClickLabel = "Search again", onLongClickLabel = "More options",
+                                            onLongClick = { haptics.longPress(); menuFor = item },
+                                        ) { haptics.tap(); act.openHistory(item) },
+                                    ) {
+                                        HistoryThumb(item, Modifier.fillMaxWidth().aspectRatio(0.8f), RoundedCornerShape(24.dp))
+                                        Text(itemTitle(item), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                                        Text(timeAgo(item.time), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                                    }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
+                    val collections = Store.favorites.groupBy { it.collection }.entries.take(6)
+                    if (collections.isNotEmpty()) {
+                        IosHeader("Collections", act.favorites)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            collections.forEach { (name, favs) ->
+                                Column(
+                                    Modifier.width(112.dp).clip(RoundedCornerShape(22.dp)).background(GroupBg)
+                                        .clickable(onClickLabel = name) { haptics.tap(); act.favorites() }.padding(10.dp),
+                                ) {
+                                    // Concentric corners: 22 outer − 10 padding = 12 inner.
+                                    FavoriteThumb(favs.first(), Modifier.fillMaxWidth().height(76.dp), RoundedCornerShape(12.dp))
+                                    Text(name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                                    Text(if (favs.size == 1) "1 item" else "${favs.size} items", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(170.dp))
                 }
-                if (recent.size < 3) PxTip()
             }
-            if (!searchOpen) IosTabBar(0, act, Pair(Icons.Default.Home, "Home"), { searchOpen = true })
+            // Scroll edge: content fades out under the top bar once the hero has scrolled away.
+            Box(
+                Modifier.fillMaxWidth().height(130.dp).graphicsLayer { alpha = collapse }
+                    .background(Brush.verticalGradient(0f to Bg, 0.55f to Bg.copy(alpha = 0.85f), 1f to Bg.copy(alpha = 0f))),
+            )
+            Floating {
+                Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(
+                        Remote.config.text("homeTitle", "Trace"), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = ((collapse - 0.6f) * 2.5f).coerceIn(0f, 1f) },
+                    )
+                    Box(Modifier.align(Alignment.CenterEnd)) { GlassCircle(Icons.Default.Settings, "Settings", act.settings) }
+                }
+            }
+            val last = Store.history.firstOrNull()
+            if (!searchOpen) IosTabBar(
+                0, act, Pair(Icons.Default.Home, "Home"), { searchOpen = true }, minimized = minimized,
+                accessory = if (last != null) { m -> LastSearchAccessory(last, act, m) } else null,
+            )
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = searchOpen,
@@ -383,7 +457,6 @@ fun HomeIosTabs(s: HomeState, act: HomeActions, ui: HomeUi) {
                 androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(160), targetScale = 0.96f),
         ) { GlassSearchTab(s, act, ui) { searchOpen = false } }
         menuFor?.let { item -> GlassMenu(item, act, onDismiss = { menuFor = null }) }
-        if (sheet) IosSheet({ sheet = false }, act, ui)
     }
 }
 
