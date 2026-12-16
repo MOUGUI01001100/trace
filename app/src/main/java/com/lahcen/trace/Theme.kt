@@ -29,6 +29,10 @@ object Palette {
     var mode by mutableStateOf(ThemeMode.SYSTEM)
     var systemDark by mutableStateOf(true)
     var useWallpaper by mutableStateOf(false)
+    /** Glass styles: "+" menu design, press & slide, glass look (0 Clear, 1 Default, 2 Tinted). */
+    var plusMenu by mutableStateOf(0)
+    var pressSlide by mutableStateOf(true)
+    var glassLook by mutableStateOf(1)
     private var wallDark by mutableStateOf<Color?>(null)
     private var wallLight by mutableStateOf<Color?>(null)
     /** Full wallpaper-based colour schemes (Pixel style uses every role from these). */
@@ -79,6 +83,9 @@ object Palette {
         mode = prefs.themeMode
         useWallpaper = prefs.wallpaperColors
         style = prefs.appStyle
+        plusMenu = prefs.plusMenu
+        pressSlide = prefs.pressSlide
+        glassLook = prefs.glassLook
     }
 }
 

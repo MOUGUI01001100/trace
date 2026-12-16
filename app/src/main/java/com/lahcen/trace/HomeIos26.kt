@@ -2,6 +2,14 @@
 
 package com.lahcen.trace
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateContentSize
@@ -110,10 +118,13 @@ fun Modifier.liquidGlass(shape: Shape, tinted: Boolean = false, shadow: Boolean 
     val dark = Palette.dark
     val st = LocalHazeState.current
     val blur = LocalGlassBlur.current && st != null
+    val look = Palette.glassLook
     val fill = when {
         tinted -> Accent.copy(alpha = if (blur) 0.62f else 0.78f)
-        dark -> Color.White.copy(alpha = if (blur) 0.16f else 0.14f)
-        else -> Color.White.copy(alpha = if (blur) 0.55f else 0.78f)
+        look == 2 && dark -> Color(0xFF2C2C30).copy(alpha = 0.94f)
+        look == 2 -> Color.White.copy(alpha = 0.95f)
+        dark -> Color.White.copy(alpha = if (look == 0) 0.07f else if (blur) 0.16f else 0.14f)
+        else -> Color.White.copy(alpha = if (look == 0) 0.35f else if (blur) 0.55f else 0.78f)
     }
     val edge = if (tinted) Color.White.copy(alpha = 0.35f) else if (dark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)
     var m = if (shadow) this.shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f)) else this
@@ -166,11 +177,18 @@ private fun LargeTitle(text: String, modifier: Modifier = Modifier) {
 
 /** Every iOS 26 home: its own layout, or the full-screen circle-and-search view once something is picked. */
 @Composable
-private fun IosHome(s: HomeState, act: HomeActions, content: @Composable BoxScope.() -> Unit) {
+private fun IosHome(s: HomeState, act: HomeActions, ui: HomeUi? = null, content: @Composable BoxScope.() -> Unit) {
     val haze = remember { HazeState() }
-    CompositionLocalProvider(LocalHazeState provides haze) {
+    val plus = remember { PlusController() }
+    CompositionLocalProvider(
+        LocalHazeState provides haze, LocalPlus provides (if (ui != null) plus else null),
+        LocalPlusActs provides (if (ui != null) act to ui else null),
+    ) {
         Box(Modifier.fillMaxSize().background(Bg)) {
-            if (s.query != null || s.busy) IosStage(s, act) else content()
+            if (s.query != null || s.busy) IosStage(s, act) else {
+                content()
+                if (ui != null) PlusOverlay(plus, s, act, ui)
+            }
         }
     }
 }
@@ -282,13 +300,15 @@ private fun BoxScope.IosTabBar(
                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom),
             ) { accessory?.invoke(Modifier.fillMaxWidth()) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                val plusCtl = LocalPlus.current
+                val morph = plusCtl != null && plusCtl.open && Palette.plusMenu == 10
                 val tabs = listOf(first, TraceIcons.History to "History", TraceIcons.Bookmark to "Saved")
                 Row(
                     Modifier.then(if (minimized) Modifier.width(62.dp) else Modifier.weight(1f)).animateContentSize(
                         androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f),
                     ).height(62.dp).liquidGlass(CircleShape).padding(4.dp),
                 ) {
-                    tabs.forEachIndexed { i, (icon, label) ->
+                    if (morph) MorphSources(plusCtl!!) else tabs.forEachIndexed { i, (icon, label) ->
                         if (!minimized || i == active) {
                         val on = i == active
                         Column(
@@ -304,7 +324,7 @@ private fun BoxScope.IosTabBar(
                 }
                 if (minimized && accessory != null) accessory(Modifier.weight(1f))
                 else if (minimized) Spacer(Modifier.weight(1f))
-                GlassCircle(TraceIcons.Lens, "Search", onNew, 62.dp)
+                if (LocalPlus.current != null) PlusButton(LocalPlus.current!!) else GlassCircle(TraceIcons.Lens, "Search", onNew, 62.dp)
             }
         }
     }
@@ -353,7 +373,7 @@ fun HomeIosTabs(s: HomeState, act: HomeActions, ui: HomeUi) {
     val heroPx = with(density) { 300.dp.toPx() }
     val collapse = (scroll.value / heroPx).coerceIn(0f, 1f)
     val blur by androidx.compose.animation.core.animateDpAsState(if (menuFor != null) 18.dp else 0.dp, label = "menuBlur")
-    IosHome(s, act) {
+    IosHome(s, act, ui) {
         Box(Modifier.fillMaxSize().blur(blur)) {
             Column(Modifier.fillMaxSize().glassSource().verticalScroll(scroll)) {
                 // Full-bleed hero: colour scene under the status bar, title and one prominent button.
@@ -667,7 +687,7 @@ private fun UniformTopBar(title: String, visible: Float = 1f, left: @Composable 
 @Composable
 private fun G27Home(s: HomeState, act: HomeActions, ui: HomeUi, content: @Composable BoxScope.(openSearch: () -> Unit) -> Unit) {
     var searchOpen by remember { mutableStateOf(false) }
-    IosHome(s, act) {
+    IosHome(s, act, ui) {
         content { searchOpen = true }
         androidx.compose.animation.AnimatedVisibility(
             visible = searchOpen,
@@ -1074,5 +1094,359 @@ fun HomeGSaved(s: HomeState, act: HomeActions, ui: HomeUi) {
         val last = Store.history.firstOrNull()
         IosTabBar(0, act, Pair(Icons.Default.Home, "Home"), openSearch,
             accessory = if (last != null) { m -> LastSearchAccessory(last, act, m) } else null)
+    }
+}
+
+
+// ───────────── The "+" menu: 12 designs, press & slide, glass look ─────────────
+
+/** Names shown in Settings → Glass → "+ menu", in order (index = Palette.plusMenu). */
+val PlusMenus = listOf(
+    "Classic" to "The standard iOS list",
+    "Smart suggestions" to "Copied link and latest screenshot first",
+    "Icon palette" to "Four colour icons on top",
+    "From the top" to "Drops down from the top of the screen",
+    "Sections" to "Search with, and search again",
+    "Tiles" to "Big tiles for easy tapping",
+    "Preview and actions" to "Screenshot first, then what to do",
+    "Choose engines" to "Tick which engines to search",
+    "Press and slide" to "One press: slide and let go",
+    "Inset sheet" to "A floating sheet with big buttons",
+    "Tab bar morph" to "The tab bar turns into the sources",
+    "Tinted" to "Solid glass, larger text",
+)
+
+/** State of the open menu, plus the rows' positions for press & slide. */
+class PlusController {
+    var open by mutableStateOf(false)
+    var hover by mutableStateOf(-1)
+    var finger by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
+    val rows = androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>()
+    val actions = HashMap<Int, () -> Unit>()
+    fun close() { open = false; hover = -1; finger = null }
+    fun rowAt(p: androidx.compose.ui.geometry.Offset): Int = rows.entries.firstOrNull { it.value.contains(p) }?.key ?: -1
+}
+
+private val LocalPlus = staticCompositionLocalOf<PlusController?> { null }
+
+/** The round + button: tap to open or close; hold and slide to pick (press & slide). */
+@Composable
+private fun PlusButton(c: PlusController) {
+    val haptics = rememberHaptics()
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (c.open) 45f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "plus")
+    Box(
+        Modifier.size(62.dp)
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .pointerInput(Palette.pressSlide) {
+                if (!Palette.pressSlide) return@pointerInput
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { o -> haptics.longPress(); c.open = true; c.finger = origin + o },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        val f = (c.finger ?: origin) + amount
+                        c.finger = f
+                        val row = c.rowAt(f)
+                        if (row != c.hover) { c.hover = row; if (row >= 0) haptics.tick() }
+                    },
+                    onDragEnd = { val a = c.actions[c.hover]; c.close(); if (a != null) { haptics.success(); a() } },
+                    onDragCancel = { c.hover = -1; c.finger = null },
+                )
+            }
+            .liquidGlass(CircleShape)
+            .clickable(onClickLabel = if (c.open) "Close menu" else "New search") { haptics.tap(); if (c.open) c.close() else c.open = true }
+            .semantics { stateDescription = if (c.open) "Menu open" else "Menu closed" },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(28.dp).rotate(rot)) }
+}
+
+/** N5: the tab bar's tabs become the four sources while the menu is open. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.MorphSources(c: PlusController) {
+    val act = LocalPlusActs.current ?: return
+    val haptics = rememberHaptics()
+    gSources(act.first, act.second).forEach { g ->
+        Column(
+            Modifier.weight(1f).fillMaxSize().clip(CircleShape).clickable(onClickLabel = g.label) { haptics.tap(); c.close(); g.onClick() },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(g.icon, null, tint = g.c1, modifier = Modifier.size(22.dp))
+            Text(g.label, color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+private val LocalPlusActs = staticCompositionLocalOf<Pair<HomeActions, HomeUi>?> { null }
+
+/** One menu row. Registers its position so press & slide can find it. */
+@Composable
+private fun PRow(
+    c: PlusController, idx: Int, title: String, icon: ImageVector?, onClick: () -> Unit,
+    top: Int = 1, big: Boolean = false, leading: (@Composable () -> Unit)? = null, trailing: String? = null, check: Boolean? = null,
+    keepOpen: Boolean = false,
+) {
+    val haptics = rememberHaptics()
+    val run = { c.close(); haptics.tap(); onClick() }
+    if (check == null && !keepOpen) c.actions[idx] = { onClick() }
+    Column {
+        if (top == 1) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.13f)))
+        if (top == 2) Box(Modifier.fillMaxWidth().height(7.dp).background(Color.Black.copy(alpha = 0.28f)))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (big) 54.dp else 46.dp)
+                .onGloballyPositioned { c.rows[idx] = it.boundsInRoot() }
+                .background(if (c.hover == idx) Color.White.copy(alpha = 0.2f) else Color.Transparent)
+                .clickable(onClickLabel = title) { if (check != null || keepOpen) { haptics.tick(); onClick() } else run() }
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (check != null) { Icon(Icons.Default.Check, null, tint = if (check) Accent else Color.Transparent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)) }
+            if (leading != null) { leading(); Spacer(Modifier.width(10.dp)) }
+            Text(title, color = Ink, fontSize = if (big) 18.sp else 16.sp, fontWeight = if (c.hover == idx) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+            if (trailing != null) Text(trailing, color = Muted, fontSize = 12.sp)
+            if (icon != null) Icon(icon, null, tint = Ink, modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+@Composable
+private fun PHeader(text: String) {
+    Text(text, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
+}
+
+/** Dim, the chosen menu design and a ✕ above the dim. */
+@Composable
+private fun BoxScope.PlusOverlay(c: PlusController, s: HomeState, act: HomeActions, ui: HomeUi) {
+    val v = Palette.plusMenu
+    androidx.activity.compose.BackHandler(enabled = c.open) { c.close() }
+    androidx.compose.runtime.LaunchedEffect(c.open) { if (!c.open) { c.rows.clear(); c.actions.clear() } }
+    if (v != 10) {
+        androidx.compose.animation.AnimatedVisibility(c.open, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+            ) { c.close() })
+        }
+        val fromTop = v == 3
+        val sheet = v == 9
+        val align = if (fromTop) Alignment.TopEnd else if (sheet) Alignment.BottomCenter else Alignment.BottomEnd
+        Floating {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = c.open,
+                modifier = Modifier.align(align)
+                    .then(if (fromTop) Modifier.statusBarsPadding().padding(top = 60.dp, end = 16.dp) else Modifier.navigationBarsPadding())
+                    .then(if (sheet) Modifier.padding(8.dp) else if (!fromTop) Modifier.padding(end = 16.dp, bottom = 92.dp) else Modifier),
+                enter = androidx.compose.animation.scaleIn(
+                    androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 520f), initialScale = 0.4f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (sheet) 0.5f else 1f, if (fromTop) 0f else 1f),
+                ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)),
+                exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(140), targetScale = 0.6f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (sheet) 0.5f else 1f, if (fromTop) 0f else 1f)) +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+            ) { PlusMenuBody(c, v, s, act, ui) }
+        }
+        if (c.open && !sheet) {
+            Box(Modifier.align(if (fromTop) Alignment.BottomEnd else Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 14.dp)) {
+                GlassCircle(Icons.Default.Close, "Close menu", { c.close() }, 62.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActions, ui: HomeUi) {
+    val shape = RoundedCornerShape(22.dp)
+    val tintedMenu = v == 11 || Palette.glassLook == 2
+    val box = Modifier.shadow(24.dp, shape).clip(shape)
+        .then(if (tintedMenu) Modifier.background(if (Palette.dark) Color(0xFF2E2E33) else Color.White) else Modifier.liquidGlass(shape, shadow = false))
+    val big = tintedMenu
+    var i = 0
+    fun n() = i++
+    when (v) {
+        // M2 · Smart suggestions
+        1 -> Column(box.width(286.dp)) {
+            if (s.clip != null) PRow(c, n(), "Copied image link", null, act.clipSearch, top = 0, leading = { SourceSquare(TraceIcons.Link, Color(0xFF30D158)) })
+            PRow(c, n(), "Latest screenshot", null, act.screenshot, top = if (s.clip != null) 1 else 0, leading = { SourceSquare(TraceIcons.Screenshot, Color(0xFFBF5AF2)) }, trailing = "Crop & search")
+            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 2)
+            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera)
+            PRow(c, n(), "Video frame", TraceIcons.Video, act.video)
+        }
+        // M3 · Icon palette
+        2 -> Column(box.width(296.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                gSources(act, ui).forEach { g ->
+                    val idx = n()
+                    c.actions[idx] = g.onClick
+                    Column(
+                        Modifier.onGloballyPositioned { c.rows[idx] = it.boundsInRoot() }.clip(RoundedCornerShape(14.dp))
+                            .background(if (c.hover == idx) Color.White.copy(alpha = 0.2f) else Color.Transparent)
+                            .clickable(onClickLabel = g.label) { c.close(); g.onClick() }.padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        LayeredIcon(g.icon, g.c1, g.c2, 48.dp)
+                        Text(g.label, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
+            PRow(c, n(), "Video frame", TraceIcons.Video, act.video, top = 2)
+            PRow(c, n(), "Several photos", TraceIcons.Batch, act.batch)
+            PRow(c, n(), "Search history", TraceIcons.History, act.history)
+        }
+        // M5 · Sections
+        4 -> Column(box.width(262.dp)) {
+            PHeader("SEARCH WITH")
+            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 0)
+            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera)
+            PRow(c, n(), "Latest screenshot", TraceIcons.Screenshot, act.screenshot)
+            PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink)
+            val recent = Store.history.take(2)
+            if (recent.isNotEmpty()) {
+                Box(Modifier.fillMaxWidth().height(7.dp).background(Color.Black.copy(alpha = 0.28f)))
+                PHeader("SEARCH AGAIN")
+                recent.forEachIndexed { k, item ->
+                    PRow(c, n(), itemTitle(item), null, { act.openHistory(item) }, top = if (k == 0) 0 else 1,
+                        leading = { HistoryThumb(item, Modifier.size(26.dp), CircleShape) }, trailing = timeAgo(item.time))
+                }
+            }
+        }
+        // M6 · Tiles
+        5 -> Column(box.width(286.dp)) {
+            val tiles = listOf(
+                Triple(TraceIcons.Gallery, Color(0xFF0A84FF), "Photos" to act.gallery), Triple(TraceIcons.Camera, Color(0xFFFF9F0A), "Camera" to act.camera),
+                Triple(TraceIcons.Screenshot, Color(0xFFBF5AF2), "Screenshot" to act.screenshot), Triple(TraceIcons.Link, Color(0xFF30D158), "Paste link" to ui.askLink),
+            )
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (icon, color, la) ->
+                            val idx = n()
+                            c.actions[idx] = la.second
+                            Column(
+                                Modifier.weight(1f).height(76.dp).onGloballyPositioned { c.rows[idx] = it.boundsInRoot() }.clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = if (c.hover == idx) 0.22f else 0.08f))
+                                    .clickable(onClickLabel = la.first) { c.close(); la.second() }.padding(12.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                SourceSquare(icon, color, 30.dp)
+                                Text(la.first, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+            PRow(c, n(), "Video frame", TraceIcons.Video, act.video, top = 2)
+            PRow(c, n(), "Several photos", TraceIcons.Batch, act.batch)
+        }
+        // N1 · Preview and actions
+        6 -> Column(Modifier.width(292.dp)) {
+            var more by remember { mutableStateOf(false) }
+            Box(
+                Modifier.fillMaxWidth().height(150.dp).shadow(24.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF8E3BE0), Color(0xFF3B1F8F)))),
+            ) {
+                Icon(TraceIcons.Screenshot, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.Center).size(56.dp))
+                Text("YOUR LATEST SCREENSHOT", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.3f)).padding(horizontal = 10.dp, vertical = 5.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Column(box.fillMaxWidth()) {
+                PRow(c, n(), "Search whole screenshot", TraceIcons.Lens, act.gallery, top = 0)
+                PRow(c, n(), "Crop first", TraceIcons.Crop, act.screenshot)
+                if (s.clip != null) PRow(c, n(), "Copied image link", TraceIcons.Link, act.clipSearch)
+                if (!more) PRow(c, n(), "Other sources", Icons.AutoMirrored.Filled.KeyboardArrowRight, { more = true }, top = 2, keepOpen = true)
+                else {
+                    PRow(c, n(), "Camera", TraceIcons.Camera, act.camera, top = 2)
+                    PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink)
+                    PRow(c, n(), "Video frame", TraceIcons.Video, act.video)
+                }
+            }
+        }
+        // N2 · Choose engines
+        7 -> Column(box.width(270.dp)) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val prefs = remember { Prefs(ctx) }
+            var hidden by remember { mutableStateOf(prefs.hidden) }
+            var expanded by remember { mutableStateOf(true) }
+            val on = Engine.entries.count { it !in hidden }
+            PRow(c, n(), "Search with", null, { expanded = !expanded }, top = 0, trailing = if (on == Engine.entries.size) "All ${on}" else "$on of ${Engine.entries.size}", keepOpen = true)
+            if (expanded) Engine.entries.forEach { e ->
+                PRow(c, n(), e.title, null, {
+                    val next = if (e in hidden) hidden - e else hidden + e
+                    if (Engine.entries.any { it !in next }) { hidden = next; prefs.hidden = next }
+                }, check = e !in hidden)
+            }
+            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 2)
+            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera)
+            PRow(c, n(), "Latest screenshot", TraceIcons.Screenshot, act.screenshot)
+            PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink)
+        }
+        // N4 · Inset sheet
+        9 -> Column(
+            Modifier.fillMaxWidth().shadow(24.dp, RoundedCornerShape(44.dp)).clip(RoundedCornerShape(44.dp))
+                .then(if (tintedMenu) Modifier.background(if (Palette.dark) Color(0xFF2E2E33) else Color.White) else Modifier.liquidGlass(RoundedCornerShape(44.dp), shadow = false))
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 22.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(5.dp).clip(CircleShape).background(Ink.copy(alpha = 0.3f)))
+            Row(Modifier.padding(top = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("New search", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                GlassCircle(Icons.Default.Close, "Close", { c.close() }, 34.dp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 18.dp)) {
+                SheetCard(c, n(), TraceIcons.Screenshot, Color(0xFFBF5AF2), "Screenshot", "Crop & search", act.screenshot, Modifier.weight(1f))
+                if (s.clip != null) SheetCard(c, n(), TraceIcons.Link, Color(0xFF30D158), "Copied link", "Ready", act.clipSearch, Modifier.weight(1f))
+                else SheetCard(c, n(), TraceIcons.Link, Color(0xFF30D158), "Paste link", "From the web", ui.askLink, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth()) {
+                listOf(
+                    Triple(TraceIcons.Gallery, Color(0xFF0A84FF), "Photos" to act.gallery), Triple(TraceIcons.Camera, Color(0xFFFF9F0A), "Camera" to act.camera),
+                    Triple(TraceIcons.Video, Color(0xFFFF375F), "Video" to act.video), Triple(TraceIcons.Batch, Color(0xFF64D2FF), "Several" to act.batch),
+                ).forEach { (icon, color, la) ->
+                    val idx = n()
+                    c.actions[idx] = la.second
+                    Column(
+                        Modifier.weight(1f).onGloballyPositioned { c.rows[idx] = it.boundsInRoot() }.clip(RoundedCornerShape(16.dp))
+                            .background(if (c.hover == idx) Color.White.copy(alpha = 0.15f) else Color.Transparent)
+                            .clickable(onClickLabel = la.first) { c.close(); la.second() }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.size(58.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+                        Text(la.first, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            }
+        }
+        // M1 Classic, M4 From the top, N3 Press and slide, N6 Tinted (and any other)
+        else -> Column(box.width(if (big) 262.dp else 240.dp)) {
+            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 0, big = big)
+            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera, big = big)
+            PRow(c, n(), "Latest screenshot", TraceIcons.Screenshot, act.screenshot, big = big)
+            PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink, big = big)
+            PRow(c, n(), "Video frame", TraceIcons.Video, act.video, top = 2, big = big)
+            PRow(c, n(), "Several photos", TraceIcons.Batch, act.batch, big = big)
+            if (v == 8) Text("Tip: hold +, slide here and let go", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp, 8.dp, 16.dp, 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun SourceSquare(icon: ImageVector, color: Color, size: Dp = 32.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(color), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.56f))
+    }
+}
+
+@Composable
+private fun SheetCard(c: PlusController, idx: Int, icon: ImageVector, color: Color, title: String, sub: String, onClick: () -> Unit, modifier: Modifier) {
+    c.actions[idx] = onClick
+    Row(
+        modifier.onGloballyPositioned { c.rows[idx] = it.boundsInRoot() }.clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = if (c.hover == idx) 0.2f else 0.08f))
+            .clickable(onClickLabel = title) { c.close(); onClick() }.padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SourceSquare(icon, color, 44.dp)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(sub, color = Muted, fontSize = 12.sp, maxLines = 1)
+        }
     }
 }

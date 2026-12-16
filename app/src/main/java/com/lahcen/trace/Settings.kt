@@ -113,6 +113,41 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             }
 
             Spacer(Modifier.height(20.dp))
+            if (Fam == Family.IOS) {
+                Section("Glass")
+                Text("Glass look", color = Ink, fontSize = 15.sp, modifier = Modifier.padding(bottom = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Clear", "Default", "Tinted").forEachIndexed { i, l ->
+                        FilterChip(
+                            selected = Palette.glassLook == i,
+                            onClick = { haptics.tick(); Palette.glassLook = i; prefs.glassLook = i },
+                            label = { Text(l) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = OnAccent, labelColor = Ink),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                SwitchRow("Press and slide", "Hold +, slide to an option and let go", Palette.pressSlide) { on ->
+                    haptics.tick(); Palette.pressSlide = on; prefs.pressSlide = on
+                }
+                Text("+ menu", color = Ink, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Card)) {
+                    PlusMenus.forEachIndexed { i, (name, sub) ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { haptics.tick(); Palette.plusMenu = i; prefs.plusMenu = i }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(name, color = Ink, fontSize = 16.sp)
+                                Text(sub, color = Muted, fontSize = 13.sp)
+                            }
+                            if (Palette.plusMenu == i) Icon(Icons.Default.Check, null, tint = Accent)
+                        }
+                        if (i < PlusMenus.lastIndex) Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(Line))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             Section("Appearance")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { m ->
