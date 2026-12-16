@@ -156,7 +156,12 @@ private fun formatTime(ms: Long): String {
  * Nothing is saved to the gallery.
  */
 @Composable
-fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
+fun CameraScreen(
+    onCancel: () -> Unit,
+    onCaptured: (Bitmap) -> Unit,
+    /** Replaces the back button and shutter (used by the camera-first home). Gets "shoot whole view". */
+    chrome: (@Composable androidx.compose.foundation.layout.BoxScope.(shoot: () -> Unit, busy: Boolean) -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -287,6 +292,7 @@ fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
                 color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.Center).padding(24.dp),
             )
         }
+        if (chrome != null) chrome({ if (granted) shoot(null) }, busy) else {
         IconButton(
             onClick = { haptics.tap(); onCancel() },
             modifier = Modifier.statusBarsPadding().padding(8.dp).background(Color(0x66000000), CircleShape),
@@ -312,6 +318,7 @@ fun CameraScreen(onCancel: () -> Unit, onCaptured: (Bitmap) -> Unit) {
                     .semantics { contentDescription = "Shutter: search the whole view" }
                     .clickable(enabled = granted && !busy) { shoot(null) },
             )
+        }
         }
     }
 }
