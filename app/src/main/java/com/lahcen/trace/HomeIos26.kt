@@ -1161,7 +1161,22 @@ private fun PlusButton(c: PlusController, size: Dp = 62.dp) {
             .clickable(onClickLabel = if (c.open) "Close menu" else "New search") { haptics.tap(); if (c.open) c.close() else c.open = true }
             .semantics { stateDescription = if (c.open) "Menu open" else "Menu closed" },
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(28.dp).rotate(rot)) }
+    ) {
+        // While the menu is open, the copy drawn above the dim shows the icon, so there is only ever one.
+        Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(28.dp).rotate(rot).graphicsLayer { alpha = if (c.open) 0f else 1f })
+    }
+}
+
+/** The same button drawn above the dim while the menu is open: the + turns into × once, smoothly. */
+@Composable
+private fun OpenPlusButton(c: PlusController, size: Dp) {
+    val haptics = rememberHaptics()
+    val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { turn.animateTo(45f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+    Box(
+        Modifier.size(size).liquidGlass(CircleShape).clickable(onClickLabel = "Close menu") { haptics.tap(); c.close() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(28.dp).rotate(turn.value)) }
 }
 
 /** N5: the tab bar's tabs become the four sources while the menu is open. */
@@ -1253,7 +1268,7 @@ private fun BoxScope.PlusOverlay(c: PlusController, s: HomeState, act: HomeActio
         if (c.open && !sheet && a != null) {
             val d = androidx.compose.ui.platform.LocalDensity.current
             Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(a.left.toInt(), a.top.toInt()) }) {
-                GlassCircle(Icons.Default.Close, "Close menu", { c.close() }, with(d) { a.width.toDp() })
+                OpenPlusButton(c, with(d) { a.width.toDp() })
             }
         }
     }
