@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         CrashReports.install(this)
         Store.init(this)
         Remote.load(this)
+        Prefs(this).applyNewDefaults()
         Palette.load(Prefs(this))
         Palette.refresh(this)
         enableEdgeToEdge()
@@ -146,7 +147,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch { Remote.refresh(this@MainActivity) }
+        lifecycleScope.launch {
+            Remote.refresh(this@MainActivity)
+            // The remote default style applies right away to anyone who hasn't picked a style.
+            val p = Prefs(this@MainActivity)
+            if (!p.choseStyle) Palette.style = p.appStyle
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

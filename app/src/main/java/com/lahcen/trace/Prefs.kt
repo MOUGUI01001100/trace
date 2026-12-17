@@ -11,6 +11,8 @@ enum class TranslateLang(val code: String, val label: String) {
 
 /** User settings: engine order, hidden engines, first tab, translation language. */
 class Prefs(ctx: Context) {
+    companion object { const val DEFAULTS = 2 }
+
     private val sp = ctx.getSharedPreferences("trace_prefs", Context.MODE_PRIVATE)
 
     var order: List<Engine>
@@ -40,8 +42,20 @@ class Prefs(ctx: Context) {
     var appStyle: AppStyle
         get() = AppStyle.byName(sp.getString("style", null))
             ?: AppStyle.byName(Remote.config.defaultStyle)
-            ?: AppStyle.CL_BIG
+            ?: AppStyle.C_LIST
         set(value) = sp.edit().putString("style", value.name).apply()
+
+    /** True once the user picked a style themselves (then the remote default no longer applies). */
+    val choseStyle: Boolean get() = sp.contains("style")
+
+    /**
+     * One-time reset when the defaults change: forget the saved style and + menu so everyone,
+     * testers included, starts on the new defaults (Searches + Classic). Bump DEFAULTS to do it again.
+     */
+    fun applyNewDefaults() {
+        if (sp.getInt("defaultsVersion", 0) >= DEFAULTS) return
+        sp.edit().remove("style").remove("plusMenu").putInt("defaultsVersion", DEFAULTS).apply()
+    }
 
     var themeMode: ThemeMode
         get() = ThemeMode.entries.firstOrNull { it.name == sp.getString("theme", null) } ?: ThemeMode.SYSTEM
