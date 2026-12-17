@@ -2,6 +2,7 @@
 
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.rotate
@@ -1120,6 +1121,8 @@ val PlusMenus = listOf(
 /** State of the open menu, plus the rows' positions for press & slide. */
 class PlusController {
     var open by mutableStateOf(false)
+    /** Where the + button sits (root coordinates, px), so the ✕ and the menu line up with it. */
+    var anchor by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     var hover by mutableStateOf(-1)
     var finger by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
     val rows = androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>()
@@ -1132,13 +1135,13 @@ private val LocalPlus = staticCompositionLocalOf<PlusController?> { null }
 
 /** The round + button: tap to open or close; hold and slide to pick (press & slide). */
 @Composable
-private fun PlusButton(c: PlusController) {
+private fun PlusButton(c: PlusController, size: Dp = 62.dp) {
     val haptics = rememberHaptics()
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val rot by androidx.compose.animation.core.animateFloatAsState(if (c.open) 45f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "plus")
     Box(
-        Modifier.size(62.dp)
-            .onGloballyPositioned { origin = it.positionInRoot() }
+        Modifier.size(size)
+            .onGloballyPositioned { origin = it.positionInRoot(); c.anchor = it.boundsInRoot() }
             .pointerInput(Palette.pressSlide) {
                 if (!Palette.pressSlide) return@pointerInput
                 detectDragGesturesAfterLongPress(
@@ -1220,6 +1223,8 @@ private fun BoxScope.PlusOverlay(c: PlusController, s: HomeState, act: HomeActio
     val v = Palette.plusMenu
     androidx.activity.compose.BackHandler(enabled = c.open) { c.close() }
     androidx.compose.runtime.LaunchedEffect(c.open) { if (!c.open) { c.rows.clear(); c.actions.clear() } }
+    var rootSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    Box(Modifier.matchParentSize().onGloballyPositioned { rootSize = it.size })
     if (v != 10) {
         androidx.compose.animation.AnimatedVisibility(c.open, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(
@@ -1233,8 +1238,8 @@ private fun BoxScope.PlusOverlay(c: PlusController, s: HomeState, act: HomeActio
             androidx.compose.animation.AnimatedVisibility(
                 visible = c.open,
                 modifier = Modifier.align(align)
-                    .then(if (fromTop) Modifier.statusBarsPadding().padding(top = 60.dp, end = 16.dp) else Modifier.navigationBarsPadding())
-                    .then(if (sheet) Modifier.padding(8.dp) else if (!fromTop) Modifier.padding(end = 16.dp, bottom = 92.dp) else Modifier),
+                    .then(if (fromTop) Modifier.statusBarsPadding().padding(top = 60.dp, end = 16.dp) else Modifier)
+                    .then(if (sheet) Modifier.navigationBarsPadding().padding(8.dp) else if (!fromTop) plusMenuPadding(c, rootSize) else Modifier),
                 enter = androidx.compose.animation.scaleIn(
                     androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 520f), initialScale = 0.4f,
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (sheet) 0.5f else 1f, if (fromTop) 0f else 1f),
@@ -1244,9 +1249,11 @@ private fun BoxScope.PlusOverlay(c: PlusController, s: HomeState, act: HomeActio
                     androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
             ) { PlusMenuBody(c, v, s, act, ui) }
         }
-        if (c.open && !sheet) {
-            Box(Modifier.align(if (fromTop) Alignment.BottomEnd else Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 14.dp)) {
-                GlassCircle(Icons.Default.Close, "Close menu", { c.close() }, 62.dp)
+        val a = c.anchor
+        if (c.open && !sheet && a != null) {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(a.left.toInt(), a.top.toInt()) }) {
+                GlassCircle(Icons.Default.Close, "Close menu", { c.close() }, with(d) { a.width.toDp() })
             }
         }
     }
@@ -1264,11 +1271,11 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
     when (v) {
         // M2 · Smart suggestions
         1 -> Column(box.width(286.dp)) {
-            if (s.clip != null) PRow(c, n(), "Copied image link", null, act.clipSearch, top = 0, leading = { SourceSquare(TraceIcons.Link, Color(0xFF30D158)) })
-            PRow(c, n(), "Latest screenshot", null, act.screenshot, top = if (s.clip != null) 1 else 0, leading = { SourceSquare(TraceIcons.Screenshot, Color(0xFFBF5AF2)) }, trailing = "Crop & search")
-            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 2)
-            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera)
-            PRow(c, n(), "Video frame", TraceIcons.Video, act.video)
+            if (s.clip != null) PRow(c, n(), "Copied image link", null, act.clipSearch, top = 0, leading = { SourceSquare(LineIcons.Link, Color(0xFF30D158)) })
+            PRow(c, n(), "Latest screenshot", null, act.screenshot, top = if (s.clip != null) 1 else 0, leading = { SourceSquare(LineIcons.Screenshot, Color(0xFFBF5AF2)) }, trailing = "Crop & search")
+            PRow(c, n(), "Photos", LineIcons.Photo, act.gallery, top = 2)
+            PRow(c, n(), "Camera", LineIcons.Camera, act.camera)
+            PRow(c, n(), "Video frame", LineIcons.Video, act.video)
         }
         // M3 · Icon palette
         2 -> Column(box.width(296.dp)) {
@@ -1287,17 +1294,17 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
                     }
                 }
             }
-            PRow(c, n(), "Video frame", TraceIcons.Video, act.video, top = 2)
-            PRow(c, n(), "Several photos", TraceIcons.Batch, act.batch)
-            PRow(c, n(), "Search history", TraceIcons.History, act.history)
+            PRow(c, n(), "Video frame", LineIcons.Video, act.video, top = 2)
+            PRow(c, n(), "Several photos", LineIcons.Several, act.batch)
+            PRow(c, n(), "Search history", LineIcons.History, act.history)
         }
         // M5 · Sections
         4 -> Column(box.width(262.dp)) {
             PHeader("SEARCH WITH")
-            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 0)
-            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera)
-            PRow(c, n(), "Latest screenshot", TraceIcons.Screenshot, act.screenshot)
-            PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink)
+            PRow(c, n(), "Photos", LineIcons.Photo, act.gallery, top = 0)
+            PRow(c, n(), "Camera", LineIcons.Camera, act.camera)
+            PRow(c, n(), "Latest screenshot", LineIcons.Screenshot, act.screenshot)
+            PRow(c, n(), "Paste link", LineIcons.Link, ui.askLink)
             val recent = Store.history.take(2)
             if (recent.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().height(7.dp).background(Color.Black.copy(alpha = 0.28f)))
@@ -1311,8 +1318,8 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
         // M6 · Tiles
         5 -> Column(box.width(286.dp)) {
             val tiles = listOf(
-                Triple(TraceIcons.Gallery, Color(0xFF0A84FF), "Photos" to act.gallery), Triple(TraceIcons.Camera, Color(0xFFFF9F0A), "Camera" to act.camera),
-                Triple(TraceIcons.Screenshot, Color(0xFFBF5AF2), "Screenshot" to act.screenshot), Triple(TraceIcons.Link, Color(0xFF30D158), "Paste link" to ui.askLink),
+                Triple(LineIcons.Photo, Color(0xFF0A84FF), "Photos" to act.gallery), Triple(LineIcons.Camera, Color(0xFFFF9F0A), "Camera" to act.camera),
+                Triple(LineIcons.Screenshot, Color(0xFFBF5AF2), "Screenshot" to act.screenshot), Triple(LineIcons.Link, Color(0xFF30D158), "Paste link" to ui.askLink),
             )
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { row ->
@@ -1333,8 +1340,8 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
                     }
                 }
             }
-            PRow(c, n(), "Video frame", TraceIcons.Video, act.video, top = 2)
-            PRow(c, n(), "Several photos", TraceIcons.Batch, act.batch)
+            PRow(c, n(), "Video frame", LineIcons.Video, act.video, top = 2)
+            PRow(c, n(), "Several photos", LineIcons.Several, act.batch)
         }
         // N1 · Preview and actions
         6 -> Column(Modifier.width(292.dp)) {
@@ -1343,7 +1350,7 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
                 Modifier.fillMaxWidth().height(150.dp).shadow(24.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF8E3BE0), Color(0xFF3B1F8F)))),
             ) {
-                Icon(TraceIcons.Screenshot, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.Center).size(56.dp))
+                Icon(LineIcons.Screenshot, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.Center).size(56.dp))
                 Text("YOUR LATEST SCREENSHOT", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.3f)).padding(horizontal = 10.dp, vertical = 5.dp))
             }
@@ -1351,12 +1358,12 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
             Column(box.fillMaxWidth()) {
                 PRow(c, n(), "Search whole screenshot", TraceIcons.Lens, act.gallery, top = 0)
                 PRow(c, n(), "Crop first", TraceIcons.Crop, act.screenshot)
-                if (s.clip != null) PRow(c, n(), "Copied image link", TraceIcons.Link, act.clipSearch)
+                if (s.clip != null) PRow(c, n(), "Copied image link", LineIcons.Link, act.clipSearch)
                 if (!more) PRow(c, n(), "Other sources", Icons.AutoMirrored.Filled.KeyboardArrowRight, { more = true }, top = 2, keepOpen = true)
                 else {
-                    PRow(c, n(), "Camera", TraceIcons.Camera, act.camera, top = 2)
-                    PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink)
-                    PRow(c, n(), "Video frame", TraceIcons.Video, act.video)
+                    PRow(c, n(), "Camera", LineIcons.Camera, act.camera, top = 2)
+                    PRow(c, n(), "Paste link", LineIcons.Link, ui.askLink)
+                    PRow(c, n(), "Video frame", LineIcons.Video, act.video)
                 }
             }
         }
@@ -1374,10 +1381,10 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
                     if (Engine.entries.any { it !in next }) { hidden = next; prefs.hidden = next }
                 }, check = e !in hidden)
             }
-            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 2)
-            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera)
-            PRow(c, n(), "Latest screenshot", TraceIcons.Screenshot, act.screenshot)
-            PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink)
+            PRow(c, n(), "Photos", LineIcons.Photo, act.gallery, top = 2)
+            PRow(c, n(), "Camera", LineIcons.Camera, act.camera)
+            PRow(c, n(), "Latest screenshot", LineIcons.Screenshot, act.screenshot)
+            PRow(c, n(), "Paste link", LineIcons.Link, ui.askLink)
         }
         // N4 · Inset sheet
         9 -> Column(
@@ -1391,14 +1398,14 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
                 GlassCircle(Icons.Default.Close, "Close", { c.close() }, 34.dp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 18.dp)) {
-                SheetCard(c, n(), TraceIcons.Screenshot, Color(0xFFBF5AF2), "Screenshot", "Crop & search", act.screenshot, Modifier.weight(1f))
-                if (s.clip != null) SheetCard(c, n(), TraceIcons.Link, Color(0xFF30D158), "Copied link", "Ready", act.clipSearch, Modifier.weight(1f))
-                else SheetCard(c, n(), TraceIcons.Link, Color(0xFF30D158), "Paste link", "From the web", ui.askLink, Modifier.weight(1f))
+                SheetCard(c, n(), LineIcons.Screenshot, Color(0xFFBF5AF2), "Screenshot", "Crop & search", act.screenshot, Modifier.weight(1f))
+                if (s.clip != null) SheetCard(c, n(), LineIcons.Link, Color(0xFF30D158), "Copied link", "Ready", act.clipSearch, Modifier.weight(1f))
+                else SheetCard(c, n(), LineIcons.Link, Color(0xFF30D158), "Paste link", "From the web", ui.askLink, Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth()) {
                 listOf(
-                    Triple(TraceIcons.Gallery, Color(0xFF0A84FF), "Photos" to act.gallery), Triple(TraceIcons.Camera, Color(0xFFFF9F0A), "Camera" to act.camera),
-                    Triple(TraceIcons.Video, Color(0xFFFF375F), "Video" to act.video), Triple(TraceIcons.Batch, Color(0xFF64D2FF), "Several" to act.batch),
+                    Triple(LineIcons.Photo, Color(0xFF0A84FF), "Photos" to act.gallery), Triple(LineIcons.Camera, Color(0xFFFF9F0A), "Camera" to act.camera),
+                    Triple(LineIcons.Video, Color(0xFFFF375F), "Video" to act.video), Triple(LineIcons.Several, Color(0xFF64D2FF), "Several" to act.batch),
                 ).forEach { (icon, color, la) ->
                     val idx = n()
                     c.actions[idx] = la.second
@@ -1416,12 +1423,12 @@ private fun PlusMenuBody(c: PlusController, v: Int, s: HomeState, act: HomeActio
         }
         // M1 Classic, M4 From the top, N3 Press and slide, N6 Tinted (and any other)
         else -> Column(box.width(if (big) 262.dp else 240.dp)) {
-            PRow(c, n(), "Photos", TraceIcons.Gallery, act.gallery, top = 0, big = big)
-            PRow(c, n(), "Camera", TraceIcons.Camera, act.camera, big = big)
-            PRow(c, n(), "Latest screenshot", TraceIcons.Screenshot, act.screenshot, big = big)
-            PRow(c, n(), "Paste link", TraceIcons.Link, ui.askLink, big = big)
-            PRow(c, n(), "Video frame", TraceIcons.Video, act.video, top = 2, big = big)
-            PRow(c, n(), "Several photos", TraceIcons.Batch, act.batch, big = big)
+            PRow(c, n(), "Photos", LineIcons.Photo, act.gallery, top = 0, big = big)
+            PRow(c, n(), "Camera", LineIcons.Camera, act.camera, big = big)
+            PRow(c, n(), "Latest screenshot", LineIcons.Screenshot, act.screenshot, big = big)
+            PRow(c, n(), "Paste link", LineIcons.Link, ui.askLink, big = big)
+            PRow(c, n(), "Video frame", LineIcons.Video, act.video, top = 2, big = big)
+            PRow(c, n(), "Several photos", LineIcons.Several, act.batch, big = big)
             if (v == 8) Text("Tip: hold +, slide here and let go", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp, 8.dp, 16.dp, 10.dp))
         }
     }
@@ -1501,7 +1508,7 @@ private fun CEmpty(text: String, act: HomeActions) {
     Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(TraceIcons.Lens, null, tint = Muted, modifier = Modifier.size(40.dp))
         Text(text, color = Muted, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 12.dp, bottom = 20.dp))
-        WhiteButton("Choose Photo", TraceIcons.Gallery, act.gallery)
+        WhiteButton("Choose Photo", LineIcons.Photo, act.gallery)
     }
 }
 
@@ -1535,7 +1542,7 @@ fun HomeCLibrary(s: HomeState, act: HomeActions, ui: HomeUi) {
             }
         }
         CBottomFade()
-        IosTabBar(0, act, Pair(TraceIcons.Gallery, "Library"), {})
+        IosTabBar(0, act, Pair(LineIcons.Photo, "Library"), {})
     }
 }
 
@@ -1559,9 +1566,9 @@ fun HomeCVisual(s: HomeState, act: HomeActions, ui: HomeUi) {
                 Text("Search any image", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 24.dp))
                 Text("Pick a photo, circle what you want, and see where it appears online.", color = Muted, fontSize = 17.sp, lineHeight = 23.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
-                WhiteButton("Choose Photo", TraceIcons.Gallery, act.gallery, height = 52.dp)
+                WhiteButton("Choose Photo", LineIcons.Photo, act.gallery, height = 52.dp)
                 Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(Triple(TraceIcons.Camera, "Camera", act.camera), Triple(TraceIcons.Screenshot, "Screenshot", act.screenshot), Triple(TraceIcons.Link, "Paste link", ui.askLink)).forEach { (icon, label, go) ->
+                    listOf(Triple(LineIcons.Camera, "Camera", act.camera), Triple(LineIcons.Screenshot, "Screenshot", act.screenshot), Triple(LineIcons.Link, "Paste link", ui.askLink)).forEach { (icon, label, go) ->
                         Column(Modifier.width(88.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = label) { haptics.tap(); go() }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(56.dp).clip(CircleShape).background(CGroup), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Ink, modifier = Modifier.size(23.dp)) }
                             Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
@@ -1625,10 +1632,10 @@ fun HomeCToday(s: HomeState, act: HomeActions, ui: HomeUi) {
             }
             CH2("Search", Modifier.padding(top = 26.dp, bottom = 10.dp))
             CGroupBox {
-                CRow("Choose Photo", icon = TraceIcons.Gallery, first = true, onClick = act.gallery)
-                CRow("Take Photo", icon = TraceIcons.Camera, onClick = act.camera)
-                CRow("Latest Screenshot", icon = TraceIcons.Screenshot, onClick = act.screenshot)
-                CRow("Paste Link", icon = TraceIcons.Link, onClick = ui.askLink)
+                CRow("Choose Photo", icon = LineIcons.Photo, first = true, onClick = act.gallery)
+                CRow("Take Photo", icon = LineIcons.Camera, onClick = act.camera)
+                CRow("Latest Screenshot", icon = LineIcons.Screenshot, onClick = act.screenshot)
+                CRow("Paste Link", icon = LineIcons.Link, onClick = ui.askLink)
             }
         }
         CBottomFade()
@@ -1690,7 +1697,7 @@ fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
                     )
                     if (q.isNotEmpty()) Icon(Icons.Default.Close, "Clear", tint = Muted, modifier = Modifier.size(18.dp).clip(CircleShape).clickable { q = "" })
                 }
-                if (LocalPlus.current != null) PlusButton(LocalPlus.current!!)
+                if (LocalPlus.current != null) PlusButton(LocalPlus.current!!, 54.dp)
             }
         }
     }
@@ -1744,8 +1751,8 @@ fun HomeCTab(s: HomeState, act: HomeActions, ui: HomeUi) {
             LargeTitle("Search", Modifier.padding(top = 4.dp, bottom = 18.dp))
             HomeNotices(s, act, Modifier.padding(bottom = 12.dp))
             listOf(
-                listOf(Triple(TraceIcons.Gallery, "Photos" to "Choose a picture", act.gallery), Triple(TraceIcons.Camera, "Camera" to "Point at anything", act.camera)),
-                listOf(Triple(TraceIcons.Screenshot, "Screenshot" to "Your latest one", act.screenshot), Triple(TraceIcons.Video, "Video" to "Pick a frame", act.video)),
+                listOf(Triple(LineIcons.Photo, "Photos" to "Choose a picture", act.gallery), Triple(LineIcons.Camera, "Camera" to "Point at anything", act.camera)),
+                listOf(Triple(LineIcons.Screenshot, "Screenshot" to "Your latest one", act.screenshot), Triple(LineIcons.Video, "Video" to "Pick a frame", act.video)),
             ).forEach { row ->
                 Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (icon, text, go) ->
@@ -1778,17 +1785,26 @@ fun HomeCTab(s: HomeState, act: HomeActions, ui: HomeUi) {
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                GlassCircle(TraceIcons.History, "History", act.history, 54.dp)
+                GlassCircle(LineIcons.History, "History", act.history, 54.dp)
                 Row(
                     Modifier.weight(1f).height(54.dp).liquidGlass(CircleShape).border(1.5.dp, Accent.copy(alpha = 0.6f), CircleShape)
                         .clickable(onClickLabel = "Paste an image link") { haptics.tap(); ui.askLink() }.padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(TraceIcons.Link, null, tint = Muted, modifier = Modifier.size(19.dp))
+                    Icon(LineIcons.Link, null, tint = Muted, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(10.dp))
                     Text("Paste an image link", color = Muted, fontSize = 17.sp, maxLines = 1)
                 }
             }
         }
     }
+}
+
+
+/** Puts the menu's right edge on the + button's right edge, 12dp above it. */
+@Composable
+private fun plusMenuPadding(c: PlusController, root: androidx.compose.ui.unit.IntSize): Modifier {
+    val a = c.anchor ?: return Modifier.navigationBarsPadding().padding(end = 16.dp, bottom = 92.dp)
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    return with(d) { Modifier.padding(end = (root.width - a.right).coerceAtLeast(0f).toDp(), bottom = (root.height - a.top).coerceAtLeast(0f).toDp() + 12.dp) }
 }
