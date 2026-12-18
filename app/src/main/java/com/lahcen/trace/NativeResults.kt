@@ -159,6 +159,9 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
+    // Results whose picture can't be loaded are left out, so the grid has no empty grey tiles.
+    val failed = androidx.compose.runtime.remember(list) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val shown = list?.filter { failed[it.img] != true }
     Box(Modifier.fillMaxSize().background(cs.surface)) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -169,9 +172,9 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when {
-                            list == null -> "Reading ${engine.title} results…"
-                            list.isEmpty() -> "Couldn't read ${engine.title} here"
-                            else -> "${list.size} results from ${engine.title}"
+                            shown == null -> "Reading ${engine.title} results…"
+                            shown.isEmpty() -> "Couldn't read ${engine.title} here"
+                            else -> "${shown.size} results from ${engine.title}"
                         },
                         color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f),
                     )
@@ -182,9 +185,9 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
                     ) { Text("Open full page", color = cs.onSurface, fontSize = 14.sp) }
                 }
             }
-            if (list != null) items(list, key = { it.href }) { it ->
+            if (shown != null) items(shown, key = { it.href }) { it ->
                 Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${it.site}") { haptics.tap(); onOpenItem(it) }) {
-                    val bmp by produceState<ImageBitmap?>(null, it.img) { value = loadThumb(it.img, ua) }
+                    val bmp by produceState<ImageBitmap?>(null, it.img) { value = loadThumb(it.img, ua); if (value == null) failed[it.img] = true }
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh)) {
                         bmp?.let { b -> Image(b, it.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                     }
