@@ -162,7 +162,7 @@ fun AppMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<MenuEntry>, 
             entries.forEach { e ->
                 DropdownMenuItem(
                     text = { Text(e.text) },
-                    leadingIcon = if (e.icon == null) null else @Composable { Icon(e.icon, null) },
+                    leadingIcon = if (e.icon == null) null else slot { Icon(e.icon, null) },
                     onClick = { onDismiss(); e.onClick() },
                 )
             }
@@ -210,7 +210,7 @@ fun AppDialog(
             onDismissRequest = onDismiss,
             containerColor = CardSolid,
             title = { Text(title, color = Ink, fontFamily = HeadFont) },
-            text = if (message == null && content == null) null else @Composable {
+            text = if (message == null && content == null) null else slot {
                 Column {
                     if (message != null) Text(message, color = Muted)
                     if (message != null && content != null) Spacer(Modifier.height(12.dp))
@@ -218,7 +218,7 @@ fun AppDialog(
                 }
             },
             confirmButton = { TextButton(onClick = onConfirm, enabled = confirmEnabled) { Text(confirm, color = if (destructive) IosRed else Accent) } },
-            dismissButton = if (dismiss == null) null else @Composable { TextButton(onClick = onDismissClick) { Text(dismiss, color = Muted) } },
+            dismissButton = if (dismiss == null) null else slot { TextButton(onClick = onDismissClick) { Text(dismiss, color = Muted) } },
         )
         return
     }
@@ -382,8 +382,8 @@ fun AppTextField(
     if (!IsIos) {
         OutlinedTextField(
             value = value, onValueChange = onValueChange, modifier = modifier, singleLine = true,
-            label = if (label == null) null else @Composable { Text(label) }, placeholder = { Text(placeholder, color = Muted) },
-            leadingIcon = if (leading == null) null else @Composable { Icon(leading, null, tint = Muted) }, trailingIcon = trailing,
+            label = if (label == null) null else slot { Text(label) }, placeholder = { Text(placeholder, color = Muted) },
+            leadingIcon = if (leading == null) null else slot { Icon(leading, null, tint = Muted) }, trailingIcon = trailing,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         )
         return
@@ -428,3 +428,6 @@ fun AppSnackbar(data: SnackbarData) {
         }
     }
 }
+
+/** Turns a block into a composable slot (for optional slots such as an icon that may be missing). */
+private fun slot(content: @Composable () -> Unit): @Composable () -> Unit = content
