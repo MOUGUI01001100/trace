@@ -487,14 +487,15 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             )
             is Screen.Results -> {
                 val total = batchUris.size
-                ResultsScreen(
+                // A new photo (e.g. "Next photo" in a batch) gets a fresh results screen, not the old pages.
+                androidx.compose.runtime.key(screen) { ResultsScreen(
                     query = screen.query,
                     source = screen.source,
                     region = screen.region,
                     onClose = { pop() },
                     onOcr = { push(Screen.Ocr(it)) },
                     batch = if (total > 1) BatchInfo(batchIndex, total) { if (!busy) loadBatch(batchIndex + 1) } else null,
-                )
+                ) }
             }
             is Screen.Crop -> CropScreen(
                 bitmap = screen.bitmap,

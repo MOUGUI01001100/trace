@@ -289,6 +289,7 @@ fun ResultsScreen(
         onSave = { withPage { saveDialog = true } },
         onShare = { withPage { shareLink(ctx, it) } },
         onTranslate = { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } },
+        batch = batch,
     )
     }
 
