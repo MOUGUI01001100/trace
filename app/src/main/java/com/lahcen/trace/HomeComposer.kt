@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
@@ -69,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -105,13 +107,11 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
     else -> "Good evening"
 }
 
-/** Colour of each engine's little letter badge. */
-fun engineTint(e: Engine): androidx.compose.ui.graphics.Color = when (e) {
-    Engine.GOOGLE -> androidx.compose.ui.graphics.Color(0xFFA8C7FA)
-    Engine.BING -> androidx.compose.ui.graphics.Color(0xFF9FE3D8)
-    Engine.YANDEX -> androidx.compose.ui.graphics.Color(0xFFFFC9A8)
-    else -> androidx.compose.ui.graphics.Color(0xFFD9C8FF)
-}
+/** Colour of each engine's little letter badge (pastel on dark, deeper on light). */
+fun engineTint(e: Engine): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(
+    if (Palette.dark) when (e) { Engine.GOOGLE -> 0xFFA8C7FA; Engine.BING -> 0xFF9FE3D8; Engine.YANDEX -> 0xFFFFC9A8; else -> 0xFFD9C8FF }
+    else when (e) { Engine.GOOGLE -> 0xFF2E5FC7; Engine.BING -> 0xFF13805F; Engine.YANDEX -> 0xFFB4541F; else -> 0xFF6A4BC4 },
+)
 
 /** What each engine is best at (shown on the results overview). */
 fun engineBlurb(e: Engine): String = when (e) {
@@ -124,7 +124,7 @@ fun engineBlurb(e: Engine): String = when (e) {
 @Composable
 fun EngineBadge(e: Engine, size: androidx.compose.ui.unit.Dp = 22.dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(engineTint(e)), contentAlignment = Alignment.Center) {
-        Text(e.title.take(1), color = androidx.compose.ui.graphics.Color(0xFF111111), fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Bold)
+        Text(e.title.take(1), color = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF111111) else androidx.compose.ui.graphics.Color.White, fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -166,10 +166,13 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
 private fun ComposerStart(s: HomeState, act: HomeActions) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(
+        Modifier.fillMaxSize().glow(TC.Lilac, 0.95f, 0.06f, 520f).glow(TC.Peach, 0.0f, 0.22f, 380f)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    ) {
         Text(
             Remote.config.text("composerGreeting", greeting()), color = cs.onSurface, fontFamily = ComposerSerif,
-            fontSize = 34.sp, lineHeight = 42.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
+            fontSize = 36.sp, lineHeight = 44.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
         )
         Text(
             Remote.config.text("composerSubtitle", "Find where any picture comes from."), color = cs.onSurfaceVariant,
@@ -178,26 +181,36 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
         HomeNotices(s, act, showClip = false)
         val clip = s.clip
         if (clip != null) {
+            val thumb = rememberUriThumb((clip as? ClipOffer.Image)?.uri)
+            val col = TC.Peri
             Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainer)
-                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp)).padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(col.copy(alpha = 0.18f), col.copy(alpha = 0.05f))))
+                    .border(1.dp, col.copy(alpha = 0.3f), RoundedCornerShape(24.dp)).padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(cs.primary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                    Icon(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link, null, tint = cs.primary, modifier = Modifier.size(24.dp))
+                Box {
+                    if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)))
+                    else Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(col.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Icon(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link, null, tint = col, modifier = Modifier.size(24.dp))
+                    }
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(20.dp).clip(CircleShape).background(col),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link, null, tint = cs.onPrimary, modifier = Modifier.size(11.dp)) }
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(if (clip is ClipOffer.Image) "You copied an image" else "You copied an image link", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (clip is ClipOffer.Link) clip.url else "Just now · tap Search to find it", color = cs.onSurfaceVariant,
+                        if (clip is ClipOffer.Link) clip.url else "Just now", color = cs.onSurfaceVariant,
                         fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Box(
-                    Modifier.height(40.dp).clip(RoundedCornerShape(13.dp)).background(cs.primary.copy(alpha = 0.16f))
-                        .clickable(onClickLabel = "Search the copied image") { haptics.success(); act.clipSearch() }.padding(horizontal = 16.dp),
+                    Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(col)
+                        .clickable(onClickLabel = "Search the copied image") { haptics.success(); act.clipSearch() }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text("Search", color = cs.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Search", color = cs.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                 IconButton(onClick = { haptics.tap(); act.clipDismiss() }) { Icon(Icons.Default.Close, "Dismiss", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
             }
         }
@@ -210,8 +223,8 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             Text("Your searches will show up here.", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
         } else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(recent, key = { it.id }) { item ->
-                Column(Modifier.width(78.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }) {
-                    HistoryThumb(item, Modifier.size(78.dp), RoundedCornerShape(16.dp))
+                Column(Modifier.width(78.dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }) {
+                    HistoryThumb(item, Modifier.size(78.dp), RoundedCornerShape(18.dp))
                     Text(itemTitle(item), color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
                 }
             }
@@ -235,41 +248,40 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Default.Close, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp)) }
             if (s.photo != null && !s.busy) Row(
-                Modifier.align(Alignment.BottomStart).padding(12.dp).height(32.dp).clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp),
+                Modifier.align(Alignment.BottomStart).padding(12.dp).height(34.dp).clip(CircleShape)
+                    .background(if (s.highlight != null) TC.Peri else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (s.highlight != null) "Searching the circled part" else "Draw around anything to search just that",
-                    color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp,
+                    if (s.highlight != null) "Circled part" else "Draw around anything to search just that",
+                    color = if (s.highlight != null) cs.onPrimary else androidx.compose.ui.graphics.Color.White, fontSize = 13.sp,
+                    fontWeight = if (s.highlight != null) FontWeight.Bold else FontWeight.Normal,
                 )
             }
         }
         if (s.photo != null && !s.busy) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ComposerTool(LineIcons.Photo, "Crop", Modifier.weight(1f)) { haptics.tap(); act.crop() }
-            ComposerTool(TraceIcons.Text, "Copy text", Modifier.weight(1f)) { haptics.tap(); act.ocr() }
-            ComposerTool(LineIcons.Several, "Whole photo", Modifier.weight(1f), enabled = s.highlight != null) { haptics.tap(); act.clearHighlight() }
+            ComposerTool(TraceIcons.Crop, "Crop", Modifier.weight(1f), TC.Peach) { haptics.tap(); act.crop() }
+            ComposerTool(TraceIcons.Text, "Copy text", Modifier.weight(1f), TC.Mint) { haptics.tap(); act.ocr() }
+            ComposerTool(LineIcons.Photo, "Whole photo", Modifier.weight(1f), TC.Sand, enabled = s.highlight != null) { haptics.tap(); act.clearHighlight() }
         }
         Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
-private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
+private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = if (enabled) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
     Row(
-        modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+        modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).background(c.copy(alpha = 0.13f))
             .clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        val c = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f)
         Icon(icon, null, tint = c, modifier = Modifier.size(18.dp))
-        Text(label, color = c, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+        Text(label, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
     }
 }
 
-private val DockShape = RoundedCornerShape(28.dp)
+private val DockShape = RoundedCornerShape(30.dp)
 
 @Composable
 private fun Modifier.dock(): Modifier {
@@ -288,31 +300,31 @@ private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
     Column(Modifier.dock().padding(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.weight(1.2f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(cs.primary)
+                Modifier.weight(1.25f).height(58.dp).clip(RoundedCornerShape(20.dp)).background(TraceGradient).shimmer()
                     .clickable(onClickLabel = "Choose a photo") { haptics.success(); act.gallery() },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(LineIcons.Photo, null, tint = cs.onPrimary, modifier = Modifier.size(22.dp))
-                Text("Photos", color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+                Text("Photos", color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
             }
             Row(
-                Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHighest)
+                Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(20.dp)).background(TC.Peach.copy(alpha = 0.16f))
                     .clickable(onClickLabel = "Take a photo") { haptics.tap(); act.camera() },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
-                Icon(LineIcons.Camera, null, tint = cs.onSurface, modifier = Modifier.size(22.dp))
-                Text("Camera", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+                Icon(LineIcons.Camera, null, tint = TC.Peach, modifier = Modifier.size(22.dp))
+                Text("Camera", color = TC.Peach, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
             }
             Box(
-                Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHighest).clickable(onClickLabel = "More ways to search", onClick = onMore),
+                Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(TC.Mint.copy(alpha = 0.16f)).clickable(onClickLabel = "More ways to search", onClick = onMore),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Add, "More ways to search", tint = cs.onSurface) }
+            ) { Icon(Icons.Default.Add, "More ways to search", tint = TC.Mint, modifier = Modifier.size(26.dp)) }
         }
         Row(
             Modifier.padding(top = 8.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(17.dp))
+            Icon(LineIcons.Link, null, tint = TC.Sand, modifier = Modifier.size(17.dp))
             BasicTextField(
                 value = link, onValueChange = { link = it }, singleLine = true,
                 textStyle = TextStyle(color = cs.onSurface, fontSize = 15.sp), cursorBrush = SolidColor(cs.primary),
@@ -338,22 +350,24 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
     val engines = remember { Prefs(ctx).visibleEngines() }
     Column(Modifier.dock().padding(12.dp)) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose engines") { haptics.tap(); act.settings() },
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Choose engines") { haptics.tap(); act.settings() },
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            engines.forEach { e ->
+            engines.take(4).forEach { e ->
+                val c = engineTint(e)
                 Row(
-                    Modifier.height(34.dp).clip(RoundedCornerShape(11.dp)).background(cs.surfaceContainerHighest).padding(start = 6.dp, end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(15.dp)).background(c.copy(alpha = 0.14f))
+                        .border(1.5.dp, c.copy(alpha = 0.5f), RoundedCornerShape(15.dp)).padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
-                    EngineBadge(e)
-                    Text(e.title, color = cs.onSurface, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                    Icon(Icons.Default.Check, null, tint = c, modifier = Modifier.size(15.dp))
+                    Text(e.title, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp))
-                .background(if (s.ready) cs.primary else cs.surfaceContainerHighest)
+            Modifier.padding(top = 10.dp).fillMaxWidth().height(58.dp).clip(RoundedCornerShape(20.dp))
+                .then(if (s.ready) Modifier.background(TraceGradient).shimmer() else Modifier.background(cs.surfaceContainerHighest))
                 .clickable(enabled = s.ready, onClickLabel = "Search") { haptics.success(); act.search() },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
@@ -361,7 +375,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             Icon(Icons.Default.Search, null, tint = c, modifier = Modifier.size(20.dp))
             Text(
                 if (s.busy) "Getting the photo ready…" else if (engines.size == 1) "Search ${engines[0].title}" else "Search ${engines.size} engines",
-                color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp),
+                color = c, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp),
             )
         }
     }
@@ -377,34 +391,50 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 26.sp, modifier = Modifier.weight(1f))
+                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 28.sp, modifier = Modifier.weight(1f))
                     IconButton(onClick = { haptics.tap(); close(); act.settings() }) { Icon(Icons.Default.Settings, "Settings", tint = cs.onSurfaceVariant) }
                 }
-                NavigationDrawerItem(
-                    label = { Text("New search", fontWeight = FontWeight.SemiBold) },
-                    icon = { Icon(Icons.Default.Add, null, tint = cs.primary) },
-                    selected = true, onClick = { haptics.tap(); close(); act.clear() },
-                    colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = cs.surfaceContainerHighest),
-                )
-                NavigationDrawerItem(
-                    label = { Text("History") }, icon = { Icon(LineIcons.History, null) }, selected = false,
-                    badge = { if (Store.history.isNotEmpty()) Text("${Store.history.size}", color = cs.onSurfaceVariant, fontSize = 13.sp) },
-                    onClick = { haptics.tap(); close(); act.history() },
-                    colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent),
-                )
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(TraceGradient)
+                        .clickable(onClickLabel = "New search") { haptics.tap(); close(); act.clear() }.padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Add, null, tint = cs.onPrimary)
+                    Text("New search", color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+                }
+                Row(
+                    Modifier.padding(top = 6.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp))
+                        .clickable(onClickLabel = "History") { haptics.tap(); close(); act.history() }.padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(LineIcons.History, null, tint = cs.onSurface)
+                    Text("History", color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                    if (Store.history.isNotEmpty()) Box(Modifier.clip(CircleShape).background(cs.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                        Text("${Store.history.size}", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                    }
+                }
                 val favs = Store.favorites
-                Text("Saved", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 4.dp))
+                Text("Saved collections", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 10.dp))
                 if (favs.isEmpty()) Text(
-                    "Save a results page with the bookmark to keep it here.", color = cs.onSurfaceVariant, fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                ) else favs.groupBy { it.collection }.forEach { (name, list) ->
-                    Row(
-                        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp)).clickable { haptics.tap(); close(); act.favorites() }.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FavoriteThumb(list.first(), Modifier.size(32.dp), RoundedCornerShape(9.dp))
-                        Text(name, color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${list.size}", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    "Tap the bookmark on a results page to save it here.", color = cs.onSurfaceVariant, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                ) else favs.groupBy { it.collection }.entries.chunked(2).forEachIndexed { r, row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEachIndexed { i, (name, list) ->
+                            val c = TC.cycle[(r * 2 + i) % TC.cycle.size]
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(c.copy(alpha = 0.12f))
+                                    .border(1.dp, c.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                                    .clickable(onClickLabel = name) { haptics.tap(); close(); act.favorites() }.padding(10.dp),
+                            ) {
+                                FavoriteThumb(list.first(), Modifier.fillMaxWidth().height(70.dp), RoundedCornerShape(14.dp))
+                                Row(Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp)) {
+                                    Text(name, color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${list.size}", color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
                 if (Store.history.isNotEmpty()) Text("Recent", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 4.dp))
@@ -438,31 +468,51 @@ private fun ComposerMoreSheet(s: HomeState, act: HomeActions, ui: HomeUi, onDism
     fun go(a: () -> Unit) { haptics.tap(); onDismiss(); a() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cs.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 24.dp)) {
-            Text("Search with", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, bottom = 10.dp))
             val clip = s.clip
-            if (clip != null) SourceRow(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link,
-                if (clip is ClipOffer.Image) "Copied image" else "Copied image link", "On your clipboard now", highlight = true) { go(act.clipSearch) }
-            SourceRow(LineIcons.Screenshot, "Screenshot", "Opens your newest screenshots") { go(act.screenshot) }
-            SourceRow(LineIcons.Video, "Frame from a video", "Pick the exact moment") { go(act.video) }
-            SourceRow(LineIcons.Several, "Several photos", "Search them one by one") { go(act.batch) }
-            SourceRow(LineIcons.Link, "Image link", "Paste the address of a picture") { go(ui.askLink) }
+            val thumb = rememberUriThumb((clip as? ClipOffer.Image)?.uri)
+            if (clip != null) {
+                Box(
+                    Modifier.padding(horizontal = 6.dp).padding(bottom = 12.dp).fillMaxWidth().height(if (thumb != null) 176.dp else 96.dp)
+                        .clip(RoundedCornerShape(26.dp)).background(TC.Peri.copy(alpha = 0.14f))
+                        .clickable(onClickLabel = "Search the copied image") { go(act.clipSearch) },
+                ) {
+                    if (thumb != null) {
+                        Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f)))))
+                    }
+                    Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text("ON YOUR CLIPBOARD", color = TC.Peri, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Text(
+                                if (clip is ClipOffer.Image) "Copied image" else "Copied image link",
+                                color = if (thumb != null) androidx.compose.ui.graphics.Color.White else cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Box(Modifier.height(42.dp).clip(CircleShape).background(TC.Peri).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                            Text("Search", color = cs.onPrimary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            } else Text("Search with", color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 24.sp, modifier = Modifier.padding(start = 14.dp, bottom = 10.dp))
+            SourceRow(LineIcons.Screenshot, "Screenshot", "Opens your newest screenshots", TC.Mint) { go(act.screenshot) }
+            SourceRow(LineIcons.Video, "Frame from a video", "Pick the exact moment", TC.Lilac) { go(act.video) }
+            SourceRow(LineIcons.Several, "Several photos", "Search them one by one", TC.Peach) { go(act.batch) }
+            SourceRow(LineIcons.Link, "Image link", "Paste the address of a picture", TC.Sand) { go(ui.askLink) }
         }
     }
 }
 
 @Composable
-private fun SourceRow(icon: ImageVector, title: String, sub: String, highlight: Boolean = false, onClick: () -> Unit) {
+private fun SourceRow(icon: ImageVector, title: String, sub: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp))
-            .background(if (highlight) cs.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClickLabel = title, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+            .clickable(onClickLabel = title, onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (highlight) cs.primary.copy(alpha = 0.2f) else cs.surfaceContainerHighest),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = if (highlight) cs.primary else cs.onSurface, modifier = Modifier.size(21.dp)) }
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(color.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+        }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(title, color = cs.onSurface, fontSize = 16.sp)
             Text(sub, color = cs.onSurfaceVariant, fontSize = 13.sp)
@@ -493,7 +543,9 @@ fun ComposerOverview(
     val photo = query as? Query.Photo
     var labels by remember(query) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(query) { if (photo != null) labels = runCatching { labelImage(photo.bitmap) }.getOrDefault(emptyList()).take(4) }
-    Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
+    val tone = remember(query) { photo?.let { averageColor(it.bitmap) } ?: TC.Sand }
+    val accent = remember(tone, Palette.dark) { if (Palette.dark) androidx.compose.ui.graphics.lerp(tone, androidx.compose.ui.graphics.Color.White, 0.45f) else androidx.compose.ui.graphics.lerp(tone, androidx.compose.ui.graphics.Color.Black, 0.35f) }
+    Column(Modifier.fillMaxSize().background(cs.surface).glow(tone, 0.12f, 0.12f, 560f).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { haptics.tap(); onClose() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = cs.onSurface) }
             Text("Results", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
@@ -501,62 +553,73 @@ fun ComposerOverview(
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (photo != null) Image(photo.preview, "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)))
+                if (photo != null) Image(
+                    photo.preview, "Your photo", contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(96.dp).shadow(18.dp, RoundedCornerShape(30.dp), ambientColor = tone, spotColor = tone).clip(RoundedCornerShape(30.dp)),
+                )
                 else Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                     Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(30.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     val first = labels.firstOrNull()
-                    Text(if (first != null) "Looks like" else if (photo != null) "Your photo" else "Image link", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    Text(
+                        (if (first != null) "Looks like" else if (photo != null) "Your photo" else "Image link").uppercase(),
+                        color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                    )
                     Text(
                         first?.let { "${article(it).replaceFirstChar { c -> c.uppercase() }} ${it.lowercase()}" } ?: (query as? Query.Link)?.url ?: "Searching…",
-                        color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 24.sp, lineHeight = 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 28.sp, lineHeight = 34.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (labels.isNotEmpty()) Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                labels.forEach { l ->
+                labels.forEachIndexed { i, l ->
+                    val c = TC.cycle[i % TC.cycle.size]
                     Box(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHighest)
+                        Modifier.height(36.dp).clip(CircleShape).background(c.copy(alpha = 0.16f))
                             .clickable(onClickLabel = "Search the word $l") { haptics.tap(); onLabel(l) }.padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(l, color = cs.onSurface, fontSize = 14.sp) }
+                    ) { Text(l, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
             Spacer(Modifier.height(18.dp))
             engines.forEachIndexed { i, e ->
                 val p = progress[e] ?: 0
                 val isReady = e in ready
-                Column(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainer)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
-                        .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                val c = engineTint(e)
+                Box(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
+                        .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) },
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        EngineBadge(e)
-                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                        Text(
-                            if (isReady) "Ready" else if (p in 1..99) "Loading $p%" else "Starting…",
-                            color = if (isReady) cs.primary else cs.onSurfaceVariant, fontSize = 13.sp,
-                        )
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(20.dp))
-                    }
-                    if (isReady) Text(engineBlurb(e), color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
-                    else Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {
-                        Box(Modifier.fillMaxWidth((p.coerceIn(3, 100)) / 100f).height(4.dp).clip(CircleShape).background(cs.primary))
+                    Box(Modifier.align(Alignment.CenterStart).padding(vertical = 14.dp).width(4.dp).height(if (isReady) 46.dp else 40.dp).clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(c))
+                    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            EngineBadge(e)
+                            Text(e.title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                            Text(
+                                if (isReady) "Ready" else if (p in 1..99) "Loading $p%" else "Starting…",
+                                color = if (isReady) c else cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+                        }
+                        if (isReady) Text(engineBlurb(e), color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 34.dp, top = 6.dp))
+                        else Box(Modifier.padding(start = 34.dp, top = 12.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {
+                            Box(Modifier.fillMaxWidth((p.coerceIn(4, 100)) / 100f).height(6.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(c, TC.Peri))).shimmer())
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Triple(LineIcons.Bookmark, "Save", onSave), Triple(TraceIcons.Link, "Share", onShare), Triple(TraceIcons.Translate, "Translate", onTranslate)).forEach { (icon, label, a) ->
+            listOf(Triple(LineIcons.Bookmark, "Save", onSave), Triple(TraceIcons.Link, "Share", onShare), Triple(TraceIcons.Translate, "Translate", onTranslate)).forEachIndexed { i, (icon, label, a) ->
+                val c = listOf(TC.Peri, TC.Mint, TC.Peach)[i]
                 Row(
-                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHigh).clickable(onClickLabel = label) { haptics.tap(); a() },
+                    Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(20.dp)).background(c.copy(alpha = 0.14f)).clickable(onClickLabel = label) { haptics.tap(); a() },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
-                    Text(label, color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+                    Icon(icon, null, tint = c, modifier = Modifier.size(19.dp))
+                    Text(label, color = c, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
                 }
             }
         }

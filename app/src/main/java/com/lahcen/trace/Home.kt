@@ -1,5 +1,10 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -177,6 +182,10 @@ fun PhotoWithDots(
     var selection by remember(photo) { mutableStateOf<Rect?>(null) }
     var area by remember { mutableStateOf(Size.Zero) }
     val reveal = remember(photo) { Animatable(0f) }
+    // Marching dashes around the searched part, and a soft pulse on the object dots.
+    val motion = rememberInfiniteTransition(label = "photo")
+    val ants by motion.animateFloat(0f, 40f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "ants")
+    val pulse by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "pulse")
 
     // After a circle is drawn: animate the selection in, then search that part.
     LaunchedEffect(selection) {
@@ -263,7 +272,10 @@ fun PhotoWithDots(
                 )
                 drawRoundRect(
                     Color.White.copy(alpha = k), frame.topLeft, frame.size, CornerRadius(26f),
-                    style = Stroke(width = 3.dp.toPx()),
+                    style = Stroke(
+                        width = 3.dp.toPx(), cap = StrokeCap.Round,
+                        pathEffect = if (selection == null) PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx()), -ants * 1.dp.toPx()) else null,
+                    ),
                 )
             }
             if (stroke.size > 1) {
@@ -275,6 +287,7 @@ fun PhotoWithDots(
             if (sel == null && stroke.isEmpty()) {
                 found.forEach { f ->
                     val c = Offset(f.box.centerX() * size.width, f.box.centerY() * size.height)
+                    drawCircle(accent.copy(alpha = 0.6f * (1f - pulse)), radius = dot * (1.2f + 1.6f * pulse), center = c)
                     drawCircle(Color.Black.copy(alpha = 0.25f), radius = dot * 1.9f, center = c)
                     drawCircle(Color.White, radius = dot, center = c)
                     drawCircle(accent, radius = dot * 1.6f, center = c, style = Stroke(width = 2.dp.toPx()))
