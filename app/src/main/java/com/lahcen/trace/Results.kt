@@ -207,15 +207,26 @@ fun ResultsScreen(
                         val sessionOnly = photoQ != null // Bing's link also turns into a plain text search in a browser
                         // Order by use: open elsewhere · share · copy text · search again.
                         if (sessionOnly && photoQ != null) {
-                            val (appName, pkgs) = when (engine) {
-                                Engine.GOOGLE -> "Google" to listOf("com.google.android.googlequicksearchbox", "com.google.ar.lens")
-                                Engine.BING -> "Bing" to listOf("com.microsoft.bing", "com.microsoft.emmx")
-                                else -> "Yandex" to listOf("com.yandex.searchapp", "ru.yandex.searchplugin", "com.yandex.browser")
+                            // A link that works in any browser: Yandex's own results address, and for Google and Bing
+                            // a search by the public copy of the photo (the one Yandex hosts).
+                            fun withBrowserLink(action: (String) -> Unit) {
+                                val up = upload ?: return
+                                uiScope.launch {
+                                    val link = runCatching {
+                                        val u = up.get()
+                                        when (engine) {
+                                            Engine.YANDEX -> u.resultsUrl
+                                            Engine.SOURCES -> u.sourcesUrl
+                                            else -> u.imageUrl?.let { engine.linkSearch(it) }
+                                        }
+                                    }.getOrNull()
+                                    if (link != null) action(link)
+                                    else Toast.makeText(ctx, "Couldn't make a link for this search", Toast.LENGTH_SHORT).show()
+                                }
                             }
-                            add(MenuEntry("Open in $appName app", LineIcons.Link) {
-                                if (!sendPhoto(ctx, photoQ, pkgs)) Toast.makeText(ctx, "The $appName app isn't installed. These results only open inside Trace.", Toast.LENGTH_LONG).show()
-                            })
-                            add(MenuEntry("Share photo", LineIcons.Share) { sendPhoto(ctx, photoQ, emptyList()) })
+                            add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
+                            add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
+                            add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
                         } else {
                             add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
                             add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
