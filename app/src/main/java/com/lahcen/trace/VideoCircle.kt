@@ -99,16 +99,27 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     var strip by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
     var moments by remember { mutableStateOf<List<Long>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
+    // Dragging along the filmstrip: a quick preview of the frame under your finger, updated as you move.
+    var scrubbing by remember { mutableStateOf(false) }
+    var scrubFrame by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    suspend fun grab(ms: Long, maxSide: Int = 1600): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun grab(ms: Long, maxSide: Int = 1600, option: Int = MediaMetadataRetriever.OPTION_CLOSEST): Bitmap? = withContext(Dispatchers.IO) {
         lock.withLock {
-            runCatching { retriever.getScaledFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST, maxSide, maxSide) }.getOrNull()
+            runCatching { retriever.getScaledFrameAtTime(ms * 1000, option, maxSide, maxSide) }.getOrNull()
         }
+    }
+
+    // Live scrub preview: small and from the nearest keyframe while moving (fast), sharpened once you stop.
+    LaunchedEffect(posMs, scrubbing) {
+        if (!scrubbing || failed) return@LaunchedEffect
+        grab(posMs.toLong(), 640, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { scrubFrame = it.asImageBitmap() }
+        delay(140) // finger resting: show the exact frame
+        grab(posMs.toLong(), 640)?.let { scrubFrame = it.asImageBitmap() }
     }
 
     // The paused frame: shown as a photo you can circle, with object dots.
     LaunchedEffect(playing, posMs, failed) {
-        if (failed || playing) return@LaunchedEffect
+        if (failed || playing || scrubbing) return@LaunchedEffect
         delay(90)
         val bmp = grab(posMs.toLong()) ?: return@LaunchedEffect
         val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
@@ -182,6 +193,10 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                     if (!playing && f != null) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
                         PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }) { box -> haptics.success(); highlight = box }
                     }
+                    val sf = scrubFrame
+                    if (scrubbing && sf != null) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
+                        Image(sf, "Frame under your finger", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)))
+                    }
                     Text(
                         when { playing -> "Drag on the video to seek"; highlight != null -> "Circled part · tap the photo to undo"; found.isNotEmpty() -> "Paused · tap a dot or circle"; else -> "Paused · circle anything" },
                         color = Color.White, fontSize = 13.sp,
@@ -217,7 +232,13 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                 Row(
                     Modifier.padding(top = 8.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh)
                         .pointerInput(w) { detectTapGestures { haptics.tick(); at(it.x) } }
-                        .pointerInput(w) { detectHorizontalDragGestures { change, _ -> change.consume(); at(change.position.x) } },
+                        .pointerInput(w) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { scrubbing = true; at(it.x) },
+                                onDragEnd = { scrubbing = false },
+                                onDragCancel = { scrubbing = false },
+                            ) { change, _ -> change.consume(); at(change.position.x) }
+                        },
                 ) {
                     strip.forEach { t -> Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
                 }
