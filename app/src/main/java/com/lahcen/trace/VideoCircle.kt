@@ -102,6 +102,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     // Dragging along the filmstrip: a quick preview of the frame under your finger, updated as you move.
     var scrubbing by remember { mutableStateOf(false) }
     var scrubFrame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var frameAt by remember { mutableFloatStateOf(-1f) } // the time of the frame now shown as a photo
 
     suspend fun grab(ms: Long, maxSide: Int = 1600, option: Int = MediaMetadataRetriever.OPTION_CLOSEST): Bitmap? = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -124,6 +125,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         val bmp = grab(posMs.toLong()) ?: return@LaunchedEffect
         val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
         frame = p
+        frameAt = posMs
         highlight = null
         found = if (Remote.config.feature("objectDots")) runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5) else emptyList()
     }
@@ -194,7 +196,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                         PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }) { box -> haptics.success(); highlight = box }
                     }
                     val sf = scrubFrame
-                    if (scrubbing && sf != null) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
+                    if (!playing && sf != null && (scrubbing || frameAt != posMs)) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
                         Image(sf, "Frame under your finger", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)))
                     }
                     Text(
