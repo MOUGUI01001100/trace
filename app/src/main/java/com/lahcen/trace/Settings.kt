@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
@@ -71,62 +75,27 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
         order = list; prefs.order = list
     }
 
-    Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
-        ScreenBar("Settings", onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Section("Home bar")
-            Text("Pick the bottom bar of the home screen.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
-            DockStyles.names.forEachIndexed { i, name ->
-                val on = DockStyles.current == i
-                val shape = RoundedCornerShape(24.dp)
-                Box(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                    Column(
-                        Modifier.fillMaxWidth().clip(shape).border(if (on) 2.dp else 1.dp, if (on) FocusBlue else Line, shape).padding(top = 14.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${i + 1}. $name", color = Ink, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
-                            if (on) Icon(LineIcons.Check, null, tint = FocusBlue, modifier = Modifier.size(20.dp))
-                        }
-                        if (i == 0) Text("Camera · Photos · + in a row, as before", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 18.dp, top = 4.dp, bottom = 16.dp))
-                        else TraceDock(i, {}, {}, {}, {}, preview = true)
-                    }
-                    // One tap anywhere on the card picks it (the preview buttons don't react).
-                    Box(Modifier.matchParentSize().clip(shape).clickable(onClickLabel = "Use $name") { haptics.tick(); DockStyles.current = i; prefs.dockStyle = i })
-                }
-            }
-            Spacer(Modifier.height(16.dp))
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
+        ScreenBar("Settings", onBack, height = 52.dp)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             Section("Appearance")
             AppSegmented(ThemeMode.entries.map { it.label }, ThemeMode.entries.indexOf(Palette.mode), { i ->
                 val m = ThemeMode.entries[i]; haptics.tick(); Palette.mode = m; prefs.themeMode = m
             })
 
-            Spacer(Modifier.height(26.dp))
-            Section("Speed")
-            SwitchRow(
-                "Start uploading right away",
-                "Begin searching as soon as you pick a photo, so results appear faster",
-                instant,
-            ) { on -> haptics.tick(); instant = on; prefs.instantUpload = on }
-            SwitchRow(
-                "Native results (beta)",
-                "Show results in Trace's own list first, with Open full page for the engine's page",
-                native,
-            ) { on -> haptics.tick(); native = on; prefs.nativeResults = on }
+            Section("Searching")
+            Group {
+                SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> haptics.tick(); instant = on; prefs.instantUpload = on }
+                GroupLine()
+                SwitchRow("Native results (beta)", "Trace's own list first, with Open full page", native) { on -> haptics.tick(); native = on; prefs.nativeResults = on }
+            }
 
-            Spacer(Modifier.height(26.dp))
             Section("Search engines")
-            Text(
-                "Tick the tabs to show, use the arrows to reorder them, and pick which one opens first.",
-                color = Muted, fontSize = 13.sp,
-            )
-            Spacer(Modifier.height(10.dp))
-            StyledBox {
+            Group {
                 order.forEachIndexed { i, e ->
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (IsIos) IosCheck(e !in hidden, { show ->
-                            val next = if (show) hidden - e else hidden + e
-                            if (next.size < Engine.entries.size) { hidden = next; prefs.hidden = next }
-                        }) else
+                    if (i > 0) GroupLine()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = e !in hidden,
                             onCheckedChange = { show ->
@@ -134,86 +103,114 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 // Keep at least one engine visible.
                                 if (next.size < Engine.entries.size) { hidden = next; prefs.hidden = next }
                             },
-                            colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = OnAccent, uncheckedColor = Muted),
+                            colors = CheckboxDefaults.colors(checkedColor = cs.onSurface, checkmarkColor = cs.surface, uncheckedColor = cs.onSurfaceVariant),
                         )
-                        Text(e.title, color = Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        if (IsIos) AppChip(first == e, { first = e; prefs.defaultEngine = e }, "First") else
+                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        if (first == e) Text("Opens first", color = cs.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
                         RadioButton(
                             selected = first == e,
-                            onClick = { first = e; prefs.defaultEngine = e },
-                            colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = Muted),
+                            onClick = { haptics.tick(); first = e; prefs.defaultEngine = e },
+                            colors = RadioButtonDefaults.colors(selectedColor = cs.onSurface, unselectedColor = cs.onSurfaceVariant),
                         )
                         AppIconButton(onClick = { move(e, -1) }, enabled = i > 0) {
-                            Icon(LineIcons.ChevronUp, "Move up", tint = if (i > 0) Ink else Line)
+                            Icon(LineIcons.ChevronUp, "Move up", tint = if (i > 0) cs.onSurface else cs.outlineVariant, modifier = Modifier.size(20.dp))
                         }
                         AppIconButton(onClick = { move(e, 1) }, enabled = i < order.lastIndex) {
-                            Icon(LineIcons.ChevronDown, "Move down", tint = if (i < order.lastIndex) Ink else Line)
+                            Icon(LineIcons.ChevronDown, "Move down", tint = if (i < order.lastIndex) cs.onSurface else cs.outlineVariant, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             }
-            Text(if (IsIos) "“First” marks the tab that opens first." else "The round button marks the tab that opens first.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Hint("Tick the tabs to show, the round button picks the one that opens first, arrows reorder.")
 
-            Spacer(Modifier.height(26.dp))
             Section("Translate into")
             AppSegmented(TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang), { i ->
-                val l = TranslateLang.entries[i]; lang = l; prefs.translateLang = l
+                val l = TranslateLang.entries[i]; haptics.tick(); lang = l; prefs.translateLang = l
             })
 
-            Spacer(Modifier.height(26.dp))
-            Section("Privacy")
-            Text(
-                "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
-                    "date and all other hidden file details are left behind, so only the pixels are sent.",
-                color = Muted, fontSize = 13.sp, lineHeight = 19.sp,
-            )
+            Section("Home bar")
+            DockStyles.names.forEachIndexed { i, name ->
+                val on = DockStyles.current == i
+                val shape = RoundedCornerShape(20.dp)
+                Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(shape).background(groupBg()).border(if (on) 2.dp else 1.dp, if (on) cs.onSurface else groupLine(), shape).padding(top = 14.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = cs.onSurface, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                            if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
+                        }
+                        if (i == 0) Text("Camera · Photos · + in a row", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 16.dp))
+                        else TraceDock(i, {}, {}, {}, {}, preview = true)
+                    }
+                    // One tap anywhere on the card picks it (the preview buttons don't react).
+                    Box(Modifier.matchParentSize().clip(shape).clickable(onClickLabel = "Use $name") { haptics.tick(); DockStyles.current = i; prefs.dockStyle = i })
+                }
+            }
 
-            Spacer(Modifier.height(26.dp))
-            AppTextButton(onClick = { prefs.onboarded = false; onShowWelcome() }) {
-                Text("Show welcome screens again", color = Accent)
+            Section("Privacy")
+            Group {
+                Text(
+                    "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
+                        "date and all other hidden file details are left behind, so only the pixels are sent.",
+                    color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(16.dp),
+                )
+                GroupLine()
+                Row(
+                    Modifier.fillMaxWidth().height(52.dp).clickable(onClickLabel = "Show welcome screens again") { haptics.tap(); prefs.onboarded = false; onShowWelcome() }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Show welcome screens again", color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
 }
 
+/** Claude-style settings group: one rounded card with hairline dividers between rows. */
+@Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(groupBg()).border(1.dp, groupLine(), RoundedCornerShape(20.dp)), content = content)
+}
+
+@Composable
+private fun GroupLine() = Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(groupLine()))
+
+@Composable
+private fun groupBg() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) androidx.compose.ui.graphics.Color(0xFF1C1C1C) else MaterialTheme.colorScheme.surfaceContainer
+
+@Composable
+private fun groupLine() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) androidx.compose.ui.graphics.Color(0xFF2E2E2E) else MaterialTheme.colorScheme.outlineVariant
+
+@Composable
+private fun Hint(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+
 @Composable
 private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    StyledBox(Modifier.fillMaxWidth()) { Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = title) { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ink, fontSize = 15.sp)
-            Text(subtitle, color = Muted, fontSize = 12.sp)
+            Text(title, color = cs.onSurface, fontSize = 16.sp)
+            Text(subtitle, color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.width(12.dp))
-        if (IsIos) IosSwitch(checked, onChange) else Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            thumbContent = null,
-            colors = if (Fam == Family.IOS) SwitchDefaults.colors(
-                checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF30D158), checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                uncheckedTrackColor = Muted.copy(alpha = 0.3f), uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-            ) else SwitchDefaults.colors(
-                checkedTrackColor = FocusBlue, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                uncheckedTrackColor = Muted.copy(alpha = 0.25f), uncheckedThumbColor = Muted, uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+        Switch(
+            checked = checked, onCheckedChange = onChange, thumbContent = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = cs.onSurface, checkedThumbColor = cs.surface, checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                uncheckedTrackColor = cs.surfaceContainerHighest, uncheckedThumbColor = cs.onSurfaceVariant, uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             ),
         )
-    }
     }
 }
 
 @Composable
 private fun Section(title: String) {
     Text(
-        if (Fam == Family.TERMINAL) "## " + title.lowercase() else if (Fam == Family.IOS) title.uppercase() else title,
-        color = if (Fam == Family.TERMINAL || Fam == Family.RADAR) Accent else if (Fam == Family.IOS || Pixel) Muted else Ink,
-        fontSize = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 22.sp else if (Fam == Family.IOS) 13.sp else 15.sp,
-        fontWeight = FontWeight.SemiBold,
-        fontFamily = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) HeadFont else LabelFont,
-        modifier = Modifier.padding(bottom = 8.dp),
+        title, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+        modifier = Modifier.padding(start = 6.dp, top = 24.dp, bottom = 8.dp),
     )
 }
 
