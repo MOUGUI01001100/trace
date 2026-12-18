@@ -249,7 +249,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         }
         if (!failed) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!playing) RoundIcon(LineIcons.ChevronLeft, "Back one frame") { haptics.tick(); seekTo(posMs - stepMs) }
+                RoundIcon(LineIcons.ChevronLeft, "Back one frame") { haptics.tick(); seekTo(posMs - stepMs) }
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClickLabel = if (playing) "Pause" else "Play") { togglePlay() },
                     contentAlignment = Alignment.Center,
@@ -259,10 +259,10 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                         Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
                     } else Text("▶", color = cs.onSurface, fontSize = 18.sp)
                 }
-                if (!playing) RoundIcon(LineIcons.ChevronRight, "Forward one frame") { haptics.tick(); seekTo(posMs + stepMs) }
+                RoundIcon(LineIcons.ChevronRight, "Forward one frame") { haptics.tick(); seekTo(posMs + stepMs) }
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(timeLabel(posMs.toLong(), precise = !playing), color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(timeLabel(posMs.toLong(), precise = true), color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text("of " + timeLabel(durationMs, precise = false), color = cs.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
@@ -291,7 +291,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                 )
             }
             // Clear moments: jump to the sharpest frames (only while paused).
-            if (!playing && moments.isNotEmpty()) Row(
+            if (moments.isNotEmpty()) Row(
                 Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
