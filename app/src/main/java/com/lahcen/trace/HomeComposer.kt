@@ -577,7 +577,9 @@ fun ComposerOverview(
             }
             Spacer(Modifier.height(12.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Save / Share / Translate act on one engine's page, so they live on that page (bookmark and ⋯ menu), not here.
+        // features.overviewActions = true in config/remote.json brings them back.
+        if (Remote.config.feature("overviewActions", false)) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Triple(LineIcons.Bookmark, "Save", onSave), Triple(TraceIcons.Link, "Share", onShare), Triple(TraceIcons.Translate, "Translate", onTranslate)).forEach { (icon, label, a) ->
                 Row(
                     Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHigh).clickable(onClickLabel = label) { haptics.tap(); a() },
