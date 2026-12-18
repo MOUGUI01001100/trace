@@ -1122,6 +1122,8 @@ val PlusMenus = listOf(
 /** State of the open menu, plus the rows' positions for press & slide. */
 class PlusController {
     var open by mutableStateOf(false)
+    /** Text beside the + (the wide "New Search" button), or null for the round button. */
+    var label by mutableStateOf<String?>(null)
     /** Where the + button sits (root coordinates, px), so the ✕ and the menu line up with it. */
     var anchor by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     var hover by mutableStateOf(-1)
@@ -1136,12 +1138,13 @@ private val LocalPlus = staticCompositionLocalOf<PlusController?> { null }
 
 /** The round + button: tap to open or close; hold and slide to pick (press & slide). */
 @Composable
-private fun PlusButton(c: PlusController, size: Dp = 62.dp) {
+private fun PlusButton(c: PlusController, size: Dp = 62.dp, label: String? = null) {
+    androidx.compose.runtime.SideEffect { c.label = label }
     val haptics = rememberHaptics()
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val rot by androidx.compose.animation.core.animateFloatAsState(if (c.open) 45f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "plus")
     Box(
-        Modifier.size(size)
+        Modifier.height(size).then(if (label == null) Modifier.width(size) else Modifier)
             .onGloballyPositioned { origin = it.positionInRoot(); c.anchor = it.boundsInRoot() }
             .pointerInput(Palette.pressSlide) {
                 if (!Palette.pressSlide) return@pointerInput
@@ -1158,26 +1161,39 @@ private fun PlusButton(c: PlusController, size: Dp = 62.dp) {
                     onDragCancel = { c.hover = -1; c.finger = null },
                 )
             }
-            .liquidGlass(CircleShape)
+            .then(if (label != null) Modifier.shadow(14.dp, CircleShape).clip(CircleShape).background(Accent) else Modifier.liquidGlass(CircleShape))
             .clickable(onClickLabel = if (c.open) "Close menu" else "New search") { haptics.tap(); if (c.open) c.close() else c.open = true }
             .semantics { stateDescription = if (c.open) "Menu open" else "Menu closed" },
         contentAlignment = Alignment.Center,
     ) {
         // While the menu is open, the copy drawn above the dim shows the icon, so there is only ever one.
-        Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(28.dp).rotate(rot).graphicsLayer { alpha = if (c.open) 0f else 1f })
+        Row(Modifier.graphicsLayer { alpha = if (c.open) 0f else 1f }.padding(horizontal = if (label != null) 26.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            val fg = if (label != null) OnTint else Ink
+            Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(rot))
+            if (label != null) { Spacer(Modifier.width(8.dp)); Text(label, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
 
 /** The same button drawn above the dim while the menu is open: the + turns into × once, smoothly. */
 @Composable
-private fun OpenPlusButton(c: PlusController, size: Dp) {
+private fun OpenPlusButton(c: PlusController, size: Dp, width: Dp = size) {
     val haptics = rememberHaptics()
     val turn = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(Unit) { turn.animateTo(45f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
     Box(
-        Modifier.size(size).liquidGlass(CircleShape).clickable(onClickLabel = "Close menu") { haptics.tap(); c.close() },
+        Modifier.width(width).height(size)
+            .then(if (c.label != null) Modifier.shadow(14.dp, CircleShape).clip(CircleShape).background(Accent) else Modifier.liquidGlass(CircleShape))
+            .clickable(onClickLabel = "Close menu") { haptics.tap(); c.close() },
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(28.dp).rotate(turn.value)) }
+    ) {
+        val label = c.label
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val fg = if (label != null) OnTint else Ink
+            Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(turn.value))
+            if (label != null) { Spacer(Modifier.width(8.dp)); Text("Close", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
 }
 
 /** N5: the tab bar's tabs become the four sources while the menu is open. */
@@ -1269,7 +1285,7 @@ private fun BoxScope.PlusOverlay(c: PlusController, s: HomeState, act: HomeActio
         if (c.open && !sheet && a != null) {
             val d = androidx.compose.ui.platform.LocalDensity.current
             Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(a.left.toInt(), a.top.toInt()) }) {
-                OpenPlusButton(c, with(d) { a.width.toDp() })
+                OpenPlusButton(c, with(d) { a.height.toDp() }, with(d) { a.width.toDp() })
             }
         }
     }
@@ -1697,144 +1713,123 @@ private fun CSeg(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, m
 }
 
 /**
- * 4 · Searches — Refined: count under the title, Select, All/Photos/Screenshots/Links, rows with the time on the right;
- * a quiet banner when an image or link is copied; as you scroll, the title shrinks into a frosted top bar with the filter pinned.
+ * 4 · Searches — simple: a title and one settings button; the copied-link banner only when something is copied;
+ * your searches by day (swipe left to delete, hold for more); a search field only once there are 8+ searches;
+ * one "New Search" button at the bottom. The title shrinks into a frosted bar as you scroll.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
     val haptics = rememberHaptics()
-    var filter by remember { mutableIntStateOf(0) }
     var q by remember { mutableStateOf("") }
-    var selecting by remember { mutableStateOf(false) }
-    val selected = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var menuFor by remember { mutableStateOf<HistoryItem?>(null) }
     val scroll = rememberScrollState()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val collapsed = scroll.value > with(density) { 96.dp.toPx() }
+    val collapsed = scroll.value > with(density) { 70.dp.toPx() }
     val barAlpha by androidx.compose.animation.core.animateFloatAsState(if (collapsed) 1f else 0f, androidx.compose.animation.core.tween(180), label = "bar")
-    val filters = listOf("All", "Photos", "Screenshots", "Links")
+    val blur by androidx.compose.animation.core.animateDpAsState(if (menuFor != null) 18.dp else 0.dp, label = "menuBlur")
     IosHome(s, act, ui) {
-        Column(Modifier.fillMaxSize().glassSource().verticalScroll(scroll).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 130.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                if (Store.history.isNotEmpty()) Text(
-                    if (selecting) "Done" else "Select", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.height(44.dp).liquidGlass(CircleShape).clickable { haptics.tap(); selecting = !selecting; selected.clear() }
-                        .padding(horizontal = 18.dp).wrapContentHeight(Alignment.CenterVertically),
-                )
-                GlassCircle(Icons.Default.Settings, "Settings", act.settings)
-            }
-            LargeTitle("Searches", Modifier.padding(top = 4.dp).graphicsLayer { alpha = 1f - barAlpha })
-            val total = Store.history.size
-            Text(if (total == 0) "No searches yet" else "$total ${if (total == 1) "search" else "searches"} · ${todayCount()} today",
-                color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
-            HomeNotices(s, act, Modifier.padding(bottom = 12.dp), showClip = false)
-            // 3 · Smart banner: only while something is copied.
-            val clip = s.clip
-            if (clip != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(26.dp)).background(CGroup).padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                        Icon(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link, null, tint = Accent, modifier = Modifier.size(22.dp))
+        Box(Modifier.fillMaxSize().blur(blur)) {
+            Column(Modifier.fillMaxSize().glassSource().verticalScroll(scroll).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 140.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassCircle(Icons.Default.Settings, "Settings", act.settings) }
+                LargeTitle("Searches", Modifier.padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - barAlpha })
+                if (Store.history.size >= 8) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 14.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x3D767680)).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = q, onValueChange = { q = it }, singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 17.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent), modifier = Modifier.weight(1f),
+                            decorationBox = { field -> Box { if (q.isEmpty()) Text("Search", color = Muted, fontSize = 17.sp); field() } },
+                        )
+                        if (q.isNotEmpty()) Icon(Icons.Default.Close, "Clear", tint = Muted, modifier = Modifier.size(18.dp).clip(CircleShape).clickable { q = "" })
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (clip is ClipOffer.Image) "Image copied" else "Image link copied", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (clip is ClipOffer.Link) clip.url.removePrefix("https://").removePrefix("http://") else "Ready to search",
-                            color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text("Search", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(CircleShape).background(Accent).clickable { haptics.success(); act.clipSearch() }.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
-            }
-            CSeg(filters, filter, { filter = it })
-            val items = Store.history.filter { item ->
-                val k = kindOf(item)
-                (filter == 0 || (filter == 1 && k == "Photo") || (filter == 2 && k == "Screenshot") || (filter == 3 && k == "Link")) &&
-                    (q.isBlank() || itemTitle(item).contains(q, true))
-            }.take(80)
-            if (items.isEmpty()) CEmpty(
-                when {
-                    q.isNotBlank() -> "No searches match “$q”."
-                    filter != 0 -> "No ${filters[filter].lowercase()} yet."
-                    else -> "Your searches will show up here."
-                }, act,
-            )
-            val day = 24 * 60 * 60 * 1000L
-            val groups = items.groupBy { if (DateUtils.isToday(it.time)) "Today" else if (DateUtils.isToday(it.time + day)) "Yesterday" else "Earlier" }
-            listOf("Today", "Yesterday", "Earlier").forEach { g ->
-                groups[g]?.let { list ->
-                    Text(g, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp))
-                    CGroupBox {
-                        list.forEachIndexed { i, item ->
-                            RefinedRow(item, kindOf(item), shortWhen(item.time, g), first = i == 0, selecting = selecting, isSelected = item.id in selected) {
-                                if (selecting) { haptics.tick(); if (item.id in selected) selected.remove(item.id) else selected.add(item.id) }
-                                else { haptics.tap(); act.openHistory(item) }
+                HomeNotices(s, act, Modifier.padding(bottom = 12.dp), showClip = false)
+                val clip = s.clip
+                if (clip != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(26.dp)).background(CGroup).padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                            Icon(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link, null, tint = Accent, modifier = Modifier.size(22.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(if (clip is ClipOffer.Image) "Image copied" else "Image link copied", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (clip is ClipOffer.Link) clip.url.removePrefix("https://").removePrefix("http://") else "Ready to search",
+                                color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("Search", color = OnTint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(CircleShape).background(Accent).clickable { haptics.success(); act.clipSearch() }.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                }
+                val items = Store.history.filter { q.isBlank() || itemTitle(it).contains(q, true) }.take(80)
+                if (items.isEmpty()) {
+                    if (q.isNotBlank()) Text("No searches match “$q”.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(16.dp))
+                    else CEmpty("Search any picture: a photo, a screenshot or a link.", act)
+                }
+                val day = 24 * 60 * 60 * 1000L
+                val groups = items.groupBy { if (DateUtils.isToday(it.time)) "Today" else if (DateUtils.isToday(it.time + day)) "Yesterday" else "Earlier" }
+                listOf("Today", "Yesterday", "Earlier").forEach { g ->
+                    groups[g]?.let { list ->
+                        Text(g, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+                        CGroupBox {
+                            list.forEachIndexed { i, item ->
+                                androidx.compose.runtime.key(item.id) {
+                                    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+                                        if (v == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) { haptics.success(); Store.removeHistory(item.id); true } else false
+                                    })
+                                    androidx.compose.material3.SwipeToDismissBox(
+                                        state = state, enableDismissFromStartToEnd = false,
+                                        backgroundContent = {
+                                            Box(Modifier.fillMaxSize().background(Color(0xFFFF453A)).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
+                                                Text("Delete", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        },
+                                    ) {
+                                        Box(Modifier.background(CGroup)) {
+                                            RefinedRow(item, kindOf(item), shortWhen(item.time, g), first = i == 0, onLongClick = { haptics.longPress(); menuFor = item }) {
+                                                haptics.tap(); act.openHistory(item)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        // 6 · Scrolled: frosted top bar with the small title and the pinned filter.
-        if (barAlpha > 0f) Floating {
-            Column(Modifier.fillMaxWidth().graphicsLayer { alpha = barAlpha }.liquidGlass(RoundedCornerShape(0.dp), shadow = false).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 12.dp)) {
-                Box(Modifier.fillMaxWidth().height(44.dp)) {
+            if (barAlpha > 0f) Floating {
+                Box(Modifier.fillMaxWidth().graphicsLayer { alpha = barAlpha }.liquidGlass(RoundedCornerShape(0.dp), shadow = false).statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp).height(44.dp)) {
                     Text("Searches", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
                     Box(Modifier.align(Alignment.CenterEnd)) { GlassCircle(Icons.Default.Settings, "Settings", act.settings) }
                 }
-                Spacer(Modifier.height(8.dp))
-                CSeg(filters, filter, { filter = it })
             }
-        }
-        CBottomFade()
-        Floating {
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (selecting) {
-                    val n = selected.size
-                    Text(if (n == 0) "Select searches" else "Delete $n", color = if (n == 0) Muted else Color(0xFFFF453A), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.weight(1f).height(54.dp).liquidGlass(CircleShape).clickable(enabled = n > 0) {
-                            haptics.success(); selected.toList().forEach { Store.removeHistory(it) }; selected.clear(); selecting = false
-                        }.wrapContentHeight(Alignment.CenterVertically))
-                } else {
-                    Row(Modifier.weight(1f).height(54.dp).liquidGlass(CircleShape).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(19.dp))
-                        Spacer(Modifier.width(10.dp))
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = q, onValueChange = { q = it }, singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 17.sp),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-                            modifier = Modifier.weight(1f),
-                            decorationBox = { field -> Box { if (q.isEmpty()) Text("Search", color = Muted, fontSize = 17.sp); field() } },
-                        )
-                        if (q.isNotEmpty()) Icon(Icons.Default.Close, "Clear", tint = Muted, modifier = Modifier.size(18.dp).clip(CircleShape).clickable { q = "" })
-                    }
-                    if (LocalPlus.current != null) PlusButton(LocalPlus.current!!, 54.dp)
+            CBottomFade()
+            Floating {
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) {
+                    if (LocalPlus.current != null) PlusButton(LocalPlus.current!!, 56.dp, label = "New Search")
                 }
             }
         }
+        menuFor?.let { item -> GlassMenu(item, act, onDismiss = { menuFor = null }) }
     }
 }
 
-/** A Refined row: thumbnail, name, kind; the time on the right (Mail / Messages style); a check circle while selecting. */
+/** A row: thumbnail, name, kind; the time on the right (Mail / Messages style). Hold for more. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun RefinedRow(item: HistoryItem, kind: String, time: String, first: Boolean, selecting: Boolean, isSelected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().clickable(onClickLabel = itemTitle(item), onClick = onClick)) {
-        if (!first) Box(Modifier.padding(start = if (selecting) 118.dp else 80.dp).fillMaxWidth().height(0.5.dp).background(CSep))
+private fun RefinedRow(item: HistoryItem, kind: String, time: String, first: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().combinedClickable(onClickLabel = itemTitle(item), onLongClickLabel = "More options", onLongClick = onLongClick, onClick = onClick)) {
+        if (!first) Box(Modifier.padding(start = 80.dp).fillMaxWidth().height(0.5.dp).background(CSep))
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.animation.AnimatedVisibility(selecting) {
-                Box(
-                    Modifier.padding(end = 14.dp).size(24.dp).clip(CircleShape)
-                        .background(if (isSelected) Accent else Color.Transparent)
-                        .border(1.5.dp, if (isSelected) Accent else Muted.copy(alpha = 0.6f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { if (isSelected) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-            }
             HistoryThumb(item, Modifier.size(48.dp), RoundedCornerShape(10.dp))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -1951,3 +1946,7 @@ private fun plusMenuPadding(c: PlusController, root: androidx.compose.ui.unit.In
     val d = androidx.compose.ui.platform.LocalDensity.current
     return with(d) { Modifier.padding(end = (root.width - a.right).coerceAtLeast(0f).toDp(), bottom = (root.height - a.top).coerceAtLeast(0f).toDp() + 12.dp) }
 }
+
+
+/** Text and icons on Trace's tint: near-black on the light periwinkle (dark mode), white on the deeper one (light mode). */
+private val OnTint: Color get() = if (Palette.dark) Color(0xFF0B1230) else Color.White
