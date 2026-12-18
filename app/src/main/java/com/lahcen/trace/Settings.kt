@@ -93,7 +93,8 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
 
             Section("Search engines")
             Group {
-                order.forEachIndexed { i, e ->
+                // Engines turned off remotely (e.g. Sources, now inside Yandex) aren't offered here.
+                order.filter { it !in Remote.config.hiddenEngines }.forEachIndexed { i, e ->
                     if (i > 0) GroupLine()
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(

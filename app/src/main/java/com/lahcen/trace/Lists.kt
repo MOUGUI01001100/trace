@@ -88,7 +88,96 @@ private fun CoroutineScope.undoable(
     if (r == SnackbarResult.ActionPerformed) onUndo() else onGone()
 }
 
+/** Set by the app: search a past entry again, optionally on one engine only. */
+object HistoryNav { var open: (HistoryItem, Engine?) -> Unit = { _, _ -> } }
+
+/** Claude-style menu for a past search (long-press or ⋯): Search again · Search on… · Share · Delete. */
+@Composable
+fun HistoryMenu(item: HistoryItem, expanded: Boolean, onDismiss: () -> Unit, onDelete: (HistoryItem) -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
+    var pickEngine by remember { mutableStateOf(false) }
+    ClaudeMenu(expanded, onDismiss, listOf(
+        MenuEntry("Search again", LineIcons.Refresh) { HistoryNav.open(item, null) },
+        MenuEntry("Search on…", LineIcons.Search) { pickEngine = true },
+        MenuEntry("Share", LineIcons.Share) { shareHistory(ctx, item) },
+        MenuEntry("Delete", LineIcons.Trash, destructive = true) { onDelete(item) },
+    ))
+    ClaudeMenu(pickEngine, { pickEngine = false }, prefs.visibleEngines().map { e ->
+        MenuEntry(e.title) { HistoryNav.open(item, e) }
+    })
+}
+
+/** Groups for lists by day, as in Claude's chat list. */
+internal fun dayGroup(t: Long): String {
+    val day = 24 * 60 * 60 * 1000L
+    return when {
+        DateUtils.isToday(t) -> "Today"
+        DateUtils.isToday(t + day) -> "Yesterday"
+        System.currentTimeMillis() - t < 7 * day -> "This week"
+        else -> "Earlier"
+    }
+}
+
+/** Small grey group label (13 sp), the same everywhere. */
+@Composable
+internal fun ListLabel(text: String, top: androidx.compose.ui.unit.Dp = 20.dp) =
+    Text(text, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 24.dp, top = top, bottom = 6.dp))
+
+/** One Claude-style list row: rounded thumbnail, title, grey sub line; tap, long-press for the menu. */
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ListRow(title: String, sub: String, onClick: () -> Unit, onLongClick: () -> Unit, thumb: @Composable () -> Unit, menu: @Composable () -> Unit) {
+    val haptics = rememberHaptics()
+    Box(Modifier.padding(horizontal = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .combinedClickable(
+                    onClick = { haptics.tap(); onClick() },
+                    onLongClick = { haptics.longPress(); onLongClick() },
+                    onLongClickLabel = "More options",
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            thumb()
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd)) { menu() }
+    }
+}
+
+/** Claude-style search field at the top of a list. */
+@Composable
+internal fun ListSearch(q: String, onChange: (String) -> Unit, hint: String) {
+    androidx.compose.foundation.text.BasicTextField(
+        value = q, onValueChange = onChange, singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 16.sp),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+                    .background(if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF1C1C1C) else Card)
+                    .border(1.dp, if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF2E2E2E) else Line, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(LineIcons.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (q.isEmpty()) Text(hint, color = Muted, fontSize = 16.sp)
+                    field()
+                }
+            }
+        },
+    )
+}
+
 @Composable
 fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
     val ctx = LocalContext.current
@@ -96,6 +185,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
+    var q by remember { mutableStateOf("") }
 
     fun delete(item: HistoryItem) {
         val taken = Store.takeHistory(item.id) ?: return
@@ -110,63 +200,43 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) { AppSnackbar(it) } },
         topBar = {
             ScreenBar("History", onBack) {
-                if (Store.history.isNotEmpty()) {
-                    AppTextButton(onClick = {
-                        haptics.tap()
-                        if (confirmClear) { Store.clearHistory(); confirmClear = false } else confirmClear = true
-                    }) { Text(if (confirmClear) "Tap again to clear" else "Clear all", color = if (confirmClear) Accent else Muted) }
-                }
+                if (Store.history.isNotEmpty()) AppTextButton(onClick = { haptics.tap(); confirmClear = true }) { Text("Clear all", color = Muted) }
             }
         },
     ) { pad ->
         if (Store.history.isEmpty()) {
-            Empty("No searches yet", "Photos and links you search will show up here.", TraceIcons.History, Modifier.padding(pad))
+            EmptyState("No searches yet", "Photos and links you search will show up here.", LineIcons.History, Modifier.padding(pad))
             return@Scaffold
         }
-        if (Fam == Family.IOS) {
-            GlassHistoryList(Modifier.padding(pad), onOpen, ::delete) { shareHistory(ctx, it) }
-            return@Scaffold
-        }
-        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
-            itemsIndexed(Store.history, key = { _, it -> it.id }) { index, item ->
-                var menu by remember { mutableStateOf(false) }
-                Box(Modifier.animateItem().listItemFrame(index, Store.history.size)) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = { haptics.tap(); onOpen(item) },
-                                onLongClick = { haptics.longPress(); menu = true },
-                                onLongClickLabel = "More options",
-                            )
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Thumb(item.photoPath, TraceIcons.Link.takeIf { item.link != null } ?: TraceIcons.Gallery)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                itemTitle(item),
-                                color = Ink, fontSize = listTitleSize, fontFamily = listTitleFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(ago(item.time), color = Muted, fontSize = 12.sp)
-                        }
-                        AppIconButton(onClick = { haptics.tap(); menu = true }) {
-                            Icon(MoreIcon, "More options", tint = Muted)
-                        }
+        val items = Store.history.filter { q.isBlank() || itemTitle(it).contains(q, ignoreCase = true) }
+        val groups = items.groupBy { dayGroup(it.time) }
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+            item(key = "search") { ListSearch(q, { q = it }, "Search history") }
+            if (items.isEmpty()) item(key = "none") { Text("No matches", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(24.dp)) }
+            listOf("Today", "Yesterday", "This week", "Earlier").forEach { g ->
+                val list = groups[g].orEmpty()
+                if (list.isEmpty()) return@forEach
+                item(key = "h_$g") { ListLabel(g) }
+                items(list, key = { it.id }) { item ->
+                    var menu by remember { mutableStateOf(false) }
+                    Box(Modifier.animateItem()) {
+                        ListRow(
+                            itemTitle(item), timeAgo(item.time), { onOpen(item) }, { menu = true },
+                            thumb = { HistoryThumb(item, Modifier.size(44.dp), RoundedCornerShape(10.dp)) },
+                            menu = { HistoryMenu(item, menu, { menu = false }, ::delete) },
+                        )
                     }
-                    AppMenu(menu, { menu = false }, listOf(
-                        MenuEntry("Search again", LineIcons.Refresh) { onOpen(item) },
-                        MenuEntry("Share", LineIcons.Share) { shareHistory(ctx, item) },
-                        MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(item) },
-                    ), Modifier.align(Alignment.TopEnd))
                 }
             }
         }
     }
+    if (confirmClear) ClaudeDialog(
+        onDismiss = { confirmClear = false }, title = "Clear all history?", confirm = "Clear", onConfirm = { Store.clearHistory(); confirmClear = false },
+        dismiss = "Cancel", onDismissClick = { confirmClear = false }, message = "Every past search on this phone will be removed.",
+        destructive = true, confirmEnabled = true, content = null,
+    )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -177,7 +247,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
     fun delete(fav: Favorite) {
         val taken = Store.takeFavorite(fav.id) ?: return
         haptics.tap()
-        scope.undoable(snackbar, "Removed from favorites", onUndo = { Store.putBackFavorite(taken.first, taken.second) }) {
+        scope.undoable(snackbar, "Removed from saved pages", onUndo = { Store.putBackFavorite(taken.first, taken.second) }) {
             taken.second.thumbPath?.let { File(it).delete() }
         }
     }
@@ -185,52 +255,31 @@ fun FavoritesScreen(onBack: () -> Unit) {
     Scaffold(
         containerColor = Bg,
         snackbarHost = { SnackbarHost(snackbar) { AppSnackbar(it) } },
-        topBar = { ScreenBar("Favorites", onBack) },
+        topBar = { ScreenBar("Saved pages", onBack) },
     ) { pad ->
         if (Store.favorites.isEmpty()) {
-            Empty("Nothing saved yet", "Tap the star on a results page to keep it here.", TraceIcons.Bookmark, Modifier.padding(pad))
+            EmptyState("Nothing saved yet", "Tap the bookmark on a results page to keep it here.", LineIcons.Bookmark, Modifier.padding(pad))
             return@Scaffold
         }
         val groups = Store.favorites.groupBy { it.collection }
-        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
             for ((collection, favs) in groups) {
-                item(key = "h_$collection") {
-                    Text(
-                        if (Fam == Family.TERMINAL) "## " + collection.lowercase() else collection,
-                        color = Accent, fontSize = if (Fam == Family.SCRAPBOOK || Fam == Family.EDITORIAL) 20.sp else 13.sp,
-                        fontWeight = FontWeight.SemiBold, fontFamily = if (Fam == Family.SCRAPBOOK || Fam == Family.EDITORIAL) HeadFont else LabelFont,
-                        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp),
-                    )
-                }
-                itemsIndexed(favs, key = { _, it -> it.id }) { index, fav ->
+                item(key = "h_$collection") { ListLabel(collection) }
+                items(favs, key = { it.id }) { fav ->
                     var menu by remember { mutableStateOf(false) }
-                    Box(Modifier.animateItem().listItemFrame(index, favs.size)) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { haptics.tap(); openFavorite(ctx, fav) },
-                                    onLongClick = { haptics.longPress(); menu = true },
-                                    onLongClickLabel = "More options",
-                                )
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Thumb(fav.thumbPath, TraceIcons.Bookmark)
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(fav.title, color = Ink, fontSize = listTitleSize, fontFamily = listTitleFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("${fav.engine} · ${ago(fav.time)}", color = Muted, fontSize = 12.sp)
-                            }
-                            AppIconButton(onClick = { haptics.tap(); menu = true }) {
-                                Icon(MoreIcon, "More options", tint = Muted)
-                            }
-                        }
-                        AppMenu(menu, { menu = false }, listOf(
-                            MenuEntry("Open", LineIcons.Link) { openFavorite(ctx, fav) },
-                            MenuEntry("Share link", LineIcons.Share) { shareLink(ctx, fav.url) },
-                            MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(fav) },
-                        ), Modifier.align(Alignment.TopEnd))
+                    Box(Modifier.animateItem()) {
+                        ListRow(
+                            fav.title, "${fav.engine} · ${timeAgo(fav.time)}", { openFavorite(ctx, fav) }, { menu = true },
+                            thumb = { Thumb(fav.thumbPath, LineIcons.Bookmark) },
+                            menu = {
+                                ClaudeMenu(menu, { menu = false }, listOf(
+                                    MenuEntry("Open", LineIcons.Link) { openFavorite(ctx, fav) },
+                                    MenuEntry("Open in browser", LineIcons.Lens) { openInBrowser(ctx, fav.url) },
+                                    MenuEntry("Share link", LineIcons.Share) { shareLink(ctx, fav.url) },
+                                    MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(fav) },
+                                ))
+                            },
+                        )
                     }
                 }
             }
@@ -253,181 +302,33 @@ internal fun shareHistory(ctx: Context, item: HistoryItem) {
 private fun Thumb(path: String?, fallback: ImageVector) {
     var img by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) { if (path != null) img = decodeThumb(path) }
-    val frame = if (Fam == Family.SCRAPBOOK) {
-        Modifier.rotate(-3f).background(androidx.compose.ui.graphics.Color(0xFFEFE7DA)).padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)
-    } else Modifier
-    Box(
-        frame.size(56.dp).clip(if (Fam == Family.SCRAPBOOK) RectangleShape else smallShape(12)).background(CardSolid),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(CardSolid), contentAlignment = Alignment.Center) {
         val i = img
-        if (i != null) {
-            Image(i, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            Icon(fallback, null, tint = Muted)
-        }
+        if (i != null) Image(i, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Icon(fallback, null, tint = Muted, modifier = Modifier.size(20.dp))
     }
 }
 
-/** How each family frames a list row: iOS grouped card, Harmony separate cards, Terminal boxes… */
-private fun Modifier.listItemFrame(index: Int, count: Int): Modifier {
-    val first = index == 0
-    val last = index == count - 1
-    if (Pixel) {
-        // Claude-style list: plain rows on the page, no cards.
-        return this.padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
-    }
-    return when (Fam) {
-        Family.IOS -> {
-            val r = 22.dp
-            this.padding(horizontal = 16.dp).clip(
-                RoundedCornerShape(
-                    topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp,
-                    bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp,
-                ),
-            ).background(Card)
-        }
-        Family.HARMONY -> this.padding(horizontal = 16.dp, vertical = 5.dp).clip(CardShape).background(Card)
-        Family.TERMINAL -> this.padding(horizontal = 16.dp, vertical = 4.dp).border(1.dp, Line, RectangleShape)
-        Family.RADAR -> this.padding(horizontal = 16.dp, vertical = 5.dp).border(1.dp, Line, RoundedCornerShape(16.dp))
-        Family.EDITORIAL -> {
-            val line = Line
-            this.padding(horizontal = 12.dp).drawBehind {
-                drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-            }
-        }
-        Family.SCRAPBOOK -> this.padding(horizontal = 16.dp, vertical = 6.dp).dashedBorder(Line, 14.dp)
-        Family.GOOGLE -> this
-    }
-}
-
-private val listTitleFont get() = when (Fam) {
-    Family.EDITORIAL, Family.SCRAPBOOK -> HeadFont
-    Family.TERMINAL -> LabelFont
-    else -> null
-}
-
-private val listTitleSize get() = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 19.sp else 15.sp
-
-/** Friendly empty state with a small illustration drawn in the theme's colours. */
+/**
+ * The one empty state used everywhere (History, Saved pages, side menu, home): a soft round icon,
+ * a short title and one grey line — no coloured illustrations.
+ */
 @Composable
-private fun Empty(title: String, body: String, icon: ImageVector, modifier: Modifier = Modifier) {
-    val accent = Accent
-    val card = Card
-    val line = Line
+fun EmptyState(title: String, body: String, icon: ImageVector, modifier: Modifier = Modifier, fill: Boolean = true) {
     Column(
-        modifier.fillMaxSize().padding(40.dp),
+        (if (fill) modifier.fillMaxSize() else modifier.fillMaxWidth()).padding(horizontal = 40.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(150.dp)) {
-                val w = size.width
-                drawRoundRect(card, Offset(w * 0.18f, w * 0.08f), Size(w * 0.64f, w * 0.5f), CornerRadius(26f))
-                drawRoundRect(line, Offset(w * 0.18f, w * 0.08f), Size(w * 0.64f, w * 0.5f), CornerRadius(26f), style = Stroke(3f))
-                drawRoundRect(card, Offset(w * 0.08f, w * 0.3f), Size(w * 0.84f, w * 0.6f), CornerRadius(30f))
-                drawRoundRect(line, Offset(w * 0.08f, w * 0.3f), Size(w * 0.84f, w * 0.6f), CornerRadius(30f), style = Stroke(3f))
-                drawCircle(accent.copy(alpha = 0.14f), w * 0.17f, Offset(w * 0.5f, w * 0.6f))
-            }
-            Icon(icon, null, tint = Accent, modifier = Modifier.padding(top = 26.dp).size(30.dp))
-        }
-        Spacer(Modifier.height(20.dp))
-        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Box(
+            Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF262626) else Card),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = Muted, modifier = Modifier.size(24.dp)) }
+        Spacer(Modifier.height(16.dp))
+        Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(body, color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+        Text(body, color = Muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
     }
 }
 
-private fun ago(time: Long): String =
-    DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-
-/** Glass (iOS 26) history: search field, Today / Yesterday / Earlier groups, swipe left to delete. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
-@Composable
-private fun GlassHistoryList(modifier: Modifier, onOpen: (HistoryItem) -> Unit, onDelete: (HistoryItem) -> Unit, onShare: (HistoryItem) -> Unit) {
-    val haptics = rememberHaptics()
-    var q by remember { mutableStateOf("") }
-    val items = Store.history.filter { q.isBlank() || itemTitle(it).contains(q, ignoreCase = true) }
-    val day = 24 * 60 * 60 * 1000L
-    val groups = items.groupBy {
-        when {
-            android.text.format.DateUtils.isToday(it.time) -> "TODAY"
-            android.text.format.DateUtils.isToday(it.time + day) -> "YESTERDAY"
-            else -> "EARLIER"
-        }
-    }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
-        item(key = "search") {
-            androidx.compose.foundation.text.BasicTextField(
-                value = q, onValueChange = { q = it }, singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 17.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                decorationBox = { field ->
-                    Row(
-                        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(Muted.copy(alpha = 0.22f)).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(LineIcons.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (q.isEmpty()) Text("Search history", color = Muted, fontSize = 17.sp)
-                            field()
-                        }
-                    }
-                },
-            )
-        }
-        if (items.isEmpty()) item(key = "none") { Text("No matches", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(24.dp)) }
-        listOf("TODAY", "YESTERDAY", "EARLIER").forEach { g ->
-            val list = groups[g] ?: emptyList()
-            if (list.isNotEmpty()) {
-                item(key = "h_$g") {
-                    Text(g, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp,
-                        modifier = Modifier.padding(start = 32.dp, top = 18.dp, bottom = 8.dp))
-                }
-                itemsIndexed(list, key = { _, it -> it.id }) { index, item ->
-                    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-                        if (v == SwipeToDismissBoxValue.EndToStart) { onDelete(item); true } else false
-                    })
-                    val first = index == 0
-                    val last = index == list.lastIndex
-                    val r = 26.dp
-                    val shape = RoundedCornerShape(if (first) r else 0.dp, if (first) r else 0.dp, if (last) r else 0.dp, if (last) r else 0.dp)
-                    Box(Modifier.animateItem().padding(horizontal = 16.dp).clip(shape)) {
-                        SwipeToDismissBox(
-                            state = state,
-                            enableDismissFromStartToEnd = false,
-                            backgroundContent = {
-                                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFFF453A)).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(LineIcons.Trash, null, tint = androidx.compose.ui.graphics.Color.White)
-                                        Text("Delete", color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            },
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().background(if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color.White)
-                                    .combinedClickable(
-                                        onClick = { haptics.tap(); onOpen(item) },
-                                        onLongClick = { haptics.longPress(); onShare(item) },
-                                        onLongClickLabel = "Share",
-                                    ).padding(horizontal = 16.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                HistoryThumb(item, Modifier.size(52.dp), RoundedCornerShape(12.dp))
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(itemTitle(item), color = Ink, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(timeAgo(item.time), color = Muted, fontSize = 14.sp)
-                                }
-                            }
-                        }
-                        if (!last) Box(Modifier.align(Alignment.BottomEnd).padding(start = 82.dp).fillMaxWidth().height(0.5.dp).background(Line))
-                    }
-                }
-            }
-        }
-    }
-}

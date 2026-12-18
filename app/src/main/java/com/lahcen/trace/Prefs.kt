@@ -107,7 +107,7 @@ class Prefs(ctx: Context) {
     /** Engines shown as tabs, in the user's order. Never empty. */
     // Sources is the same Yandex search on its "Sites" view; Yandex now opens there, so Sources is merged in
     // (features.mergeSources = false brings the separate tab back).
-    fun visibleEngines(): List<Engine> = order.filter { it !in hidden && !(it == Engine.SOURCES && Remote.config.feature("mergeSources", true)) }
+    fun visibleEngines(): List<Engine> = order.filter { it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Remote.config.feature("mergeSources", true)) }
         .ifEmpty { listOf(Engine.GOOGLE) }
 
     /** The tab to open first: the chosen default if visible, otherwise the first visible one. */

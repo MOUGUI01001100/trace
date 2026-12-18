@@ -286,11 +286,17 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     /** Search a past entry again (from History or a recent thumbnail on home). */
-    fun openHistoryItem(item: HistoryItem) {
+    fun openHistoryItem(item: HistoryItem, engine: Engine? = null) {
         val q = Store.queryOf(item)
         if (q == null) toast("That search is no longer available")
-        else { Batch.clear(); query = q; push(Screen.Results(q)) }
+        else {
+            Batch.clear(); query = q
+            SearchSession.engines = engine?.let { listOf(it) } // "Search on…" one engine only
+            val s = Screen.Results(q)
+            if (stack.last() is Screen.Results) stack[stack.lastIndex] = s else push(s)
+        }
     }
+    HistoryNav.open = { item, engine -> openHistoryItem(item, engine) }
 
     fun usePhoto(uri: Uri, after: After, quiet: Boolean = false) {
         Batch.clear() // a single new photo replaces a set of several
@@ -378,12 +384,21 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
     Batch.remove = { i ->
         if (i in Batch.photos.indices) {
-            val keep = Batch.marks.toMap()
+            // Free the removed photo's result pages, then shift everything after it down by one.
+            ResultsCacheHook.drop(Batch.photos[i]); Batch.parts[i]?.let { ResultsCacheHook.drop(it.second) }
+            fun <V> shift(m: Map<Int, V>): Map<Int, V> = m.filterKeys { it != i }.mapKeys { (k, _) -> if (k > i) k - 1 else k }
+            val marks = shift(Batch.marks.toMap()); val parts = shift(Batch.parts.toMap())
             Batch.photos.removeAt(i)
-            Batch.marks.clear()
-            keep.forEach { (k, v) -> if (k < i) Batch.marks[k] = v else if (k > i) Batch.marks[k - 1] = v }
+            Batch.marks.clear(); Batch.marks.putAll(marks)
+            Batch.parts.clear(); Batch.parts.putAll(parts)
             if (Batch.photos.isEmpty()) { Batch.clear(); query = null }
-            else { Batch.index = Batch.index.coerceAtMost(Batch.photos.lastIndex).let { if (it > i) it - 1 else it }.coerceIn(0, Batch.photos.lastIndex); query = Batch.photos[Batch.index] }
+            else {
+                Batch.index = when {
+                    Batch.index > i -> Batch.index - 1
+                    else -> Batch.index.coerceAtMost(Batch.photos.lastIndex)
+                }
+                query = Batch.photos[Batch.index]
+            }
         }
     }
     Batch.searchAt = { i ->

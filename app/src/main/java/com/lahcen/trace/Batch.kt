@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
  * Several photos picked at once. They all wait on the circle screen in a strip; each can be cropped
  * or circled (the circled part is kept per photo), and the results screen has the same strip to switch.
  */
+/** Lets Batch free cached result pages without seeing the private cache. Set by Results.kt. */
+object ResultsCacheHook { var drop: (Query) -> Unit = {} }
+
 object Batch {
     val photos = mutableStateListOf<Query.Photo>()
     var index by mutableIntStateOf(0)
@@ -51,7 +54,10 @@ object Batch {
     var searchAt: (Int) -> Unit = {}
 
     val active: Boolean get() = photos.size > 1
-    fun clear() { photos.clear(); marks.clear(); parts.clear(); index = 0 }
+    fun clear() {
+        photos.forEach { ResultsCacheHook.drop(it) }; parts.values.forEach { ResultsCacheHook.drop(it.second) }
+        photos.clear(); marks.clear(); parts.clear(); index = 0; SearchSession.engines = null
+    }
     fun contains(q: Query?) = q != null && (photos.any { it === q } || parts.values.any { it.second === q })
 }
 

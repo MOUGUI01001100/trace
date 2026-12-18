@@ -124,7 +124,7 @@ private fun OutlinedCircle(icon: ImageVector, label: String, onClick: () -> Unit
     val cs = MaterialTheme.colorScheme
     Box(
         Modifier.size(size).clip(CircleShape).background(cs.surfaceContainerHigh).border(1.dp, cs.surfaceContainerHighest, CircleShape)
-            .clickable(onClickLabel = label, onClick = onClick),
+            .clickable(onClickLabel = label, onClick = withTap(onClick)),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = cs.onSurface, modifier = Modifier.size(size * 0.42f)) }
 }
@@ -133,7 +133,7 @@ private fun OutlinedCircle(icon: ImageVector, label: String, onClick: () -> Unit
 private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 54.dp) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(size).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClickLabel = label, onClick = onClick),
+        Modifier.size(size).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClickLabel = label, onClick = withTap(onClick)),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = cs.onSurface, modifier = Modifier.size(size * 0.42f)) }
 }
@@ -142,7 +142,7 @@ private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, 
 private fun WhiteCircle(onClick: () -> Unit, size: Dp = 56.dp) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(size).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = "Choose a photo", onClick = onClick),
+        Modifier.size(size).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = "Choose a photo", onClick = withTap(onClick)),
         contentAlignment = Alignment.Center,
     ) { Icon(LineIcons.Photo, "Choose a photo", tint = cs.surface, modifier = Modifier.size(size * 0.42f)) }
 }
@@ -151,7 +151,7 @@ private fun WhiteCircle(onClick: () -> Unit, size: Dp = 56.dp) {
 private fun WhitePill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 56.dp) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.height(height).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 22.dp),
+        modifier.height(height).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = text, onClick = withTap(onClick)).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(LineIcons.Photo, null, tint = cs.surface, modifier = Modifier.size(21.dp))
@@ -191,7 +191,7 @@ private fun LinkBox(
 
 @Composable
 private fun InnerIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(46.dp).clip(CircleShape).clickable(onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(46.dp).clip(CircleShape).clickable(onClickLabel = label, onClick = withTap(onClick)), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
     }
 }

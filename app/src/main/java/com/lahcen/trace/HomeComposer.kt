@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.lahcen.trace
+
+import androidx.compose.foundation.combinedClickable
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
@@ -277,11 +281,17 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             if (Store.history.size > recent.size) Text("See all", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { haptics.tap(); act.history() }.padding(4.dp))
         }
         if (recent.isEmpty()) {
-            Text("Your searches will show up here.", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            EmptyState("No searches yet", "Choose a photo or take one — your searches will show up here.", LineIcons.History, fill = false)
         } else recent.forEach { item ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
+            Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(item, menu, { menu = false }, ::deleteHistoryQuietly) }
             Row(
                 Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(14.dp))
-                    .clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }.padding(horizontal = 4.dp),
+                    .combinedClickable(
+                        onClickLabel = "Search again", onClick = { haptics.tap(); act.openHistory(item) },
+                        onLongClick = { haptics.longPress(); menu = true },
+                    ).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HistoryThumb(item, Modifier.size(44.dp), RoundedCornerShape(12.dp))
@@ -289,6 +299,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
                     Text(itemTitle(item), color = cs.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(shortTime(ctx, item.time), color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
                 }
+            }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -444,7 +455,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             if (s.busy) Text("Getting ready…", color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             else {
                 Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(tx("searchShort", "Search"), color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+                Text(if (s.highlight != null) tx("searchPart", "Search circled part") else tx("searchShort", "Search"), color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
             }
         }
     }
@@ -453,7 +464,8 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
 /** Engines chosen on the home screen for the next search only (null = the usual ones from Settings). */
 object SearchSession {
     var engines: List<Engine>? = null
-    fun take(): List<Engine>? = engines.also { engines = null }
+    // With several photos the chosen engines stay for every photo in the set; otherwise they're used once.
+    fun take(): List<Engine>? = engines.also { if (!Batch.active) engines = null }
 }
 
 /** B3: the ☰ drawer: New search, History, saved collections, recent searches, Settings. */
@@ -510,7 +522,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         val list = groups[g] ?: return@forEach
                         item(key = "g_$g") { DrawerHeader(g) }
                         items(list, key = { "h_" + it.id }) { item ->
-                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(36.dp), RoundedCornerShape(10.dp)) }, sub = shortTime(ctx, item.time))
+                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(36.dp), RoundedCornerShape(10.dp)) }, sub = shortTime(ctx, item.time), history = item)
                         }
                     }
                     if (Store.history.size > 60) item {
@@ -529,7 +541,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                     }
                     if (recents.isNotEmpty()) item { DrawerHeader("Searches") }
                     items(recents.take(50), key = { it.id }) { item ->
-                        DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) })
+                        DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) }, history = item)
                     }
                     if (needle.isNotEmpty() && recents.isEmpty() && favs.isEmpty()) item {
                         Text("No matches for \u201c${q.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
@@ -581,9 +593,16 @@ private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) 
 
 /** A sidebar row: 48dp (56 with a second line), 21dp line icon, 16sp text. */
 @Composable
-private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, trail: (@Composable () -> Unit)? = null) {
+private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, trail: (@Composable () -> Unit)? = null, history: HistoryItem? = null) {
+    val haptics = rememberHaptics()
+    var menu by remember { mutableStateOf(false) }
+    Box {
     Row(
-        Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 48.dp).clip(RoundedCornerShape(16.dp))
+            .combinedClickable(
+                onClickLabel = text, onClick = onClick,
+                onLongClick = if (history != null) ({ haptics.longPress(); menu = true }) else null,
+            ).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
@@ -593,7 +612,12 @@ private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -
         }
         trail?.invoke()
     }
+    if (history != null) Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(history, menu, { menu = false }, ::deleteHistoryQuietly) }
+    }
 }
+
+/** Delete a past search from a menu outside the History screen. */
+internal fun deleteHistoryQuietly(item: HistoryItem) { Store.takeHistory(item.id)?.let { Store.dropFile(it.second.photoPath) } }
 
 @Composable
 private fun DrawerIcon(icon: ImageVector) = Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))

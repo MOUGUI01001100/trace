@@ -57,6 +57,13 @@ object Store {
         val id = UUID.randomUUID().toString()
         val item = when (q) {
             is Query.Photo -> {
+                // The same photo searched again moves its old entry to the top instead of adding a copy.
+                sameHistoryPhoto(q.jpeg)?.let { old ->
+                    history.remove(old)
+                    val moved = HistoryItem(old.id, System.currentTimeMillis(), old.photoPath, null, old.label)
+                    history.add(0, moved); saveHistory(); ids[q] = old.id
+                    return old.id
+                }
                 val f = File(dir, "h_$id.jpg")
                 runCatching { f.writeBytes(q.jpeg) }
                 HistoryItem(id, System.currentTimeMillis(), f.absolutePath, null)
@@ -67,12 +74,23 @@ object Store {
             }
         }
         history.add(0, item)
+        ids[q] = id
         while (history.size > MAX_HISTORY) {
             val old = history.removeAt(history.lastIndex)
             old.photoPath?.let { File(it).delete() }
         }
         saveHistory()
         return id
+    }
+
+    /** History id of a query searched in this run (to name it later from the results page). */
+    private val ids = java.util.WeakHashMap<Query, String>()
+    fun idOf(q: Query): String? = ids[q]
+
+    /** An entry whose saved photo has exactly these bytes (size compared first, so it's cheap). */
+    private fun sameHistoryPhoto(jpeg: ByteArray): HistoryItem? = history.take(30).firstOrNull { h ->
+        val f = h.photoPath?.let(::File) ?: return@firstOrNull false
+        f.length() == jpeg.size.toLong() && runCatching { f.readBytes().contentEquals(jpeg) }.getOrDefault(false)
     }
 
     /** Photo searches that still have no name (made before naming existed). */

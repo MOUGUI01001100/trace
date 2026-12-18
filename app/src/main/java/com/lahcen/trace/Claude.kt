@@ -183,7 +183,7 @@ fun ClaudeSnackbar(data: SnackbarData) {
         Text(data.visuals.message, color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 2)
         val action = data.visuals.actionLabel
         if (action != null) Box(
-            Modifier.heightIn(min = 40.dp).clip(CircleShape).background(ButtonGrey).clickable { data.performAction() }.padding(horizontal = 16.dp),
+            Modifier.heightIn(min = 40.dp).clip(CircleShape).background(ButtonGrey).clickable(onClick = withTap { data.performAction() }).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) { Text(action, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     }
@@ -226,7 +226,7 @@ fun ClaudeSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Uni
 fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     Box(
-        modifier.height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 16.dp),
+        modifier.height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (selected) cs.surface else cs.onSurface, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }

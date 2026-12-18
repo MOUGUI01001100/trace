@@ -98,11 +98,9 @@ val CardSolid: Color get() = Palette.colors.card.compositeOver(Palette.colors.bg
 val Line: Color get() = Palette.colors.line
 val Ink: Color get() = Palette.colors.ink
 val Muted: Color get() = Palette.colors.muted
-val Accent: Color
-    get() = Palette.wallpaperAccent
-        ?: (if (Palette.style.family == Family.IOS) (if (Palette.dark) Remote.config.accentDark ?: TraceTintDark else Remote.config.accentLight ?: TraceTintLight) else null)
-        ?: Palette.colors.accent
-val OnAccent: Color get() = Palette.colors.onAccent
+/** Claude-style accent: plain ink (white on dark, near-black on light) — no more periwinkle/blue. */
+val Accent: Color get() = Palette.colors.ink
+val OnAccent: Color get() = Palette.colors.bg
 /** Translucent bar colour that content scrolls underneath. */
 val Glass: Color get() = Palette.colors.glass
 val HeadFont: FontFamily get() = Palette.style.headFont
@@ -117,6 +115,10 @@ class Haptics(private val view: View) {
     fun longPress() { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
     fun reject() { view.performHapticFeedback(HapticFeedbackConstants.REJECT) }
 }
+
+/** Wrap a click so it gives the standard light tap (used where a part had none). */
+@Composable
+fun withTap(f: () -> Unit): () -> Unit { val h = rememberHaptics(); return { h.tap(); f() } }
 
 @Composable
 fun rememberHaptics(): Haptics {

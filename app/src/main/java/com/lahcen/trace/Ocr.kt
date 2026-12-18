@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.border
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -66,21 +70,37 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
         }
     }
 
+    val haptics = rememberHaptics()
+    val dark = Palette.dark
+    val cardBg = if (dark) androidx.compose.ui.graphics.Color(0xFF1C1C1C) else Card
+    val cardLine = if (dark) androidx.compose.ui.graphics.Color(0xFF2E2E2E) else Line
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
-        ScreenBar("Text in photo", onBack)
+        ScreenBar("Copy text", onBack)
+        // The photo it came from, small, with a short summary next to it.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.Image(
+                photo.bitmap, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+            )
+            Column(Modifier.padding(start = 14.dp)) {
+                Text("Text in this photo", color = Ink, fontSize = 16.sp)
+                val t = text
+                Text(
+                    when { error != null -> "Couldn't read it"; t == null -> "Reading on your phone…"; t.isBlank() -> "Nothing found"; else -> "${t.lines().count { it.isNotBlank() }} lines · select any part" },
+                    color = Muted, fontSize = 13.sp,
+                )
+            }
+        }
         Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(16.dp)
-                .clip(CardShape)
-                .background(Card),
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(cardBg)
+                .border(1.dp, cardLine, androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
         ) {
             val t = text
             when {
-                error != null -> Text(error.orEmpty(), color = Muted, modifier = Modifier.padding(20.dp))
+                error != null -> EmptyState("Couldn't read the text", error.orEmpty(), LineIcons.Text)
                 t == null -> AppSpinner(modifier = Modifier.align(Alignment.Center))
-                t.isBlank() -> Text("No text found in this photo.", color = Muted, modifier = Modifier.padding(20.dp))
+                t.isBlank() -> EmptyState("No text found", "Try circling the part with the words, or a sharper photo.", LineIcons.Text)
                 else -> SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                     Text(t, color = Ink, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(20.dp))
                 }
@@ -88,19 +108,12 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
         }
         val ready = !text.isNullOrBlank()
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OutlinedButton(onClick = { copyText(ctx, text.orEmpty()) }, enabled = ready, modifier = Modifier.weight(1f)) {
-                Text("Copy", color = if (ready) Ink else Muted)
-            }
-            OutlinedButton(
-                onClick = { openInBrowser(ctx, translateTextUrl(text.orEmpty(), prefs.translateLang)) },
-                enabled = ready, modifier = Modifier.weight(1f),
-            ) { Text("Translate", color = if (ready) Ink else Muted) }
-            OutlinedButton(onClick = { shareText(ctx, text.orEmpty()) }, enabled = ready, modifier = Modifier.weight(1f)) {
-                Text("Share", color = if (ready) Ink else Muted)
-            }
+            ClaudeButton("Copy", { haptics.success(); copyText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, true)
+            ClaudeButton("Translate", { haptics.tap(); openInBrowser(ctx, translateTextUrl(text.orEmpty(), prefs.translateLang)) }, Modifier.weight(1f), ready, null, false)
+            ClaudeButton("Share", { haptics.tap(); shareText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, false)
         }
     }
 }
