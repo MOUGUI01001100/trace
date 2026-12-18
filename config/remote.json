@@ -58,7 +58,9 @@
     "YANDEX",
     "SOURCES"
   ],
-  "hiddenEngines": [],
+  "hiddenEngines": [
+    "SOURCES"
+  ],
   "engineUrls": {
     "_example": {
       "upload": "https://example.com/upload?ts={ts}",
