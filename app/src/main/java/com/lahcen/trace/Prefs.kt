@@ -11,7 +11,7 @@ enum class TranslateLang(val code: String, val label: String) {
 
 /** User settings: engine order, hidden engines, first tab, translation language. */
 class Prefs(ctx: Context) {
-    companion object { const val DEFAULTS = 3 }
+    companion object { const val DEFAULTS = 4 }
 
     private val sp = ctx.getSharedPreferences("trace_prefs", Context.MODE_PRIVATE)
 
@@ -42,7 +42,7 @@ class Prefs(ctx: Context) {
     var appStyle: AppStyle
         get() = AppStyle.byName(sp.getString("style", null))
             ?: AppStyle.byName(Remote.config.defaultStyle)
-            ?: AppStyle.C_LIST
+            ?: AppStyle.TRACE
         set(value) = sp.edit().putString("style", value.name).apply()
 
     /** True once the user picked a style themselves (then the remote default no longer applies). */

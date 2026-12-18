@@ -91,11 +91,6 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (IsIos) {
-                GlassCapsule("Copy", null, { copyText(ctx, text.orEmpty()) }, Modifier.weight(1f), height = 50.dp, enabled = ready)
-                GlassCapsule("Translate", null, { openInBrowser(ctx, translateTextUrl(text.orEmpty(), prefs.translateLang)) }, Modifier.weight(1f), height = 50.dp, enabled = ready)
-                GlassCapsule("Share", null, { shareText(ctx, text.orEmpty()) }, Modifier.weight(1f), height = 50.dp, enabled = ready)
-            } else {
             OutlinedButton(onClick = { copyText(ctx, text.orEmpty()) }, enabled = ready, modifier = Modifier.weight(1f)) {
                 Text("Copy", color = if (ready) Ink else Muted)
             }
@@ -105,7 +100,6 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
             ) { Text("Translate", color = if (ready) Ink else Muted) }
             OutlinedButton(onClick = { shareText(ctx, text.orEmpty()) }, enabled = ready, modifier = Modifier.weight(1f)) {
                 Text("Share", color = if (ready) Ink else Muted)
-            }
             }
         }
     }
