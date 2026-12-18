@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -388,29 +389,33 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                 val d = androidx.compose.ui.platform.LocalDensity.current
                 androidx.compose.ui.window.Popup(
                     alignment = Alignment.BottomStart,
-                    offset = with(d) { androidx.compose.ui.unit.IntOffset(0, -66.dp.roundToPx()) },
+                    offset = with(d) { androidx.compose.ui.unit.IntOffset(2.dp.roundToPx(), -69.dp.roundToPx()) },
                     onDismissRequest = { picker = false },
                     properties = androidx.compose.ui.window.PopupProperties(focusable = true),
                 ) {
+                    // Matches Claude's "+" menu: 220dp card, 28dp corners, #303030 with a #393939 hairline,
+                    // 48dp rows, 20dp icon then 17sp label, no title, no shadow.
+                    val dark = cs.surface.luminance() < 0.5f
+                    val cardBg = if (dark) androidx.compose.ui.graphics.Color(0xFF303030) else androidx.compose.ui.graphics.Color(0xFFF4F3EE)
+                    val cardLine = if (dark) androidx.compose.ui.graphics.Color(0xFF393939) else cs.outlineVariant
                     Column(
-                        Modifier.widthIn(min = 230.dp).shadow(16.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
-                            .background(DialogBg).padding(vertical = 8.dp),
+                        Modifier.width(220.dp).clip(RoundedCornerShape(28.dp))
+                            .background(cardBg).border(1.dp, cardLine, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
                     ) {
-                        Text("Search with", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 6.dp))
                         all.forEach { e ->
                             val on = e !in off
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                Modifier.fillMaxWidth().height(48.dp)
                                     .clickable(onClickLabel = if (on) "Leave out ${e.title}" else "Use ${e.title}") {
                                         if (on && engines.size == 1) return@clickable // keep at least one
                                         haptics.tick(); off = if (on) off + e else off - e
                                     }
-                                    .padding(horizontal = 20.dp),
+                                    .padding(start = 20.dp, end = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                EngineBadge(e)
-                                Text(e.title, color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(start = 14.dp))
-                                if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(20.dp))
+                                EngineBadge(e, 20.dp)
+                                Text(e.title, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                                if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

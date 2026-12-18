@@ -80,6 +80,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.ContentScale
@@ -181,12 +184,19 @@ fun PhotoWithDots(
     var drawing by remember(photo) { mutableStateOf(false) }
     var strokeId by remember(photo) { mutableStateOf(0) } // one per circle, so the spring runs from finger down to settle
     var selection by remember(photo) { mutableStateOf<Rect?>(null) }
+    // Adjusting the circled part: drag a corner to resize, drag inside to move it.
+    var edit by remember(photo) { mutableStateOf<Rect?>(null) }
+    var grab by remember(photo) { mutableStateOf(-1) } // 0..3 = corner (TL, TR, BR, BL), 4 = whole box, -1 = drawing
+    val liveHighlight = androidx.compose.runtime.rememberUpdatedState(highlight)
+    LaunchedEffect(highlight) { edit = null }
     var area by remember { mutableStateOf(Size.Zero) }
     val reveal = remember(photo) { Animatable(0f) }
 
     LaunchedEffect(strokeId) {
         if (strokeId == 0) return@LaunchedEffect
         var tip = finger.firstOrNull() ?: return@LaunchedEffect
+        val stiff = tx("circleSpring", "520").toFloatOrNull()?.coerceIn(50f, 5000f) ?: 520f
+        val damp = tx("circleDamping", "42").toFloatOrNull()?.coerceIn(5f, 200f) ?: 42f
         var vel = Offset.Zero
         var last = 0L
         var settled = 0L
@@ -195,8 +205,9 @@ fun PhotoWithDots(
             val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0.001f, 0.033f)
             last = now
             val goal = finger.lastOrNull() ?: break
-            // Spring: stiffness 180, damping 16 — trails the finger a little, then catches up softly.
-            val acc = (goal - tip) * 180f - vel * 16f
+            // Spring that keeps the line just behind the finger. Tunable over the air:
+            // texts.circleSpring (stiffness) and texts.circleDamping in config/remote.json.
+            val acc = (goal - tip) * stiff - vel * damp
             vel += acc * dt
             tip += vel * dt
             if ((tip - (stroke.lastOrNull() ?: Offset.Zero)).getDistance() > 1.5f) stroke = stroke + tip
@@ -260,24 +271,68 @@ fun PhotoWithDots(
                 }
                 .pointerInput(photo, circle) {
                     if (!circle) return@pointerInput
+                    val reach = 36.dp.toPx()
+                    fun current(): Rect? = edit ?: liveHighlight.value?.let {
+                        Rect(it.left * size.width, it.top * size.height, it.right * size.width, it.bottom * size.height)
+                    }
                     detectDragGestures(
-                        onDragStart = { p -> selection = null; finger = listOf(p); stroke = listOf(p); drawing = true; strokeId++; haptics.tick() },
-                        onDrag = { change, _ ->
-                            change.consume() // keep the page from scrolling while drawing
-                            val p = change.position
-                            finger = finger + Offset(p.x.coerceIn(0f, size.width.toFloat()), p.y.coerceIn(0f, size.height.toFloat()))
+                        onDragStart = { p ->
+                            val r = current()
+                            val corners = r?.let { listOf(it.topLeft, it.topRight, it.bottomRight, it.bottomLeft) }
+                            val near = corners?.withIndex()?.minByOrNull { (it.value - p).getDistance() }
+                            grab = when {
+                                r == null || selection != null -> -1
+                                near != null && (near.value - p).getDistance() < reach -> near.index
+                                r.contains(p) -> 4
+                                else -> -1
+                            }
+                            if (grab >= 0) {
+                                edit = r; haptics.tick()
+                            } else {
+                                selection = null; finger = listOf(p); stroke = listOf(p); drawing = true; strokeId++; haptics.tick()
+                            }
                         },
-                        onDragEnd = { drawing = false },
-                        onDragCancel = { drawing = false; finger = emptyList(); stroke = emptyList() },
+                        onDrag = { change, delta ->
+                            change.consume() // keep the page from scrolling while drawing
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            val r = edit
+                            if (grab >= 0 && r != null) {
+                                val p = Offset(change.position.x.coerceIn(0f, w), change.position.y.coerceIn(0f, h))
+                                edit = when (grab) {
+                                    0 -> Rect(minOf(p.x, r.right - minSide), minOf(p.y, r.bottom - minSide), r.right, r.bottom)
+                                    1 -> Rect(r.left, minOf(p.y, r.bottom - minSide), maxOf(p.x, r.left + minSide), r.bottom)
+                                    2 -> Rect(r.left, r.top, maxOf(p.x, r.left + minSide), maxOf(p.y, r.top + minSide))
+                                    3 -> Rect(minOf(p.x, r.right - minSide), r.top, r.right, maxOf(p.y, r.top + minSide))
+                                    else -> {
+                                        val dx = delta.x.coerceIn(-r.left, w - r.right)
+                                        val dy = delta.y.coerceIn(-r.top, h - r.bottom)
+                                        r.translate(dx, dy)
+                                    }
+                                }
+                            } else {
+                                val p = change.position
+                                finger = finger + Offset(p.x.coerceIn(0f, w), p.y.coerceIn(0f, h))
+                            }
+                        },
+                        onDragEnd = {
+                            val r = edit
+                            if (grab >= 0 && r != null && area.width > 0f) {
+                                haptics.tick()
+                                onPick(RectF(r.left / area.width, r.top / area.height, r.right / area.width, r.bottom / area.height))
+                            } else drawing = false
+                            grab = -1
+                        },
+                        onDragCancel = { if (grab < 0) { drawing = false; finger = emptyList(); stroke = emptyList() }; grab = -1; edit = null },
                     )
                 }
                 .semantics {
-                    contentDescription = "Photo. Draw a circle around anything to search it" +
+                    contentDescription = "Photo. Draw a circle around anything to search it. Drag a corner of the circled part to resize it, or drag inside it to move it" +
                         if (found.isNotEmpty()) ", or tap one of ${found.size} dots." else "."
                 },
         ) {
             // While drawing/animating use the live selection; afterwards keep the last searched part outlined.
-            val sel = selection ?: highlight?.let {
+            val sel = selection ?: edit ?: highlight?.let {
                 Rect(it.left * size.width, it.top * size.height, it.right * size.width, it.bottom * size.height)
             }
             // 0..1 over the melt; the line slides onto the frame with a small overshoot, then the brackets take over.
@@ -285,14 +340,17 @@ fun PhotoWithDots(
             if (sel != null) {
                 // Dim everything outside the selection, then four white rounded corner brackets.
                 val k = ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
-                val dim = Color.Black.copy(alpha = 0.55f * k)
-                drawRect(dim, Offset.Zero, Size(size.width, sel.top))
-                drawRect(dim, Offset(0f, sel.bottom), Size(size.width, size.height - sel.bottom))
-                drawRect(dim, Offset(0f, sel.top), Size(sel.left, sel.height))
-                drawRect(dim, Offset(sel.right, sel.top), Size(size.width - sel.right, sel.height))
+                val radius = 22.dp.toPx()
+                // Dim outside a rounded hole whose corners follow the white brackets exactly.
+                val hole = Path().apply {
+                    fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                    addRect(Rect(Offset.Zero, size))
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(sel, CornerRadius(radius)))
+                }
+                drawPath(hole, Color.Black.copy(alpha = 0.55f * k))
                 drawPath(
-                    cornerBrackets(sel, 34.dp.toPx(), 22.dp.toPx()), Color.White.copy(alpha = k),
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    cornerBrackets(sel, (if (grab >= 0) 40 else 34).dp.toPx(), radius), Color.White.copy(alpha = k),
+                    style = Stroke(width = (if (grab >= 0) 5 else 4).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
             if (stroke.size > 1) {
@@ -320,12 +378,32 @@ fun PhotoWithDots(
                     )
                 }
             }
-            if (sel == null && stroke.isEmpty()) {
-                found.forEach { f ->
-                    val c = Offset(f.box.centerX() * size.width, f.box.centerY() * size.height)
-                    drawCircle(Color.Black.copy(alpha = 0.25f), radius = dot * 1.9f, center = c)
-                    drawCircle(Color.White, radius = dot, center = c)
-                    drawCircle(accent, radius = dot * 1.6f, center = c, style = Stroke(width = 2.dp.toPx()))
+        }
+        // Objects the phone found by itself: a small "Tap to select" chip on each, like Claude's buttons.
+        if (highlight == null && selection == null && edit == null && stroke.isEmpty() && area.width > 0f) {
+            val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+            found.forEach { f ->
+                val cx = (f.box.centerX() * area.width).toInt()
+                val cy = (f.box.centerY() * area.height).toInt()
+                Row(
+                    Modifier
+                        .layout { m, c ->
+                            val pl = m.measure(c.copy(minWidth = 0, minHeight = 0))
+                            layout(0, 0) { pl.place(cx - pl.width / 2, cy - pl.height / 2) }
+                        }
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .background(if (dark) Color(0xEB303030) else Color(0xEBF4F3EE))
+                        .border(1.dp, if (dark) Color(0xFF393939) else Color(0x1F000000), CircleShape)
+                        .clickable(onClickLabel = "Select this object") { haptics.tap(); onPick(f.box) }
+                        .padding(start = 12.dp, end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (dark) Color.White else Color(0xFF141414)))
+                    Text(
+                        tx("tapToSelect", "Tap to select"), color = if (dark) Color.White else Color(0xFF141414),
+                        fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
             }
         }
