@@ -273,7 +273,7 @@ private fun ComposerBox(s: HomeState, act: HomeActions, onAdd: () -> Unit) {
         if (photo != null) {
             Box(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp)) {
                 Image(
-                    photo.preview.asImageBitmap(), "Chosen photo", contentScale = ContentScale.Crop,
+                    photo.preview, "Chosen photo", contentScale = ContentScale.Crop,
                     modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)),
                 )
                 Box(
@@ -440,7 +440,7 @@ fun ComposerOverview(
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             if (photo != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Image(photo.preview.asImageBitmap(), "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)))
+                Image(photo.preview, "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)))
             } else if (query is Query.Link) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Text(
                     query.url, color = cs.onSurface, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
