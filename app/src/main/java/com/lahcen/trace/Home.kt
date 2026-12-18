@@ -187,6 +187,8 @@ fun PhotoWithDots(
     LaunchedEffect(strokeId) {
         if (strokeId == 0) return@LaunchedEffect
         var tip = finger.firstOrNull() ?: return@LaunchedEffect
+        val stiff = tx("circleSpring", "520").toFloatOrNull()?.coerceIn(50f, 5000f) ?: 520f
+        val damp = tx("circleDamping", "42").toFloatOrNull()?.coerceIn(5f, 200f) ?: 42f
         var vel = Offset.Zero
         var last = 0L
         var settled = 0L
@@ -195,8 +197,9 @@ fun PhotoWithDots(
             val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0.001f, 0.033f)
             last = now
             val goal = finger.lastOrNull() ?: break
-            // Spring: stiffness 180, damping 16 — trails the finger a little, then catches up softly.
-            val acc = (goal - tip) * 180f - vel * 16f
+            // Spring that keeps the line just behind the finger. Tunable over the air:
+            // texts.circleSpring (stiffness) and texts.circleDamping in config/remote.json.
+            val acc = (goal - tip) * stiff - vel * damp
             vel += acc * dt
             tip += vel * dt
             if ((tip - (stroke.lastOrNull() ?: Offset.Zero)).getDistance() > 1.5f) stroke = stroke + tip
