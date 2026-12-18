@@ -70,6 +70,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -161,16 +163,64 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
             }
-            if (active) ComposerReadyDock(s, act)
-            else if (DockStyles.current == 0) ComposerDock(act, ui, onMore = { haptics.tap(); sheet = true })
-            else TraceDock(
-                DockStyles.current,
-                onCamera = { haptics.tap(); act.camera() }, onPhotos = { haptics.success(); act.gallery() },
-                onMore = { haptics.tap(); sheet = true }, onLink = { haptics.success(); act.link(it) },
-            )
+            Box(Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))) {
+                if (active) ComposerReadyDock(s, act)
+                else if (Finder.open) ComposerViewfinder(act)
+                else if (DockStyles.current == 0) ComposerDock(act, ui, onMore = { haptics.tap(); sheet = true })
+                else TraceDock(
+                    DockStyles.current,
+                    onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
+                    onMore = { haptics.tap(); sheet = true }, onLink = { haptics.success(); act.link(it) },
+                )
+            }
         }
     }
     if (sheet) ComposerMoreSheet(s, act, ui) { sheet = false }
+}
+
+/** Concept 3: the camera opens inside the bottom bar instead of full screen (features.inlineCamera = false for the old way). */
+object Finder {
+    var open by mutableStateOf(false)
+    fun camera(act: HomeActions) { if (Remote.config.feature("inlineCamera", true)) open = true else act.camera() }
+}
+
+@Composable
+private fun ComposerViewfinder(act: HomeActions) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val shooter = remember { mutableStateOf<(() -> Unit)?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { Finder.open = false }
+    Column(Modifier.dock().padding(8.dp)) {
+        Box(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Color.Black)) {
+            CameraScreen(
+                onCancel = { Finder.open = false },
+                onCaptured = { Finder.open = false; act.captured(it) },
+            ) { shoot, b ->
+                androidx.compose.runtime.SideEffect { shooter.value = shoot; busy = b }
+            }
+        }
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                    .clickable(onClickLabel = "Close camera") { haptics.tap(); Finder.open = false },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            Row(
+                Modifier.weight(1f).height(52.dp).clip(CircleShape).background(if (busy) cs.surfaceContainerHighest else cs.onSurface)
+                    .clickable(enabled = !busy, onClickLabel = "Take photo") { haptics.success(); shooter.value?.invoke() },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(LineIcons.Camera, null, tint = cs.surface, modifier = Modifier.size(20.dp))
+                Text(tx("takePhoto", "Take photo"), color = cs.surface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            }
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                    .clickable(onClickLabel = "Photos") { haptics.tap(); Finder.open = false; act.gallery() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LineIcons.Photo, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+        }
+    }
 }
 
 /** B1: greeting, the copied-image card, and a strip of recent searches. */
@@ -248,7 +298,9 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (s.highlight != null) tx("circledChip", "Circled part · tap it to undo") else tx("circleHint", "Draw around anything to search just that"),
+                    if (s.highlight != null) tx("circledChip", "Circled part · tap it to undo")
+                    else if (s.found.isNotEmpty()) tx("dotHint", "Tap a dot, or circle anything")
+                    else tx("circleHint", "Draw around anything to search just that"),
                     color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp,
                 )
             }
@@ -302,7 +354,7 @@ private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
                 val icon = when (key) { "camera" -> LineIcons.Camera; "photos" -> LineIcons.Photo; else -> null }
                 val label = when (key) { "camera" -> tx("dockCamera", "Camera"); "photos" -> tx("dockPhotos", "Photos"); else -> tx("dockMore", "") }
                 val action: () -> Unit = when (key) {
-                    "camera" -> { { haptics.tap(); act.camera() } }
+                    "camera" -> { { haptics.tap(); Finder.camera(act) } }
                     "photos" -> { { haptics.success(); act.gallery() } }
                     else -> onMore
                 }
@@ -655,24 +707,29 @@ fun ComposerOverview(
             Spacer(Modifier.width(48.dp))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (photo != null) Image(photo.preview, "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)))
-                else Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                    Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(30.dp))
+            // Concept 5: Claude artifact-style cards. Hairline #393939 on #262626, an icon tile, and a white "Open" pill when ready.
+            val dark = cs.surface.luminance() < 0.5f
+            val cardBg = if (dark) androidx.compose.ui.graphics.Color(0xFF262626) else cs.surfaceContainer
+            val tileBg = if (dark) androidx.compose.ui.graphics.Color(0xFF303030) else cs.surfaceContainerHigh
+            val line = if (dark) androidx.compose.ui.graphics.Color(0xFF393939) else cs.outlineVariant
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                if (photo != null) Image(photo.preview, "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)))
+                else Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(tileBg), contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(26.dp))
                 }
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     val first = labels.firstOrNull()
-                    Text(if (first != null) "Looks like" else if (photo != null) "Your photo" else "Image link", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    Text(if (first != null) "Looks like" else if (photo != null) "Your photo" else "Image link", color = cs.onSurfaceVariant, fontSize = 14.sp)
                     Text(
                         first?.let { "${article(it).replaceFirstChar { c -> c.uppercase() }} ${it.lowercase()}" } ?: (query as? Query.Link)?.url ?: "Searching…",
-                        color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 24.sp, lineHeight = 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 26.sp, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (labels.isNotEmpty()) Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 labels.forEach { l ->
                     Box(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHighest)
+                        Modifier.height(34.dp).clip(CircleShape).border(1.dp, line, CircleShape)
                             .clickable(onClickLabel = "Search the word $l") { haptics.tap(); onLabel(l) }.padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(l, color = cs.onSurface, fontSize = 14.sp) }
@@ -682,24 +739,28 @@ fun ComposerOverview(
             engines.forEachIndexed { i, e ->
                 val p = progress[e] ?: 0
                 val isReady = e in ready
-                Column(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainer)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
-                        .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)).background(cardBg)
+                        .border(1.dp, line, RoundedCornerShape(20.dp))
+                        .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        EngineBadge(e)
-                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(tileBg).border(1.dp, line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                        EngineBadge(e, 24.dp)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         Text(
-                            if (isReady) "Ready" else if (p in 1..99) "Loading $p%" else "Starting…",
-                            color = if (isReady) cs.primary else cs.onSurfaceVariant, fontSize = 13.sp,
+                            if (isReady) engineBlurb(e) else if (p in 1..99) "Loading · $p%" else "Starting…",
+                            color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(20.dp))
                     }
-                    if (isReady) Text(engineBlurb(e), color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
-                    else Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {
-                        Box(Modifier.fillMaxWidth((p.coerceIn(3, 100)) / 100f).height(4.dp).clip(CircleShape).background(cs.primary))
-                    }
+                    if (isReady) Box(
+                        Modifier.padding(start = 10.dp).height(36.dp).clip(CircleShape).background(cs.onSurface)
+                            .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Open", color = cs.surface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    else MorphLoader(Modifier.padding(start = 10.dp, end = 8.dp), size = 20.dp, color = cs.onSurface)
                 }
             }
             Spacer(Modifier.height(12.dp))
