@@ -105,11 +105,11 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
 
     Scaffold(
         containerColor = Bg,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar) { AppSnackbar(it) } },
         topBar = {
             ScreenBar("History", onBack) {
                 if (Store.history.isNotEmpty()) {
-                    TextButton(onClick = {
+                    AppTextButton(onClick = {
                         haptics.tap()
                         if (confirmClear) { Store.clearHistory(); confirmClear = false } else confirmClear = true
                     }) { Text(if (confirmClear) "Tap again to clear" else "Clear all", color = if (confirmClear) Accent else Muted) }
@@ -149,15 +149,15 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                             )
                             Text(ago(item.time), color = Muted, fontSize = 12.sp)
                         }
-                        IconButton(onClick = { haptics.tap(); menu = true }) {
-                            Icon(Icons.Default.MoreVert, "More options", tint = Muted)
+                        AppIconButton(onClick = { haptics.tap(); menu = true }) {
+                            Icon(MoreIcon, "More options", tint = Muted)
                         }
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.align(Alignment.TopEnd)) {
-                        DropdownMenuItem(text = { Text("Search again") }, onClick = { menu = false; onOpen(item) })
-                        DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; shareHistory(ctx, item) })
-                        DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; delete(item) })
-                    }
+                    AppMenu(menu, { menu = false }, listOf(
+                        MenuEntry("Search Again") { onOpen(item) },
+                        MenuEntry("Share") { shareHistory(ctx, item) },
+                        MenuEntry("Delete", destructive = true) { delete(item) },
+                    ), Modifier.align(Alignment.TopEnd))
                 }
             }
         }
@@ -182,7 +182,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
 
     Scaffold(
         containerColor = Bg,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar) { AppSnackbar(it) } },
         topBar = { ScreenBar("Favorites", onBack) },
     ) { pad ->
         if (Store.favorites.isEmpty()) {
@@ -220,15 +220,15 @@ fun FavoritesScreen(onBack: () -> Unit) {
                                 Text(fav.title, color = Ink, fontSize = listTitleSize, fontFamily = listTitleFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text("${fav.engine} · ${ago(fav.time)}", color = Muted, fontSize = 12.sp)
                             }
-                            IconButton(onClick = { haptics.tap(); menu = true }) {
-                                Icon(Icons.Default.MoreVert, "More options", tint = Muted)
+                            AppIconButton(onClick = { haptics.tap(); menu = true }) {
+                                Icon(MoreIcon, "More options", tint = Muted)
                             }
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.align(Alignment.TopEnd)) {
-                            DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; openInBrowser(ctx, fav.url) })
-                            DropdownMenuItem(text = { Text("Share link") }, onClick = { menu = false; shareLink(ctx, fav.url) })
-                            DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; delete(fav) })
-                        }
+                        AppMenu(menu, { menu = false }, listOf(
+                            MenuEntry("Open") { openInBrowser(ctx, fav.url) },
+                            MenuEntry("Share Link") { shareLink(ctx, fav.url) },
+                            MenuEntry("Delete", destructive = true) { delete(fav) },
+                        ), Modifier.align(Alignment.TopEnd))
                     }
                 }
             }

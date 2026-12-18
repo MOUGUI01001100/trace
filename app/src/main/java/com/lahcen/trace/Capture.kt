@@ -116,7 +116,7 @@ fun VideoFrameScreen(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
             val f = frame
             when {
                 failed -> Text("Couldn't open this video", color = Muted)
-                f == null -> CircularProgressIndicator(color = Accent)
+                f == null -> AppSpinner()
                 else -> Image(
                     bitmap = f.asImageBitmap(),
                     contentDescription = "Video frame",
@@ -127,12 +127,11 @@ fun VideoFrameScreen(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Text(formatTime(posMs.toLong()) + " / " + formatTime(durationMs), color = Muted, fontSize = 13.sp)
-            Slider(
+            AppSlider(
                 value = posMs,
                 onValueChange = { posMs = it },
                 valueRange = 0f..maxOf(1f, durationMs.toFloat()),
                 enabled = !failed && durationMs > 0,
-                colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Line),
             )
             Spacer(Modifier.height(8.dp))
             PrimaryButton(
@@ -293,7 +292,7 @@ fun CameraScreen(
             )
         }
         if (chrome != null) chrome({ if (granted) shoot(null) }, busy) else {
-        IconButton(
+        AppIconButton(
             onClick = { haptics.tap(); onCancel() },
             modifier = Modifier.statusBarsPadding().padding(8.dp).background(Color(0x66000000), CircleShape),
         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }

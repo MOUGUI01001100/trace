@@ -471,17 +471,12 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     // Trace crashed last time: offer to send the report.
     val report = crash
     if (report != null) {
-        AlertDialog(
-            onDismissRequest = { CrashReports.clear(ctx); crash = null },
-            containerColor = Card,
-            title = { Text("Trace closed unexpectedly", color = Ink) },
-            text = { Text("Send a short error report so the problem can be fixed? It contains no photos.", color = Muted) },
-            confirmButton = {
-                TextButton(onClick = { CrashReports.send(ctx, report); crash = null }) { Text("Send report", color = Accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { CrashReports.clear(ctx); crash = null }) { Text("Not now", color = Muted) }
-            },
+        AppDialog(
+            onDismiss = { CrashReports.clear(ctx); crash = null },
+            title = "Trace Closed Unexpectedly",
+            message = "Send a short error report so the problem can be fixed? It contains no photos.",
+            confirm = "Send Report", onConfirm = { CrashReports.send(ctx, report); crash = null },
+            dismiss = "Not Now",
         )
     }
 }
