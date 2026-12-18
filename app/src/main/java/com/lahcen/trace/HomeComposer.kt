@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
@@ -402,54 +403,93 @@ object SearchSession {
 private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
+    // Search, like Claude's sidebar: type in the bar at the bottom and the list above filters as you go.
+    var q by rememberSaveable { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    fun stopSearch() { q = ""; searching = false; keyboard?.hide() }
+    val ctx = LocalContext.current
+    val needle = q.trim().lowercase()
+    fun hit(vararg texts: String?) = needle.isEmpty() || texts.any { it?.lowercase()?.contains(needle) == true }
     ModalDrawerSheet(drawerContainerColor = cs.surface, drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            val favs = Store.favorites.filter { hit(it.title, it.collection, it.url) }
+            val recents = Store.history.filter { hit(itemTitle(it), it.link) }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 item {
                     Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 26.sp, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 14.dp))
                 }
-                val favs = Store.favorites
-                if (favs.isNotEmpty()) {
-                    item { DrawerHeader("Saved") }
-                    favs.groupBy { it.collection }.forEach { (name, list) ->
-                        item(key = "c_$name") {
-                            DrawerRow(name, onClick = { haptics.tap(); close(); act.favorites() }, lead = { FavoriteThumb(list.first(), Modifier.size(26.dp), RoundedCornerShape(8.dp)) }) {
-                                Text("${list.size}", color = cs.onSurfaceVariant, fontSize = 14.sp)
+                if (needle.isEmpty()) {
+                    if (favs.isNotEmpty()) {
+                        item { DrawerHeader("Saved") }
+                        favs.groupBy { it.collection }.forEach { (name, list) ->
+                            item(key = "c_$name") {
+                                DrawerRow(name, onClick = { haptics.tap(); close(); act.favorites() }, lead = { FavoriteThumb(list.first(), Modifier.size(26.dp), RoundedCornerShape(8.dp)) }) {
+                                    Text("${list.size}", color = cs.onSurfaceVariant, fontSize = 14.sp)
+                                }
                             }
                         }
                     }
+                } else if (favs.isNotEmpty()) {
+                    item { DrawerHeader("Saved pages") }
+                    items(favs.take(20), key = { "f_" + it.id }) { fav ->
+                        DrawerRow(fav.title, onClick = { haptics.tap(); close(); openInBrowser(ctx, fav.url) }, lead = { FavoriteThumb(fav, Modifier.size(26.dp), RoundedCornerShape(8.dp)) })
+                    }
                 }
-                if (Store.history.isNotEmpty()) item { DrawerHeader("Recents") }
-                items(Store.history.take(25), key = { it.id }) { item ->
-                    DrawerRow(itemTitle(item), onClick = { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(26.dp), RoundedCornerShape(8.dp)) })
+                if (recents.isNotEmpty()) item { DrawerHeader("Recents") }
+                items(recents.take(if (needle.isEmpty()) 25 else 50), key = { it.id }) { item ->
+                    DrawerRow(itemTitle(item), onClick = { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(26.dp), RoundedCornerShape(8.dp)) })
                 }
-                if (Store.history.size > 25) item {
+                if (needle.isEmpty() && Store.history.size > 25) item {
                     Text(
                         "Show more", color = cs.onSurfaceVariant, fontSize = 15.sp,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { haptics.tap(); close(); act.history() }.padding(horizontal = 12.dp, vertical = 14.dp),
                     )
                 }
-                if (Store.history.isEmpty() && favs.isEmpty()) item {
+                if (needle.isNotEmpty() && recents.isEmpty() && favs.isEmpty()) item {
+                    Text("No matches for \u201c${q.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
+                }
+                if (needle.isEmpty() && Store.history.isEmpty() && Store.favorites.isEmpty()) item {
                     Text("Your searches will show up here.", color = cs.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                 }
-                item { DrawerHeader("More") }
-                item { DrawerRow("History", onClick = { haptics.tap(); close(); act.history() }, lead = { Icon(LineIcons.History, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) }) }
-                item { DrawerRow("Saved pages", onClick = { haptics.tap(); close(); act.favorites() }, lead = { Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) }) }
+                if (!searching) {
+                    item { DrawerHeader("More") }
+                    item { DrawerRow("History", onClick = { haptics.tap(); close(); act.history() }, lead = { Icon(LineIcons.History, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) }) }
+                    item { DrawerRow("Saved pages", onClick = { haptics.tap(); close(); act.favorites() }, lead = { Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) }) }
+                }
                 item { Spacer(Modifier.height(12.dp)) }
             }
-            // Bottom bar, like Claude's sidebar: settings · search · new.
+            // Bottom bar, like Claude's sidebar: settings · search · new. While searching, the field takes the row.
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh).clickable(onClickLabel = "Settings") { haptics.tap(); close(); act.settings() },
+                if (!searching) Box(
+                    Modifier.padding(end = 10.dp).size(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh).clickable(onClickLabel = "Settings") { haptics.tap(); close(); act.settings() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LineIcons.Settings, "Settings", tint = cs.onSurface) }
                 Row(
-                    Modifier.weight(1f).padding(horizontal = 10.dp).height(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
-                        .clickable(onClickLabel = "Search history") { haptics.tap(); close(); act.history() }.padding(horizontal = 18.dp),
+                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
+                        .clickable(enabled = !searching, onClickLabel = "Search your searches") { haptics.tap(); searching = true }
+                        .padding(start = 18.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                ) { Text("Search", color = cs.onSurfaceVariant, fontSize = 17.sp) }
-                Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = "New search") { haptics.tap(); close(); act.clear() },
+                ) {
+                    if (searching) {
+                        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                        BasicTextField(
+                            value = q, onValueChange = { q = it }, singleLine = true,
+                            textStyle = TextStyle(color = cs.onSurface, fontSize = 17.sp), cursorBrush = SolidColor(FocusBlue),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                            modifier = Modifier.weight(1f).focusRequester(focus),
+                            decorationBox = { f -> Box { if (q.isEmpty()) Text("Search", color = cs.onSurfaceVariant, fontSize = 17.sp); f() } },
+                        )
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close search") { haptics.tap(); stopSearch() },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(LineIcons.Close, "Close search", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+                    } else Text("Search", color = cs.onSurfaceVariant, fontSize = 17.sp)
+                }
+                if (!searching) Box(
+                    Modifier.padding(start = 10.dp).size(52.dp).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = "New search") { haptics.tap(); close(); act.clear() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LineIcons.Plus, "New search", tint = cs.surface, modifier = Modifier.size(28.dp)) }
             }
