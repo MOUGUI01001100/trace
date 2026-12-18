@@ -70,6 +70,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -161,16 +163,64 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
             }
-            if (active) ComposerReadyDock(s, act)
-            else if (DockStyles.current == 0) ComposerDock(act, ui, onMore = { haptics.tap(); sheet = true })
-            else TraceDock(
-                DockStyles.current,
-                onCamera = { haptics.tap(); act.camera() }, onPhotos = { haptics.success(); act.gallery() },
-                onMore = { haptics.tap(); sheet = true }, onLink = { haptics.success(); act.link(it) },
-            )
+            Box(Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))) {
+                if (active) ComposerReadyDock(s, act)
+                else if (Finder.open) ComposerViewfinder(act)
+                else if (DockStyles.current == 0) ComposerDock(act, ui, onMore = { haptics.tap(); sheet = true })
+                else TraceDock(
+                    DockStyles.current,
+                    onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
+                    onMore = { haptics.tap(); sheet = true }, onLink = { haptics.success(); act.link(it) },
+                )
+            }
         }
     }
     if (sheet) ComposerMoreSheet(s, act, ui) { sheet = false }
+}
+
+/** Concept 3: the camera opens inside the bottom bar instead of full screen (features.inlineCamera = false for the old way). */
+object Finder {
+    var open by mutableStateOf(false)
+    fun camera(act: HomeActions) { if (Remote.config.feature("inlineCamera", true)) open = true else act.camera() }
+}
+
+@Composable
+private fun ComposerViewfinder(act: HomeActions) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val shooter = remember { mutableStateOf<(() -> Unit)?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { Finder.open = false }
+    Column(Modifier.dock().padding(8.dp)) {
+        Box(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Color.Black)) {
+            CameraScreen(
+                onCancel = { Finder.open = false },
+                onCaptured = { Finder.open = false; act.captured(it) },
+            ) { shoot, b ->
+                androidx.compose.runtime.SideEffect { shooter.value = shoot; busy = b }
+            }
+        }
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                    .clickable(onClickLabel = "Close camera") { haptics.tap(); Finder.open = false },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            Row(
+                Modifier.weight(1f).height(52.dp).clip(CircleShape).background(if (busy) cs.surfaceContainerHighest else cs.onSurface)
+                    .clickable(enabled = !busy, onClickLabel = "Take photo") { haptics.success(); shooter.value?.invoke() },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(LineIcons.Camera, null, tint = cs.surface, modifier = Modifier.size(20.dp))
+                Text(tx("takePhoto", "Take photo"), color = cs.surface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            }
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                    .clickable(onClickLabel = "Photos") { haptics.tap(); Finder.open = false; act.gallery() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LineIcons.Photo, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+        }
+    }
 }
 
 /** B1: greeting, the copied-image card, and a strip of recent searches. */
@@ -304,7 +354,7 @@ private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
                 val icon = when (key) { "camera" -> LineIcons.Camera; "photos" -> LineIcons.Photo; else -> null }
                 val label = when (key) { "camera" -> tx("dockCamera", "Camera"); "photos" -> tx("dockPhotos", "Photos"); else -> tx("dockMore", "") }
                 val action: () -> Unit = when (key) {
-                    "camera" -> { { haptics.tap(); act.camera() } }
+                    "camera" -> { { haptics.tap(); Finder.camera(act) } }
                     "photos" -> { { haptics.success(); act.gallery() } }
                     else -> onMore
                 }
