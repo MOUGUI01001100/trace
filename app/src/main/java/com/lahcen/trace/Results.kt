@@ -238,7 +238,7 @@ fun ResultsScreen(
                                     val link = runCatching {
                                         val u = up.get()
                                         when (engine) {
-                                            Engine.YANDEX -> u.resultsUrl
+                                            Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) u.sourcesUrl else u.resultsUrl
                                             Engine.SOURCES -> u.sourcesUrl
                                             else -> u.imageUrl?.let { engine.linkSearch(it) }
                                         }
@@ -496,7 +496,8 @@ private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, uploa
                         Upload.VIA_HOSTED -> up.imageUrl?.let { e.linkSearch(it) }
                             ?: throw IllegalStateException("No public copy of the photo to search")
                         Upload.YANDEX_SOURCES -> up.sourcesUrl
-                        else -> up.resultsUrl
+                        // Yandex opens on "Sites" (where the picture appears); its own switch still has Similar images.
+                        else -> if (Remote.config.feature("mergeSources", true)) up.sourcesUrl else up.resultsUrl
                     }
                     runCatching { wv.loadUrl(url) }
                 } catch (ex: CancellationException) {
