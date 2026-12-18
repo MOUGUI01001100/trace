@@ -65,9 +65,9 @@ import androidx.compose.ui.window.PopupProperties
 val FocusBlue: Color get() = if (Palette.dark) Color(0xFF5E9BEA) else Color(0xFF2F6FD6)
 
 /** Dialog surface and button greys, as in Claude's dialogs. */
-private val DialogBg: Color get() = if (Palette.dark) Color(0xFF2F2F2E) else Color(0xFFF4F3EE)
-private val ButtonGrey: Color get() = if (Palette.dark) Color(0xFF4C4C4A) else Color(0xFFE2E0D8)
-private val ButtonDim: Color get() = if (Palette.dark) Color(0xFF3A3A38) else Color(0xFFECEAE3)
+private val DialogBg: Color get() = if (Palette.dark) Color(0xFF2A2A2A) else Color(0xFFF4F3EE)
+private val ButtonGrey: Color get() = if (Palette.dark) Color(0xFF454545) else Color(0xFFE2E0D8)
+private val ButtonDim: Color get() = if (Palette.dark) Color(0xFF333333) else Color(0xFFECEAE3)
 
 @Composable
 fun ClaudeDialog(
