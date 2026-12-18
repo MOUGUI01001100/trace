@@ -78,7 +78,7 @@
     "linkField": false,
     "photoTools": true,
     "engineToggles": true,
-    "resultsOverview": true,
+    "resultsOverview": false,
     "overviewActions": false,
     "circleAutoSearch": false,
     "newSearchButton": false,
