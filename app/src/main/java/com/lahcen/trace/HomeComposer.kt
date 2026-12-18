@@ -240,7 +240,7 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (s.highlight != null) "Searching the circled part" else "Draw around anything to search just that",
+                    if (s.highlight != null) tx("circledChip", "Circled part · tap it to undo") else tx("circleHint", "Draw around anything to search just that"),
                     color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp,
                 )
             }
@@ -368,7 +368,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             val c = if (s.ready) cs.onPrimary else cs.onSurfaceVariant
             Icon(Icons.Default.Search, null, tint = c, modifier = Modifier.size(20.dp))
             Text(
-                if (s.busy) "Getting the photo ready…" else if (engines.size == 1) "Search ${engines[0].title}" else "Search ${engines.size} engines",
+                if (s.busy) "Getting the photo ready…" else if (s.highlight != null) tx("searchCircled", "Search circled part") else if (engines.size == 1) "Search ${engines[0].title}" else "Search ${engines.size} engines",
                 color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp),
             )
         }
