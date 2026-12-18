@@ -61,23 +61,6 @@ import androidx.compose.ui.unit.sp
 
 // Shared pieces the 16 home layouts are built from.
 
-/** One thing the user can do from home. */
-class HomeAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
-
-/** The standard set of ways to start a search. */
-fun homeActions(act: HomeActions, ui: HomeUi): List<HomeAction> = listOf(
-    HomeAction("Camera", TraceIcons.Camera, act.camera),
-    HomeAction("Gallery", TraceIcons.Gallery, act.gallery),
-    HomeAction("Video", TraceIcons.Video, act.video),
-    HomeAction("Several", TraceIcons.Batch, act.batch),
-    HomeAction("Link", TraceIcons.Link, ui.askLink),
-)
-
-/** "Search" or "Search selection", from the remote text. */
-@Composable
-fun searchLabel(s: HomeState): String =
-    if (s.highlight != null) "Search selection" else Remote.config.text("searchButton", "Search")
-
 /**
  * The photo area: loading shimmer, the photo with circle-to-search and object dots, an image link,
  * or (empty) a tap-to-choose prompt.
@@ -138,28 +121,6 @@ fun PhotoPanel(
     }
 }
 
-/** Under the photo: the circle hint, Crop / Copy text, and the privacy note. */
-@Composable
-fun PhotoTools(s: HomeState, act: HomeActions, modifier: Modifier = Modifier) {
-    if (s.photo == null || s.busy) return
-    val circleHint = Remote.config.text("circleHint", "Circle anything to search it")
-    Column(modifier) {
-        Text(
-            if (s.found.isNotEmpty()) "$circleHint, or tap a dot" else circleHint,
-            color = Muted, fontSize = 12.sp, fontFamily = LabelFont, modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton("Crop", act.crop, icon = TraceIcons.Crop)
-            SecondaryButton("Copy text", act.ocr, icon = TraceIcons.Text)
-        }
-        Row(Modifier.padding(top = 10.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(LineIcons.Lock, null, tint = Accent, modifier = Modifier.size(13.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Location & metadata removed before upload", color = Muted, fontSize = 12.sp, fontFamily = LabelFont)
-        }
-    }
-}
-
 /** Update prompt, remote announcement and copied-image offer, stacked. */
 @Composable
 fun HomeNotices(s: HomeState, act: HomeActions, modifier: Modifier = Modifier, showClip: Boolean = true) {
@@ -197,112 +158,6 @@ fun HistoryThumb(item: HistoryItem, modifier: Modifier = Modifier, shape: Shape 
         if (i != null) Image(i, "Past search", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Icon(if (item.link != null) TraceIcons.Link else TraceIcons.Gallery, null, tint = Muted)
     }
-}
-
-/** A row of recent searches; tap one to search it again. Nothing is shown before the first search. */
-@Composable
-fun RecentRow(act: HomeActions, modifier: Modifier = Modifier, size: Dp = 64.dp, limit: Int = 8, shape: Shape = smallShape(16), title: String? = "Recent") {
-    val items = Store.history.take(limit)
-    if (items.isEmpty()) return
-    val haptics = rememberHaptics()
-    Column(modifier) {
-        if (title != null) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = HeadFont, modifier = Modifier.weight(1f))
-                AppTextButton(onClick = { haptics.tap(); act.history() }) { Text("See all", color = Accent, fontSize = 14.sp) }
-            }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items.forEach { item ->
-                HistoryThumb(item, Modifier.size(size).clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }, shape)
-            }
-        }
-    }
-}
-
-/** A grid of recent searches. */
-@Composable
-fun RecentGrid(act: HomeActions, modifier: Modifier = Modifier, columns: Int = 3, limit: Int = 6, shape: Shape = smallShape(16)) {
-    val items = Store.history.take(limit)
-    if (items.isEmpty()) return
-    val haptics = rememberHaptics()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { item ->
-                    HistoryThumb(item, Modifier.weight(1f).aspectRatio(1f).clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }, shape)
-                }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-/** A tile with an icon and label (used by grid-style homes). */
-@Composable
-fun ActionTile(a: HomeAction, modifier: Modifier = Modifier, height: Dp = 76.dp, tint: Color = Accent, subtitle: String? = null) {
-    val haptics = rememberHaptics()
-    Box(
-        modifier
-            .heightIn(min = height)
-            .clip(CardShape)
-            .background(Card)
-            .then(if (Fam == Family.IOS || Fam == Family.RADAR || Fam == Family.TERMINAL) Modifier.border(1.dp, Line, CardShape) else Modifier)
-            .clickable(onClickLabel = a.label) { haptics.tap(); a.onClick() }
-            .padding(12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(a.icon, null, tint = tint, modifier = Modifier.size(24.dp))
-            Text(a.label, color = Ink, fontSize = 13.sp, maxLines = 1, fontFamily = LabelFont)
-            if (subtitle != null) Text(subtitle, color = Muted, fontSize = 11.sp, maxLines = 1)
-        }
-    }
-}
-
-/** A link field in the style's look. */
-@Composable
-fun LinkField(act: HomeActions, modifier: Modifier = Modifier, placeholder: String = "Paste an image link", trailing: (@Composable () -> Unit)? = null) {
-    var link by rememberSaveable { mutableStateOf("") }
-    val haptics = rememberHaptics()
-    if (IsIos) {
-        AppTextField(
-            link, { link = it }, placeholder, modifier, leading = LineIcons.Search,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) act.link(link) }),
-            trailing = trailing ?: {
-                AppIconButton(onClick = { if (link.isNotBlank()) { haptics.tap(); act.link(link) } }) {
-                    Icon(TraceIcons.Link, "Search this link", tint = if (link.isBlank()) Muted else Accent)
-                }
-            },
-        )
-        return
-    }
-    OutlinedTextField(
-        value = link,
-        onValueChange = { link = it },
-        modifier = modifier.fillMaxWidth(),
-        singleLine = true,
-        shape = ButtonShape,
-        leadingIcon = { Icon(LineIcons.Search, null, tint = Muted) },
-        placeholder = { Text(placeholder, color = Muted, fontFamily = LabelFont) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) act.link(link) }),
-        trailingIcon = trailing ?: {
-            AppIconButton(onClick = { if (link.isNotBlank()) { haptics.tap(); act.link(link) } }) {
-                Icon(TraceIcons.Link, "Search this link", tint = if (link.isBlank()) Muted else Accent)
-            }
-        },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Accent.copy(alpha = 0.6f),
-            unfocusedBorderColor = if (Fam == Family.GOOGLE || Fam == Family.HARMONY) Color.Transparent else Line,
-            focusedContainerColor = Card,
-            unfocusedContainerColor = Card,
-            cursorColor = Accent,
-            focusedTextColor = Ink,
-            unfocusedTextColor = Ink,
-        ),
-    )
 }
 
 /** Ask for an image link (for layouts without a visible link field). */

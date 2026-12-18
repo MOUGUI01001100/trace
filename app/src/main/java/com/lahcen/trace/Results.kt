@@ -235,12 +235,6 @@ fun ResultsScreen(
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else onClose()
     }
 
-    // Composer styles: an overview first (photo, "Looks like…", one card per engine).
-    var overview by remember(query) { mutableStateOf(engines.size > 1 && Remote.config.feature("resultsOverview", true)) }
-    BackHandler(enabled = !overview && engines.size > 1 && Remote.config.feature("resultsOverview", true)) {
-        val wv = views[engine]
-        if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
-    }
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
     BackHandler(enabled = nativeOn && fullPage) {
         val wv = views[engine]
@@ -358,18 +352,6 @@ fun ResultsScreen(
             }
         }
     }
-    if (overview) ComposerOverview(
-        query, engines, progress, ready, onClose = onClose,
-        onOpen = { i -> overview = false; uiScope.launch { pager.scrollToPage(i) } },
-        onLabel = { label ->
-            overview = false
-            views[engine]?.loadUrl("https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(label, "UTF-8"))
-        },
-        onSave = { withPage { saveDialog = true } },
-        onShare = { withPage { shareLink(ctx, it) } },
-        onTranslate = { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } },
-        batch = batch,
-    )
     }
 
     if (saveDialog) {

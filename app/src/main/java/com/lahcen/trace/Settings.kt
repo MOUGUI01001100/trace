@@ -128,24 +128,6 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                 val l = TranslateLang.entries[i]; haptics.tick(); lang = l; prefs.translateLang = l
             })
 
-            Section("Home bar")
-            DockStyles.names.forEachIndexed { i, name ->
-                val on = DockStyles.current == i
-                val shape = RoundedCornerShape(20.dp)
-                Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    Column(Modifier.fillMaxWidth().clip(shape).background(groupBg()).border(if (on) 2.dp else 1.dp, if (on) cs.onSurface else groupLine(), shape).padding(top = 14.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, color = cs.onSurface, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
-                            if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
-                        }
-                        if (i == 0) Text("Camera · Photos · + in a row", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 16.dp))
-                        else TraceDock(i, {}, {}, {}, {}, preview = true)
-                    }
-                    // One tap anywhere on the card picks it (the preview buttons don't react).
-                    Box(Modifier.matchParentSize().clip(shape).clickable(onClickLabel = "Use $name") { haptics.tick(); DockStyles.current = i; prefs.dockStyle = i })
-                }
-            }
-
             Section("Privacy")
             Group {
                 Text(

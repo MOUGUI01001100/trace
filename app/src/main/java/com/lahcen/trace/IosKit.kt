@@ -101,7 +101,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 val IsIos: Boolean get() = Fam == Family.IOS
 
 val IosRed = Color(0xFFFF453A)
-private val IosGreen = Color(0xFF30D158)
 /** Text and icons on Trace's tint: near-black on the light periwinkle (dark mode), white on the deeper one (light mode). */
 val TintText: Color get() = if (Palette.dark) Color(0xFF0B1230) else Color.White
 /** The thick material behind menus and alerts. */
@@ -218,31 +217,6 @@ fun AppDialog(
                 }
             }
         }
-    }
-}
-
-/** The iOS switch: 51×31, green when on, white knob that slides with a spring. */
-@Composable
-fun IosSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
-    val x by animateDpAsState(if (checked) 22.dp else 2.dp, spring(dampingRatio = 0.7f, stiffness = 700f), label = "knob")
-    val track by animateColorAsState(if (checked) IosGreen else IosFill, tween(180), label = "track")
-    Box(
-        modifier.width(51.dp).height(31.dp).clip(CircleShape).background(track)
-            .clickable(remember { MutableInteractionSource() }, null, role = Role.Switch) { haptics.tick(); onCheckedChange(!checked) },
-    ) {
-        Box(Modifier.offset(x = x, y = 2.dp).size(27.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White))
-    }
-}
-
-/** A tick in a circle (iOS edit lists): filled tint when on, an empty ring when off. */
-@Composable
-fun IosCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
-    Box(modifier.size(44.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Checkbox) { haptics.tick(); onCheckedChange(!checked) }, contentAlignment = Alignment.Center) {
-        if (checked) Box(Modifier.size(24.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
-            Icon(LineIcons.Check, null, tint = TintText, modifier = Modifier.size(16.dp))
-        } else Box(Modifier.size(24.dp).border(1.5.dp, Muted.copy(alpha = 0.6f), CircleShape))
     }
 }
 

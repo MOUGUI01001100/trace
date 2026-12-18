@@ -408,6 +408,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         val append = batchAppend
         batchAppend = false
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        // "Choose a photo" lets you pick one or several: one goes straight to the circle screen.
+        if (uris.size == 1 && !append) { usePhoto(uris[0], After.NOTHING); return@rememberLauncherForActivityResult }
         busy = true
         scope.launch {
             val photos = uris.mapNotNull { u -> runCatching { loadPhoto(ctx, u) }.getOrNull() }
@@ -480,7 +482,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 highlight = highlight,
                 clip = clip.value,
                 act = HomeActions(
-                    gallery = { pickImage() },
+                    gallery = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     camera = { push(Screen.Camera) },
                     video = { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                     batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
