@@ -300,20 +300,20 @@ private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
     Column(Modifier.dock().padding(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.weight(1.25f).height(58.dp).clip(RoundedCornerShape(20.dp)).background(TraceGradient).shimmer()
-                    .clickable(onClickLabel = "Choose a photo") { haptics.success(); act.gallery() },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(LineIcons.Photo, null, tint = cs.onPrimary, modifier = Modifier.size(22.dp))
-                Text("Photos", color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
-            }
-            Row(
                 Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(20.dp)).background(TC.Peach.copy(alpha = 0.16f))
                     .clickable(onClickLabel = "Take a photo") { haptics.tap(); act.camera() },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(LineIcons.Camera, null, tint = TC.Peach, modifier = Modifier.size(22.dp))
                 Text("Camera", color = TC.Peach, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+            }
+            Row(
+                Modifier.weight(1.25f).height(58.dp).clip(RoundedCornerShape(20.dp)).background(TraceGradient).shimmer()
+                    .clickable(onClickLabel = "Choose a photo") { haptics.success(); act.gallery() },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(LineIcons.Photo, null, tint = cs.onPrimary, modifier = Modifier.size(22.dp))
+                Text("Photos", color = cs.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
             }
             Box(
                 Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(TC.Mint.copy(alpha = 0.16f)).clickable(onClickLabel = "More ways to search", onClick = onMore),
