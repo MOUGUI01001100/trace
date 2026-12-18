@@ -109,7 +109,7 @@ fun ResultsScreen(
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
     val prefs = remember { Prefs(ctx) }
-    val engines = remember { prefs.visibleEngines() }
+    val engines = remember { SearchSession.take()?.takeIf { it.isNotEmpty() } ?: prefs.visibleEngines() }
     val webScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
     val uiScope = rememberCoroutineScope()
     val upload = remember(query) { (query as? Query.Photo)?.let { Uploads.forPhoto(it, browserUserAgent(ctx)) } }

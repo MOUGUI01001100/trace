@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -341,26 +342,41 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val ctx = LocalContext.current
-    val engines = remember { Prefs(ctx).visibleEngines() }
+    val all = remember { Prefs(ctx).visibleEngines() }
+    // Tap an engine to leave it out of this search (at least one stays on). Settings sets the defaults.
+    var off by remember(s.query) { mutableStateOf(emptySet<Engine>()) }
+    val engines = all.filter { it !in off }
     Column(Modifier.dock().padding(12.dp)) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose engines") { haptics.tap(); act.settings() },
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            engines.forEach { e ->
+            all.forEach { e ->
+                val on = e !in off
                 Row(
-                    Modifier.height(34.dp).clip(RoundedCornerShape(11.dp)).background(cs.surfaceContainerHighest).padding(start = 6.dp, end = 10.dp),
+                    Modifier.height(36.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) cs.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
+                        .border(1.dp, if (on) androidx.compose.ui.graphics.Color.Transparent else cs.outlineVariant, RoundedCornerShape(12.dp))
+                        .clickable(onClickLabel = if (on) "Leave out ${e.title}" else "Use ${e.title}") {
+                            if (on && engines.size == 1) return@clickable // keep at least one
+                            haptics.tick(); off = if (on) off + e else off - e
+                        }
+                        .graphicsLayer { alpha = if (on) 1f else 0.5f }
+                        .padding(start = 6.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     EngineBadge(e)
                     Text(e.title, color = cs.onSurface, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                    if (!on) Icon(Icons.Default.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(14.dp))
                 }
             }
         }
         Row(
             Modifier.padding(top = 10.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp))
                 .background(if (s.ready) cs.primary else cs.surfaceContainerHighest)
-                .clickable(enabled = s.ready, onClickLabel = "Search") { haptics.success(); act.search() },
+                .clickable(enabled = s.ready, onClickLabel = "Search") {
+                    haptics.success(); SearchSession.engines = engines.takeIf { off.isNotEmpty() }; act.search()
+                },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             val c = if (s.ready) cs.onPrimary else cs.onSurfaceVariant
@@ -371,6 +387,12 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             )
         }
     }
+}
+
+/** Engines chosen on the home screen for the next search only (null = the usual ones from Settings). */
+object SearchSession {
+    var engines: List<Engine>? = null
+    fun take(): List<Engine>? = engines.also { engines = null }
 }
 
 /** B3: the ☰ drawer: New search, History, saved collections, recent searches, Settings. */
