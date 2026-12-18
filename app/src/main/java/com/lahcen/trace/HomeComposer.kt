@@ -119,14 +119,6 @@ fun engineTint(e: Engine): androidx.compose.ui.graphics.Color = when (e) {
     else -> androidx.compose.ui.graphics.Color(0xFFD9C8FF)
 }
 
-/** What each engine is best at (shown on the results overview). */
-fun engineBlurb(e: Engine): String = when (e) {
-    Engine.GOOGLE -> "Best for products and shops"
-    Engine.BING -> "Visually similar pictures"
-    Engine.YANDEX -> "Faces, places and look-alikes"
-    else -> "Pages that use this picture"
-}
-
 @Composable
 fun EngineBadge(e: Engine, size: androidx.compose.ui.unit.Dp = 22.dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(engineTint(e)), contentAlignment = Alignment.Center) {

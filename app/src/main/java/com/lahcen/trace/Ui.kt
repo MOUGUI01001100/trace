@@ -98,33 +98,6 @@ fun Modifier.dashedBorder(color: Color, radius: Dp = 0.dp, width: Dp = 1.dp): Mo
     )
 }
 
-/**
- * A panel in the style's look: frosted glass (iOS), tonal card (Google), rounded service card
- * (HarmonyOS), sharp outlined box (Terminal), ruled block (Editorial), outlined (Radar), paper (Scrapbook).
- */
-@Composable
-fun StyledBox(
-    modifier: Modifier = Modifier,
-    padding: PaddingValues = PaddingValues(0.dp),
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val shape = CardShape
-    val base = modifier.clip(shape)
-    val styled = if (Pixel) modifier.clip(RoundedCornerShape(28.dp)).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer)
-    else when (Fam) {
-        Family.IOS -> base.background(Card).border(1.dp, Line, shape)
-        Family.GOOGLE, Family.HARMONY -> base.background(Card)
-        Family.TERMINAL -> base.background(Card).border(1.dp, Line, shape)
-        Family.EDITORIAL -> base.drawBehind {
-            drawLine(Line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-            drawLine(Line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-        }
-        Family.RADAR -> base.background(Card).border(1.dp, Line, shape)
-        Family.SCRAPBOOK -> base.background(Card).dashedBorder(Line, Palette.style.cardRadius.dp)
-    }
-    Column(styled.padding(padding), content = content)
-}
-
 /** Soft colour glows behind iOS glass. Draw once behind a screen. */
 @Composable
 fun BoxScope.StyleGlows() {
@@ -307,41 +280,6 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** A secondary button in the style's look. */
-@Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
-    val haptics = rememberHaptics()
-    if (Pixel) { ClaudeButton(text, { haptics.tap(); onClick() }, modifier, true, icon, primary = false); return }
-    val border = when (Fam) {
-        Family.SCRAPBOOK -> null
-        Family.GOOGLE, Family.HARMONY -> null
-        else -> BorderStroke(1.dp, Line)
-    }
-    OutlinedButton(
-        onClick = { haptics.tap(); onClick() },
-        modifier = modifier.heightIn(min = 52.dp).then(if (Fam == Family.SCRAPBOOK) Modifier.dashedBorder(Line, 16.dp) else Modifier),
-        shape = ButtonShape,
-        border = border,
-        contentPadding = PaddingValues(horizontal = 14.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = when (Fam) {
-                Family.SCRAPBOOK, Family.EDITORIAL -> Color.Transparent
-                else -> Card
-            },
-            contentColor = if (Fam == Family.HARMONY) Accent else Ink,
-        ),
-    ) {
-        if (icon != null) {
-            Icon(icon, null, modifier = Modifier.size(18.dp), tint = Accent)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            if (Fam == Family.TERMINAL) text.lowercase() else text,
-            fontSize = 15.sp, maxLines = 1, fontFamily = if (Fam == Family.TERMINAL) LabelFont else null,
-        )
-    }
-}
-
 /** Engine tabs on the results screen, one look per family. */
 @Composable
 fun EngineTabs(
@@ -439,22 +377,6 @@ fun EngineTabs(
                 ) { Text(l, color = if (on) OnAccent else Ink, fontFamily = HeadFont, fontSize = 16.sp) }
             }
         }
-    }
-}
-
-/** Small round icon button in the style's look (header icons). */
-@Composable
-fun StyleIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
-    val bg = when (Fam) {
-        Family.IOS -> Modifier.clip(CircleShape).background(Card).border(1.dp, Line, CircleShape)
-        Family.HARMONY -> Modifier.clip(CircleShape).background(Card)
-        Family.RADAR -> Modifier.border(1.dp, Line, CircleShape)
-        Family.TERMINAL -> Modifier.border(1.dp, Line, RectangleShape)
-        else -> Modifier
-    }
-    IconButton(onClick = { haptics.tap(); onClick() }, modifier = modifier.size(44.dp).then(bg)) {
-        Icon(icon, label, tint = if (Fam == Family.TERMINAL) Accent else Ink, modifier = Modifier.size(21.dp))
     }
 }
 
