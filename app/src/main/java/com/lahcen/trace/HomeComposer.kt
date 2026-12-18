@@ -310,6 +310,11 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             ComposerTool(TraceIcons.Text, "Copy text", Modifier.weight(1f)) { haptics.tap(); act.ocr() }
             ComposerTool(LineIcons.Several, "Whole photo", Modifier.weight(1f), enabled = s.highlight != null) { haptics.tap(); act.clearHighlight() }
         }
+        if (s.photo != null && Batch.photos.isNotEmpty()) PhotoStrip(
+            Batch.photos.map { it.preview }, Batch.index, onPick = { Batch.select(it) },
+            modifier = Modifier.padding(top = 14.dp), marked = Batch.marks.keys + listOfNotNull(Batch.index.takeIf { s.highlight != null }),
+            onRemove = { Batch.remove(it) }, onAdd = { Batch.add() },
+        )
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -736,19 +741,8 @@ fun ComposerOverview(
                     ) { Text(l, color = cs.onSurface, fontSize = 14.sp) }
                 }
             }
-            // Several photos: which one this is, and a button to the next.
-            if (batch != null) Row(
-                Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).border(1.dp, line, CircleShape).padding(start = 16.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Photo ${batch.index + 1} of ${batch.total}", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                if (batch.index < batch.total - 1) Box(
-                    Modifier.height(36.dp).clip(CircleShape).background(cs.onSurface)
-                        .clickable(onClickLabel = "Next photo") { haptics.tap(); batch.onNext() }.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Next photo", color = cs.surface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                else Text("Last one", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp))
-            }
+            // Several photos: the same strip as on the circle screen; tap one to see its results.
+            if (batch != null) BatchStrip(batch, Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(18.dp))
             engines.forEachIndexed { i, e ->
                 val p = progress[e] ?: 0

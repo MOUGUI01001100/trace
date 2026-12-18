@@ -86,7 +86,7 @@ import kotlinx.coroutines.launch
 import java.net.URLEncoder
 
 /** Shown on the results screen while working through several photos. */
-class BatchInfo(val index: Int, val total: Int, val onNext: () -> Unit)
+class BatchInfo(val index: Int, val thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, val onPick: (Int) -> Unit)
 
 /** Callbacks from one engine's web page back to the screen. */
 private class PageEvents(
@@ -239,20 +239,7 @@ fun ResultsScreen(
         }
 
 
-        if (batch != null) {
-            Row(
-                Modifier.fillMaxWidth().background(Card).padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Photo ${batch.index + 1} of ${batch.total}",
-                    color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f),
-                )
-                if (batch.index < batch.total - 1) {
-                    AppTextButton(onClick = { haptics.tap(); batch.onNext() }) { Text("Next photo", color = Accent) }
-                }
-            }
-        }
+        if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
         // Swipe left/right between engines. Every page is kept alive, so all engines load at once.
         HorizontalPager(

@@ -223,8 +223,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     /** The part of the photo last circled or tapped. The photo itself stays whole. */
     var highlight by remember { mutableStateOf<RectF?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var batchUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var batchIndex by remember { mutableIntStateOf(0) }
+    var batchAppend by remember { mutableStateOf(false) }
     var cropAfterPick by remember { mutableStateOf(false) }
     // Name older photo searches once, in the background, so Recent never shows "Photo search" twice.
     LaunchedEffect(Unit) {
@@ -255,7 +254,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     // A new photo: find its objects on the phone, and (if allowed) start uploading straight away.
     LaunchedEffect(query) {
         found = emptyList()
-        highlight = null
+        highlight = if (Batch.photos.getOrNull(Batch.index) === query) Batch.marks[Batch.index] else null
         val p = query as? Query.Photo ?: return@LaunchedEffect
         if (prefs.instantUpload) Uploads.prefetch(p, browserUserAgent(ctx))
         if (!Remote.config.feature("objectDots")) return@LaunchedEffect
@@ -264,7 +263,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
 
     /** Show results for [q] (replacing results already on screen) and record it in history. */
     fun openResults(q: Query, fromBatch: Boolean = false, source: Query.Photo? = null, region: RectF? = null) {
-        if (!fromBatch) batchUris = emptyList()
+        if (!fromBatch && !Batch.contains(q) && !Batch.contains(source)) Batch.clear()
         val id = Store.addHistory(q)
         // Name the photo on the phone ("Cat", "Cup"…) so Recent shows what was searched.
         if (q is Query.Photo) scope.launch {
@@ -289,10 +288,11 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     fun openHistoryItem(item: HistoryItem) {
         val q = Store.queryOf(item)
         if (q == null) toast("That search is no longer available")
-        else { query = q; batchUris = emptyList(); push(Screen.Results(q)) }
+        else { Batch.clear(); query = q; push(Screen.Results(q)) }
     }
 
     fun usePhoto(uri: Uri, after: After, quiet: Boolean = false) {
+        Batch.clear() // a single new photo replaces a set of several
         busy = true
         scope.launch {
             try {
@@ -325,6 +325,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
 
     /** A photo taken with the camera inside the bar: show it to circle, like a picked photo (no instant search). */
     fun stageBitmap(bmp: Bitmap) {
+        Batch.clear()
         busy = true
         scope.launch {
             val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
@@ -366,20 +367,32 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         openResults(q)
     }
 
-    fun loadBatch(i: Int) {
-        val uri = batchUris.getOrNull(i) ?: return
-        batchIndex = i
-        busy = true
-        scope.launch {
-            try {
-                val p = loadPhoto(ctx, uri)
-                query = p
-                openResults(p, fromBatch = true)
-            } catch (e: Exception) {
-                toast("Couldn't open photo ${i + 1}")
-            } finally {
-                busy = false
-            }
+    // Several photos: switch, remove, add, and search one of them (keeping each photo's circled part).
+    Batch.select = { i ->
+        if (i in Batch.photos.indices) {
+            highlight?.let { Batch.marks[Batch.index] = it } ?: Batch.marks.remove(Batch.index)
+            Batch.index = i
+            query = Batch.photos[i]
+        }
+    }
+    Batch.remove = { i ->
+        if (i in Batch.photos.indices) {
+            val keep = Batch.marks.toMap()
+            Batch.photos.removeAt(i)
+            Batch.marks.clear()
+            keep.forEach { (k, v) -> if (k < i) Batch.marks[k] = v else if (k > i) Batch.marks[k - 1] = v }
+            if (Batch.photos.isEmpty()) { Batch.clear(); query = null }
+            else { Batch.index = Batch.index.coerceAtMost(Batch.photos.lastIndex).let { if (it > i) it - 1 else it }.coerceIn(0, Batch.photos.lastIndex); query = Batch.photos[Batch.index] }
+        }
+    }
+    Batch.searchAt = { i ->
+        if (i in Batch.photos.indices) {
+            highlight?.let { Batch.marks[Batch.index] = it }
+            Batch.index = i
+            val p = Batch.photos[i]
+            query = p
+            val m = Batch.marks[i]
+            if (m != null) searchRegion(p, m) else openResults(p, fromBatch = true)
         }
     }
 
@@ -389,10 +402,26 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         if (uri != null) usePhoto(uri, if (crop) After.CROP else After.NOTHING)
     }
     val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        val append = batchAppend
+        batchAppend = false
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        batchUris = uris
-        loadBatch(0)
+        busy = true
+        scope.launch {
+            val photos = uris.mapNotNull { u -> runCatching { loadPhoto(ctx, u) }.getOrNull() }
+            busy = false
+            if (photos.isEmpty()) { toast("Couldn't open those photos"); return@launch }
+            if (!append) {
+                Batch.clear()
+                // A lone current photo joins the strip when adding more.
+            }
+            val wasEmpty = Batch.photos.isEmpty()
+            if (append && wasEmpty) (query as? Query.Photo)?.let { Batch.photos.add(it) }
+            Batch.photos.addAll(photos)
+            if (!append) { Batch.index = 0; query = Batch.photos[0] }
+            else { Batch.select(Batch.photos.size - photos.size) }
+        }
     }
+    Batch.add = { batchAppend = true; several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     val video = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) push(Screen.VideoFrame(uri))
     }
@@ -403,7 +432,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         val s = shared.value ?: return@LaunchedEffect
         shared.value = null
         home()
-        batchUris = emptyList()
+        Batch.clear()
         when (s) {
             is SharedInput.Image -> usePhoto(s.uri, After.SEARCH)
             is SharedInput.Text -> useLink(s.text)
@@ -453,7 +482,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     video = { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                     batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     link = { useLink(it) },
-                    clear = { query = null },
+                    clear = { query = null; Batch.clear() },
                     search = {
                         val q = query
                         val h = highlight
@@ -486,7 +515,6 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 ),
             )
             is Screen.Results -> {
-                val total = batchUris.size
                 // A new photo (e.g. "Next photo" in a batch) gets a fresh results screen, not the old pages.
                 androidx.compose.runtime.key(screen) { ResultsScreen(
                     query = screen.query,
@@ -494,7 +522,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     region = screen.region,
                     onClose = { pop() },
                     onOcr = { push(Screen.Ocr(it)) },
-                    batch = if (total > 1) BatchInfo(batchIndex, total) { if (!busy) loadBatch(batchIndex + 1) } else null,
+                    batch = if (Batch.active && (Batch.contains(screen.query) || Batch.contains(screen.source)))
+                        BatchInfo(Batch.index, Batch.photos.map { it.preview }) { i -> if (!busy && i != Batch.index) Batch.searchAt(i) } else null,
                 ) }
             }
             is Screen.Crop -> CropScreen(
@@ -504,7 +533,11 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     if (screen.thenSearch) {
                         searchBitmap(bmp)
                     } else {
-                        query = photoFromBitmap(bmp)
+                        val old = query
+                        val p = photoFromBitmap(bmp)
+                        // A cropped photo from the strip replaces that photo in the strip.
+                        Batch.photos.indexOfFirst { it === old }.takeIf { it >= 0 }?.let { Batch.photos[it] = p; Batch.marks.remove(it) }
+                        query = p
                         pop()
                     }
                 },
