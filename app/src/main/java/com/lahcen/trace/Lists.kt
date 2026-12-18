@@ -209,7 +209,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
                             Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(
-                                    onClick = { haptics.tap(); openInBrowser(ctx, fav.url) },
+                                    onClick = { haptics.tap(); openFavorite(ctx, fav) },
                                     onLongClick = { haptics.longPress(); menu = true },
                                     onLongClickLabel = "More options",
                                 )
@@ -227,7 +227,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
                             }
                         }
                         AppMenu(menu, { menu = false }, listOf(
-                            MenuEntry("Open", LineIcons.Link) { openInBrowser(ctx, fav.url) },
+                            MenuEntry("Open", LineIcons.Link) { openFavorite(ctx, fav) },
                             MenuEntry("Share link", LineIcons.Share) { shareLink(ctx, fav.url) },
                             MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(fav) },
                         ), Modifier.align(Alignment.TopEnd))

@@ -321,6 +321,19 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
+    // Saved pages reopen inside the app: the saved photo is searched again on the same engine.
+    Favorites.reopen = { fav ->
+        scope.launch {
+            val bmp = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(fav.thumbPath) }.getOrNull() }
+            if (bmp == null) openInBrowser(ctx, fav.url)
+            else {
+                SearchSession.engines = Engine.values().filter { it.title == fav.engine }.ifEmpty { null }
+                home()
+                searchBitmap(bmp, popFirst = false)
+            }
+        }
+    }
+
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
         if (url == null) { toast("That isn't an image link"); return }
