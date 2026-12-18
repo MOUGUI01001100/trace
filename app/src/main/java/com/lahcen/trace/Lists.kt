@@ -274,9 +274,8 @@ private fun Modifier.listItemFrame(index: Int, count: Int): Modifier {
     val first = index == 0
     val last = index == count - 1
     if (Pixel) {
-        // Material 3 Expressive segmented list: big outer corners, small inner ones, 2dp gaps.
-        return this.padding(horizontal = 16.dp, vertical = 1.dp).clip(segmentShape(index, count))
-            .background(Palette.pixelScheme?.surfaceContainer ?: Card)
+        // Claude-style list: plain rows on the page, no cards.
+        return this.padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
     }
     return when (Fam) {
         Family.IOS -> {

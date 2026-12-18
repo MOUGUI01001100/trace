@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -173,7 +174,20 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
     val haptics = rememberHaptics()
     val back = { haptics.tap(); onBack() }
     if (Pixel) {
-        // Material 3 Expressive "medium flexible" top app bar.
+        // Claude-style bar: back arrow, title, actions on the right.
+        val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        Row(
+            Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = cs.onSurface) }
+            Text(title, color = cs.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() })
+            actions()
+        }
+        return
+    }
+    if (false) {
         val cs = androidx.compose.material3.MaterialTheme.colorScheme
         Column(Modifier.background(cs.surface).statusBarsPadding().padding(horizontal = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -268,6 +282,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
     val haptics = rememberHaptics()
+    if (Pixel) { ClaudeButton(text, { haptics.tap(); onClick() }, modifier, enabled, icon, primary = true); return }
     Button(
         onClick = { haptics.tap(); onClick() },
         enabled = enabled,
@@ -294,6 +309,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val haptics = rememberHaptics()
+    if (Pixel) { ClaudeButton(text, { haptics.tap(); onClick() }, modifier, true, icon, primary = false); return }
     val border = when (Fam) {
         Family.SCRAPBOOK -> null
         Family.GOOGLE, Family.HARMONY -> null
@@ -328,7 +344,21 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 @Composable
 fun EngineTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     if (Pixel) {
-        ButtonGroup(labels, selected, onSelect, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+        // Claude-style pill tabs: the selected one sits on a grey pill.
+        val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            labels.forEachIndexed { i, l ->
+                val on = i == selected
+                Box(
+                    Modifier.height(38.dp).clip(CircleShape).background(if (on) cs.surfaceContainerHighest else Color.Transparent)
+                        .clickable(onClickLabel = l) { onSelect(i) }.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(l, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+            }
+        }
         return
     }
     if (Fam == Family.GOOGLE) {

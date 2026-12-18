@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -185,4 +186,46 @@ fun ClaudeSnackbar(data: SnackbarData) {
             contentAlignment = Alignment.Center,
         ) { Text(action, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     }
+}
+
+/** Claude's buttons: full pills. Primary is the bright one, secondary is grey. */
+@Composable
+fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, icon: ImageVector?, primary: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    val bg = when { !enabled -> ButtonDim; primary -> cs.onSurface; else -> ButtonGrey }
+    val fg = when { !enabled -> cs.onSurfaceVariant.copy(alpha = 0.7f); primary -> cs.surface; else -> cs.onSurface }
+    Row(
+        modifier.heightIn(min = 52.dp).clip(CircleShape).background(bg).clickable(enabled = enabled, onClickLabel = text, onClick = onClick).padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Claude's segmented choice: a grey track with the chosen option on a lighter pill. */
+@Composable
+fun ClaudeSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    Row(modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(ButtonDim).padding(4.dp)) {
+        options.forEachIndexed { i, l ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (on) ButtonGrey else Color.Transparent)
+                    .clickable(onClickLabel = l) { if (!on) { haptics.tick(); onSelect(i) } },
+                contentAlignment = Alignment.Center,
+            ) { Text(l, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+        }
+    }
+}
+
+/** Claude's chip: a grey pill; the chosen one is bright. */
+@Composable
+fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier.height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (selected) cs.surface else cs.onSurface, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }

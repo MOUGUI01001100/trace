@@ -163,15 +163,16 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
         if (IsIos) IosSwitch(checked, onChange) else Switch(
             checked = checked,
             onCheckedChange = onChange,
-            thumbContent = if (Pixel && checked) {
-                { Icon(Icons.Default.Check, null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-            } else null,
+            thumbContent = null,
             colors = if (Fam == Family.IOS) SwitchDefaults.colors(
                 checkedTrackColor = androidx.compose.ui.graphics.Color(0xFF30D158), checkedThumbColor = androidx.compose.ui.graphics.Color.White,
                 checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                 uncheckedTrackColor = Muted.copy(alpha = 0.3f), uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
                 uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-            ) else SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent, checkedIconColor = Accent),
+            ) else SwitchDefaults.colors(
+                checkedTrackColor = FocusBlue, checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                uncheckedTrackColor = Muted.copy(alpha = 0.25f), uncheckedThumbColor = Muted, uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
         )
     }
     }
@@ -181,8 +182,8 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
 private fun Section(title: String) {
     Text(
         if (Fam == Family.TERMINAL) "## " + title.lowercase() else if (Fam == Family.IOS) title.uppercase() else title,
-        color = if (Fam == Family.TERMINAL || Fam == Family.RADAR) Accent else if (Fam == Family.IOS) Muted else Ink,
-        fontSize = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 22.sp else if (Fam == Family.IOS) 13.sp else 16.sp,
+        color = if (Fam == Family.TERMINAL || Fam == Family.RADAR) Accent else if (Fam == Family.IOS || Pixel) Muted else Ink,
+        fontSize = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) 22.sp else if (Fam == Family.IOS) 13.sp else 15.sp,
         fontWeight = FontWeight.SemiBold,
         fontFamily = if (Fam == Family.EDITORIAL || Fam == Family.SCRAPBOOK) HeadFont else LabelFont,
         modifier = Modifier.padding(bottom = 8.dp),

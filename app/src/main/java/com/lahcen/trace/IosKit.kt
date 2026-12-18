@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -248,13 +249,7 @@ fun IosCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
 /** A chip. iOS: a capsule, grey when off, filled tint when on. */
 @Composable
 fun AppChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier) {
-    if (!IsIos) {
-        FilterChip(
-            selected = selected, onClick = onClick, label = { Text(label) }, modifier = modifier,
-            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = OnAccent, labelColor = Ink),
-        )
-        return
-    }
+    if (!IsIos) { ClaudeChip(selected, onClick, label, modifier); return }
     Box(
         modifier.height(34.dp).clip(CircleShape).background(if (selected) Accent else IosFill).iosClick(label = label, onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
@@ -264,8 +259,9 @@ fun AppChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Mod
 /** A choice of a few options. iOS: a segmented control (the selected segment lifts out); otherwise chips. */
 @Composable
 fun AppSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    if (!IsIos && options.size <= 4) { ClaudeSegmented(options, selected, onSelect, modifier); return }
     if (!IsIos || options.size > 4) {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEachIndexed { i, l -> AppChip(selected == i, { onSelect(i) }, l) }
         }
         return
