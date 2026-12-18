@@ -102,6 +102,8 @@ enum class AppStyle(
     C_TAB(22, "Search tab", Family.IOS,
         dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
         light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "Glass clean"),
+    CO_GREET(23, "Greeting", Family.GOOGLE, Seed.WARM.styleColors(true), Seed.WARM.styleColors(false), seed = Seed.WARM, groupLabel = "Composer"),
+    CO_RECENTS(24, "Recents", Family.GOOGLE, Seed.WARM.styleColors(true), Seed.WARM.styleColors(false), seed = Seed.WARM, groupLabel = "Composer"),
     IOS_TABS(4, "Glass", Family.IOS,
         dark(0xFF000000, 0x1FFFFFFF, 0xFF0A84FF, onAccent = 0xFFFFFFFF, ink = 0xFFFFFFFF, muted = 0x99EBEBF5, glass = 0xB3000000),
         light(0xFFF2F2F7, 0xD9FFFFFF, 0xFF007AFF), groupLabel = "Glass");
@@ -138,7 +140,7 @@ enum class AppStyle(
     val glass: Boolean get() = family == Family.IOS
 
     val headFont: FontFamily
-        get() = if (family == Family.IOS) Fonts.inter else FontFamily.Default
+        get() = if (family == Family.IOS) Fonts.inter else if (seed == Seed.WARM) FontFamily.Serif else FontFamily.Default
 
     val bodyFont: FontFamily
         get() = if (family == Family.IOS) Fonts.inter else FontFamily.Default

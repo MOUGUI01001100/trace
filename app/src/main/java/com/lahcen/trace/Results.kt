@@ -174,6 +174,14 @@ fun ResultsScreen(
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else onClose()
     }
 
+    // Composer styles: an overview first (photo, "Looks like…", one card per engine).
+    var overview by remember(query) { mutableStateOf(Palette.style.composer && engines.size > 1) }
+    BackHandler(enabled = Palette.style.composer && !overview && engines.size > 1) {
+        val wv = views[engine]
+        if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.background(if (Fam == Family.IOS) Glass else Bg)) {
             ScreenBar("Results", onClose) {
@@ -252,6 +260,11 @@ fun ResultsScreen(
                 }
             }
         }
+    }
+    if (overview) ComposerOverview(query, engines, progress, ready, onClose = onClose, onOpen = { i ->
+        overview = false
+        uiScope.launch { pager.scrollToPage(i) }
+    })
     }
 
     if (saveDialog) {

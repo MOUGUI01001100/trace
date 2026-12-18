@@ -46,7 +46,7 @@ object Palette {
         get() {
             val wall = if (dark) dynamicDark else dynamicLight
             val seed = style.seed ?: return null
-            return if (useWallpaper && wall != null) wall else seed.scheme(dark)
+            return if (useWallpaper && wall != null && !style.composer) wall else seed.scheme(dark)
         }
 
     val dark: Boolean

@@ -170,6 +170,8 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
             AppStyle.PL_TOOLBAR -> HomePlToolbar(s, act, ui)
             AppStyle.PL_TILES -> HomePlTiles(s, act, ui)
             AppStyle.PL_LIST -> HomePlList(s, act, ui)
+            AppStyle.CO_GREET -> HomeComposer(s, act, ui, recents = false)
+            AppStyle.CO_RECENTS -> HomeComposer(s, act, ui, recents = true)
         }
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })
