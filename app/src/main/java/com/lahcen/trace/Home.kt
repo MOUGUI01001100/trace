@@ -80,6 +80,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -173,16 +175,55 @@ fun PhotoWithDots(
     val minSide = with(density) { 28.dp.toPx() }
     val accent = Accent
 
-    var stroke by remember(photo) { mutableStateOf<List<Offset>>(emptyList()) }
+    // Elastic drawing: the white line follows the finger on a spring, so it trails a little and catches up.
+    var stroke by remember(photo) { mutableStateOf<List<Offset>>(emptyList()) } // the drawn (sprung) line
+    var finger by remember(photo) { mutableStateOf<List<Offset>>(emptyList()) } // where the finger really went
+    var drawing by remember(photo) { mutableStateOf(false) }
+    var strokeId by remember(photo) { mutableStateOf(0) } // one per circle, so the spring runs from finger down to settle
     var selection by remember(photo) { mutableStateOf<Rect?>(null) }
     var area by remember { mutableStateOf(Size.Zero) }
     val reveal = remember(photo) { Animatable(0f) }
 
-    // After a circle is drawn: animate the selection in, then search that part.
+    LaunchedEffect(strokeId) {
+        if (strokeId == 0) return@LaunchedEffect
+        var tip = finger.firstOrNull() ?: return@LaunchedEffect
+        var vel = Offset.Zero
+        var last = 0L
+        var settled = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0.001f, 0.033f)
+            last = now
+            val goal = finger.lastOrNull() ?: break
+            // Spring: stiffness 180, damping 16 — trails the finger a little, then catches up softly.
+            val acc = (goal - tip) * 180f - vel * 16f
+            vel += acc * dt
+            tip += vel * dt
+            if ((tip - (stroke.lastOrNull() ?: Offset.Zero)).getDistance() > 1.5f) stroke = stroke + tip
+            if (!drawing) {
+                // Finger lifted: let the line reach the end of the circle, then settle into the frame.
+                if ((goal - tip).getDistance() < 2f && vel.getDistance() < 60f) break
+                if (settled == 0L) settled = now
+                if (now - settled > 400_000_000L) break
+            }
+        }
+        if (!drawing) {
+            val r = boundsOf(finger)
+            if (r != null && r.width >= minSide && r.height >= minSide) {
+                haptics.success()
+                selection = r
+            } else {
+                stroke = emptyList()
+            }
+            finger = emptyList()
+        }
+    }
+
+    // After a circle is drawn: the line melts into the frame (with a small bounce), then that part is searched.
     LaunchedEffect(selection) {
         val r = selection ?: return@LaunchedEffect
         reveal.snapTo(0f)
-        reveal.animateTo(1f, tween(380))
+        reveal.animateTo(1f, tween(340, easing = LinearEasing))
         delay(120)
         if (area.width > 0f && area.height > 0f) {
             onPick(RectF(r.left / area.width, r.top / area.height, r.right / area.width, r.bottom / area.height))
@@ -220,22 +261,14 @@ fun PhotoWithDots(
                 .pointerInput(photo, circle) {
                     if (!circle) return@pointerInput
                     detectDragGestures(
-                        onDragStart = { p -> selection = null; stroke = listOf(p); haptics.tick() },
+                        onDragStart = { p -> selection = null; finger = listOf(p); stroke = listOf(p); drawing = true; strokeId++; haptics.tick() },
                         onDrag = { change, _ ->
                             change.consume() // keep the page from scrolling while drawing
                             val p = change.position
-                            stroke = stroke + Offset(p.x.coerceIn(0f, size.width.toFloat()), p.y.coerceIn(0f, size.height.toFloat()))
+                            finger = finger + Offset(p.x.coerceIn(0f, size.width.toFloat()), p.y.coerceIn(0f, size.height.toFloat()))
                         },
-                        onDragEnd = {
-                            val r = boundsOf(stroke)
-                            if (r != null && r.width >= minSide && r.height >= minSide) {
-                                haptics.success()
-                                selection = r
-                            } else {
-                                stroke = emptyList()
-                            }
-                        },
-                        onDragCancel = { stroke = emptyList() },
+                        onDragEnd = { drawing = false },
+                        onDragCancel = { drawing = false; finger = emptyList(); stroke = emptyList() },
                     )
                 }
                 .semantics {
@@ -247,30 +280,45 @@ fun PhotoWithDots(
             val sel = selection ?: highlight?.let {
                 Rect(it.left * size.width, it.top * size.height, it.right * size.width, it.bottom * size.height)
             }
+            // 0..1 over the melt; the line slides onto the frame with a small overshoot, then the brackets take over.
+            val t = if (selection != null) reveal.value else 1f
             if (sel != null) {
-                // Dim everything outside the selection, then a bright rounded frame.
-                val k = if (selection != null) reveal.value else 1f
-                val dim = Color.Black.copy(alpha = 0.45f * k)
+                // Dim everything outside the selection, then four white rounded corner brackets.
+                val k = ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                val dim = Color.Black.copy(alpha = 0.55f * k)
                 drawRect(dim, Offset.Zero, Size(size.width, sel.top))
                 drawRect(dim, Offset(0f, sel.bottom), Size(size.width, size.height - sel.bottom))
                 drawRect(dim, Offset(0f, sel.top), Size(sel.left, sel.height))
                 drawRect(dim, Offset(sel.right, sel.top), Size(size.width - sel.right, sel.height))
-                val grow = (1f - k) * 18f
-                val frame = Rect(sel.left - grow, sel.top - grow, sel.right + grow, sel.bottom + grow)
-                drawRoundRect(
-                    accent.copy(alpha = 0.35f * k), frame.topLeft, frame.size, CornerRadius(26f),
-                    style = Stroke(width = 10.dp.toPx()),
-                )
-                drawRoundRect(
-                    Color.White.copy(alpha = k), frame.topLeft, frame.size, CornerRadius(26f),
-                    style = Stroke(width = 3.dp.toPx()),
+                drawPath(
+                    cornerBrackets(sel, 34.dp.toPx(), 22.dp.toPx()), Color.White.copy(alpha = k),
+                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
             if (stroke.size > 1) {
-                val path = smoothPath(stroke)
-                val fade = if (selection != null) 1f - reveal.value else 1f
-                drawPath(path, accent.copy(alpha = 0.35f * fade), style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(path, Color.White.copy(alpha = 0.95f * fade), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                val pts = if (selection != null && sel != null) {
+                    // Each point slides onto the frame along the line from the centre (easeOutBack = small bounce).
+                    val m = 1f + 2.7f * (t - 1f).let { it * it * it } + 1.7f * (t - 1f).let { it * it }
+                    val c = sel.center
+                    val hw = sel.width / 2f
+                    val hh = sel.height / 2f
+                    stroke.map { p ->
+                        val d = p - c
+                        val f = minOf(if (d.x != 0f) hw / kotlin.math.abs(d.x) else Float.MAX_VALUE, if (d.y != 0f) hh / kotlin.math.abs(d.y) else Float.MAX_VALUE)
+                        val target = if (f == Float.MAX_VALUE) p else c + d * f
+                        p + (target - p) * m
+                    }
+                } else stroke
+                val fade = if (selection != null) (1f - (t - 0.55f) / 0.45f).coerceIn(0f, 1f) else 1f
+                drawPath(smoothPath(pts), Color.White.copy(alpha = 0.95f * fade), style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                // A soft glow under the fingertip while drawing.
+                if (selection == null) {
+                    val tip = pts.last()
+                    drawCircle(
+                        androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White.copy(alpha = 0.5f), Color.Transparent), center = tip, radius = 22.dp.toPx()),
+                        radius = 22.dp.toPx(), center = tip,
+                    )
+                }
             }
             if (sel == null && stroke.isEmpty()) {
                 found.forEach { f ->
@@ -282,6 +330,21 @@ fun PhotoWithDots(
             }
         }
     }
+}
+
+/** Four rounded corner brackets around [r]: arms [arm] long, corner radius [radius]. */
+private fun cornerBrackets(r: Rect, arm: Float, radius: Float): Path = Path().apply {
+    val a = minOf(arm, r.width / 2f, r.height / 2f)
+    val rr = minOf(radius, a)
+    val d = rr * 2f
+    moveTo(r.left, r.top + a); lineTo(r.left, r.top + rr)
+    arcTo(Rect(r.left, r.top, r.left + d, r.top + d), 180f, 90f, false); lineTo(r.left + a, r.top)
+    moveTo(r.right - a, r.top); lineTo(r.right - rr, r.top)
+    arcTo(Rect(r.right - d, r.top, r.right, r.top + d), 270f, 90f, false); lineTo(r.right, r.top + a)
+    moveTo(r.right, r.bottom - a); lineTo(r.right, r.bottom - rr)
+    arcTo(Rect(r.right - d, r.bottom - d, r.right, r.bottom), 0f, 90f, false); lineTo(r.right - a, r.bottom)
+    moveTo(r.left + a, r.bottom); lineTo(r.left + rr, r.bottom)
+    arcTo(Rect(r.left, r.bottom - d, r.left + d, r.bottom), 90f, 90f, false); lineTo(r.left, r.bottom - a)
 }
 
 /** The smallest rectangle around the drawn points. */
