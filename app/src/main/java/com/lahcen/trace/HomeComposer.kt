@@ -388,13 +388,14 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                 val d = androidx.compose.ui.platform.LocalDensity.current
                 androidx.compose.ui.window.Popup(
                     alignment = Alignment.BottomStart,
-                    offset = with(d) { androidx.compose.ui.unit.IntOffset(0, -66.dp.roundToPx()) },
+                    offset = with(d) { androidx.compose.ui.unit.IntOffset(0, -70.dp.roundToPx()) },
                     onDismissRequest = { picker = false },
                     properties = androidx.compose.ui.window.PopupProperties(focusable = true),
                 ) {
                     Column(
-                        Modifier.widthIn(min = 230.dp).shadow(16.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
-                            .background(DialogBg).padding(vertical = 8.dp),
+                        // Like Claude's menus: a compact card with a hairline border, no heavy drop shadow.
+                        Modifier.padding(start = 4.dp).width(250.dp).clip(RoundedCornerShape(24.dp))
+                            .background(DialogBg).border(1.dp, cs.outlineVariant, RoundedCornerShape(24.dp)).padding(vertical = 8.dp),
                     ) {
                         Text("Search with", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 6.dp))
                         all.forEach { e ->
