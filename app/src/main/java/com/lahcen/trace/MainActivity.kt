@@ -67,6 +67,7 @@ sealed interface Screen {
     data object History : Screen
     data object Favorites : Screen
     data object Settings : Screen
+    class Saved(val fav: Favorite) : Screen
 }
 
 private val IMAGE_LINK = Regex("""\.(jpe?g|png|webp|gif|bmp|heic|avif)(\?.*)?$""", RegexOption.IGNORE_CASE)
@@ -343,7 +344,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     // Saved pages reopen inside the app: the saved photo is searched again on the same engine.
-    Favorites.reopen = { fav ->
+    fun searchFavoriteAgain(fav: Favorite) {
         scope.launch {
             val bmp = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(fav.thumbPath) }.getOrNull() }
             if (bmp == null) openInBrowser(ctx, fav.url)
@@ -354,6 +355,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
         }
     }
+    // Saved pages open inside the app on the exact address they were saved at.
+    Favorites.reopen = { fav -> stack.add(Screen.Saved(fav)) }
 
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
@@ -484,14 +487,15 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             )
             is Screen.Results -> {
                 val total = batchUris.size
-                ResultsScreen(
+                // A new photo (e.g. "Next photo" in a batch) gets a fresh results screen, not the old pages.
+                androidx.compose.runtime.key(screen) { ResultsScreen(
                     query = screen.query,
                     source = screen.source,
                     region = screen.region,
                     onClose = { pop() },
                     onOcr = { push(Screen.Ocr(it)) },
                     batch = if (total > 1) BatchInfo(batchIndex, total) { if (!busy) loadBatch(batchIndex + 1) } else null,
-                )
+                ) }
             }
             is Screen.Crop -> CropScreen(
                 bitmap = screen.bitmap,
@@ -505,7 +509,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     }
                 },
             )
-            is Screen.VideoFrame -> VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
+            is Screen.VideoFrame -> if (Remote.config.feature("videoAllInOne", true)) VideoCircleScreen(screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) })
+                else VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
             Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
             is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })
             Screen.History -> HistoryScreen(
@@ -513,6 +518,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 onOpen = { item -> openHistoryItem(item) },
             )
             Screen.Favorites -> FavoritesScreen(onBack = { pop() })
+            is Screen.Saved -> SavedPageScreen(
+                screen.fav, onBack = { pop() },
+                onSearchAgain = if (screen.fav.thumbPath != null) ({ searchFavoriteAgain(screen.fav) }) else null,
+            )
             Screen.Settings -> SettingsScreen(onBack = { pop() }, onShowWelcome = { home(); onboarding = true })
         }
     }

@@ -231,6 +231,6 @@ object Favorites {
 
 fun openFavorite(ctx: android.content.Context, fav: Favorite) {
     val h = Favorites.reopen
-    if (fav.thumbPath != null && File(fav.thumbPath).exists() && h != null && Remote.config.feature("favoritesInApp", true)) h(fav)
+    if (h != null && Remote.config.feature("favoritesInApp", true)) h(fav)
     else openInBrowser(ctx, fav.url)
 }
