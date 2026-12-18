@@ -280,6 +280,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         highlight = box
         scope.launch {
             val part = withContext(Dispatchers.Default) { photoFromBitmap(cropTo(photo.bitmap, box)) }
+            Batch.photos.indexOfFirst { it === photo }.takeIf { it >= 0 }?.let { Batch.parts[it] = RectF(box) to part }
             openResults(part, source = photo, region = box)
         }
     }
@@ -392,7 +393,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             val p = Batch.photos[i]
             query = p
             val m = Batch.marks[i]
-            if (m != null) searchRegion(p, m) else openResults(p, fromBatch = true)
+            val part = Batch.parts[i]?.takeIf { it.first == m }?.second
+            if (m != null && part != null) { highlight = m; openResults(part, fromBatch = true, source = p, region = m) }
+            else if (m != null) searchRegion(p, m) else openResults(p, fromBatch = true)
         }
     }
 
@@ -528,6 +531,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
             is Screen.Crop -> CropScreen(
                 bitmap = screen.bitmap,
+                actionLabel = if (screen.thenSearch) "Search this part" else "Done",
                 onCancel = { pop() },
                 onDone = { bmp ->
                     if (screen.thenSearch) {

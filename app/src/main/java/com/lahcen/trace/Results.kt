@@ -92,11 +92,34 @@ class BatchInfo(val index: Int, val thumbs: List<androidx.compose.ui.graphics.Im
 
 /** Callbacks from one engine's web page back to the screen. */
 private class PageEvents(
-    val onProgress: (Int) -> Unit,
-    val onReady: () -> Unit,
-    val onRetry: () -> Unit,
-    val onFailed: (String) -> Unit,
+    var onProgress: (Int) -> Unit,
+    var onReady: () -> Unit,
+    var onRetry: () -> Unit,
+    var onFailed: (String) -> Unit,
 )
+
+/**
+ * Result pages of the last few photos, kept alive: switching between photos of a set shows the pages
+ * already loaded instead of searching again. A single search is closed as before when you leave it.
+ */
+private object ResultsCache {
+    class Entry {
+        val progress = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
+        val ready = androidx.compose.runtime.mutableStateListOf<Engine>()
+        val views = mutableMapOf<Engine, WebView>()
+        val holders = mutableMapOf<Engine, SwipeRefreshLayout>()
+        val events = mutableMapOf<Engine, PageEvents>()
+        val native = androidx.compose.runtime.mutableStateMapOf<Engine, List<NativeItem>>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        fun destroy() { scope.cancel(); views.values.forEach { runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
+    }
+    private const val KEEP = 4
+    private val entries = LinkedHashMap<Query, Entry>(8, 0.75f, true)
+    fun get(q: Query): Entry = entries.getOrPut(q) { Entry() }.also {
+        while (entries.size > KEEP) { val oldest = entries.keys.first(); entries.remove(oldest)?.destroy() }
+    }
+    fun drop(q: Query) { entries.remove(q)?.destroy() }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,22 +135,24 @@ fun ResultsScreen(
     val haptics = rememberHaptics()
     val prefs = remember { Prefs(ctx) }
     val engines = remember { SearchSession.take()?.takeIf { it.isNotEmpty() } ?: prefs.visibleEngines() }
-    val webScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+    val cached = remember(query) { ResultsCache.get(query) }
+    val webScope = cached.scope
     val uiScope = rememberCoroutineScope()
     val upload = remember(query) { (query as? Query.Photo)?.let { Uploads.forPhoto(it, browserUserAgent(ctx)) } }
 
     val pager = rememberPagerState(initialPage = engines.indexOf(prefs.firstEngine()).coerceAtLeast(0)) { engines.size }
     val engine = engines[pager.currentPage]
-    val progress = remember { mutableStateMapOf<Engine, Int>() }
-    val ready = remember { mutableStateListOf<Engine>() }
-    val views = remember { mutableMapOf<Engine, WebView>() }
-    val holders = remember { mutableMapOf<Engine, SwipeRefreshLayout>() }
+    val progress = cached.progress
+    val ready = cached.ready
+    val views = cached.views
+    val holders = cached.holders
     var menu by remember { mutableStateOf(false) }
     var saveDialog by remember { mutableStateOf(false) }
     var celebrated by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        onDispose { webScope.cancel(); views.values.forEach { it.destroy() }; views.clear(); holders.clear() }
+    DisposableEffect(query) {
+        // Photos of a set stay loaded so switching back is instant; anything else is closed as before.
+        onDispose { if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query) }
     }
 
     fun restart(e: Engine) {
@@ -139,13 +164,13 @@ fun ResultsScreen(
 
     // Native results (beta): what was read from each engine's page, and whether its full page is showing.
     val nativeOn = remember { prefs.nativeResults }
-    val native = remember { mutableStateMapOf<Engine, List<NativeItem>>() }
+    val native = cached.native
     val showWeb = remember { mutableStateMapOf<Engine, Boolean>() }
     fun readNative(e: Engine) {
         if (!nativeOn) return
         uiScope.launch {
             // Read twice: once the page is up, and again after its pictures have loaded in.
-            for (wait in listOf(1500L, 3500L)) {
+            for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
                 extractNative(wv) { list -> if (list.size >= (native[e]?.size ?: 0)) native[e] = list }
@@ -153,8 +178,7 @@ fun ResultsScreen(
         }
     }
 
-    fun holderFor(e: Engine): SwipeRefreshLayout = holders.getOrPut(e) {
-        val events = PageEvents(
+    fun eventsFor(e: Engine) = PageEvents(
             onProgress = { p ->
                 progress[e] = p
                 if (p >= 100) holders[e]?.isRefreshing = false
@@ -167,16 +191,27 @@ fun ResultsScreen(
             onRetry = { restart(e) },
             onFailed = { msg -> if (e !in ready) ready.add(e); views[e]?.let { showError(it, e, msg) } },
         )
+    // Pages kept from before now report to this screen.
+    remember(query) { cached.events.forEach { (e, ev) -> val n = eventsFor(e); ev.onProgress = n.onProgress; ev.onReady = n.onReady; ev.onRetry = n.onRetry; ev.onFailed = n.onFailed }; 0 }
+
+    fun holderFor(e: Engine): SwipeRefreshLayout = holders.getOrPut(e) {
+        val events = eventsFor(e).also { cached.events[e] = it }
         val wv = makeWebView(ctx, events)
         views[e] = wv
         start(wv, e, query, webScope, upload)
+        // Swipe left/right on the page to change engine. It only counts a clear, quick sideways swipe, and never
+        // one that starts on something in the page that scrolls sideways itself (image carousels, chips).
+        val watcher = SwipeWatcher(ctx, wv) { dir ->
+            val next = (engines.indexOf(e) + dir).coerceIn(0, engines.lastIndex)
+            if (next != engines.indexOf(e) && engines[pager.currentPage] == e) { haptics.tick(); uiScope.launch { pager.animateScrollToPage(next) } }
+        }.apply { addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         SwipeRefreshLayout(ctx).apply {
             // Pull-to-refresh fights Google's own scrolling (its page scrolls inside, so the WebView always looks
             // "at the top"). Off by default; "Search again" is in the ⋯ menu. features.pullRefresh = true brings it back.
             isEnabled = Remote.config.feature("pullRefresh", false)
             setColorSchemeColors(Accent.toArgb())
             setProgressBackgroundColorSchemeColor(Card.toArgb())
-            addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(watcher, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             setOnRefreshListener {
                 haptics.tick()
                 if (currentUrl(wv) != null) wv.reload() else restart(e)
@@ -238,7 +273,7 @@ fun ResultsScreen(
                                     val link = runCatching {
                                         val u = up.get()
                                         when (engine) {
-                                            Engine.YANDEX -> u.resultsUrl
+                                            Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) u.sourcesUrl else u.resultsUrl
                                             Engine.SOURCES -> u.sourcesUrl
                                             else -> u.imageUrl?.let { engine.linkSearch(it) }
                                         }
@@ -496,7 +531,8 @@ private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, uploa
                         Upload.VIA_HOSTED -> up.imageUrl?.let { e.linkSearch(it) }
                             ?: throw IllegalStateException("No public copy of the photo to search")
                         Upload.YANDEX_SOURCES -> up.sourcesUrl
-                        else -> up.resultsUrl
+                        // Yandex opens on "Sites" (where the picture appears); its own switch still has Similar images.
+                        else -> if (Remote.config.feature("mergeSources", true)) up.sourcesUrl else up.resultsUrl
                     }
                     runCatching { wv.loadUrl(url) }
                 } catch (ex: CancellationException) {
@@ -605,6 +641,50 @@ private fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx
             if (!isStub(url)) {
                 if (!cleared) { view.clearHistory(); cleared = true }
                 events.onReady()
+            }
+        }
+    }
+}
+
+
+/**
+ * Watches touches on a results page (without taking them) and reports a deliberate sideways swipe:
+ * at least 28% of the width, three times more sideways than up/down, within half a second, and not
+ * starting on a part of the page that scrolls sideways by itself. features.swipeEngines = false turns it off.
+ */
+private class SwipeWatcher(ctx: Context, private val wv: WebView, private val onSwipe: (Int) -> Unit) : android.widget.FrameLayout(ctx) {
+    private var downX = 0f
+    private var downY = 0f
+    private var downT = 0L
+    private var blocked = false
+    private var done = false
+    private var multi = false
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (Remote.config.feature("swipeEngines", true)) watch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun watch(ev: android.view.MotionEvent) {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = ev.x; downY = ev.y; downT = ev.eventTime; blocked = false; done = false; multi = false
+                val d = resources.displayMetrics.density
+                val js = "(function(x,y){var e=document.elementFromPoint(x,y);while(e&&e!==document.body&&e!==document.documentElement){" +
+                    "var s=getComputedStyle(e);if((s.overflowX=='auto'||s.overflowX=='scroll'||s.overflowX=='overlay')&&e.scrollWidth>e.clientWidth+4)return true;" +
+                    "e=e.parentElement;}return false;})(${ev.x / d},${ev.y / d})"
+                runCatching { wv.evaluateJavascript(js) { r -> if (r == "true") blocked = true } }
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> multi = true // pinch zoom, not a swipe
+            android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_UP -> {
+                if (done || blocked || multi) return
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                val quick = ev.eventTime - downT < 500
+                if (quick && kotlin.math.abs(dx) > width * 0.28f && kotlin.math.abs(dx) > 3 * kotlin.math.abs(dy)) {
+                    done = true
+                    onSwipe(if (dx < 0) 1 else -1)
+                }
             }
         }
     }

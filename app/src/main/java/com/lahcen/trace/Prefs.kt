@@ -105,7 +105,10 @@ class Prefs(ctx: Context) {
         set(value) { sp.edit().putBoolean("onboarded", value).commit() } // written at once, so it survives the app being closed right away
 
     /** Engines shown as tabs, in the user's order. Never empty. */
-    fun visibleEngines(): List<Engine> = order.filter { it !in hidden }.ifEmpty { listOf(Engine.GOOGLE) }
+    // Sources is the same Yandex search on its "Sites" view; Yandex now opens there, so Sources is merged in
+    // (features.mergeSources = false brings the separate tab back).
+    fun visibleEngines(): List<Engine> = order.filter { it !in hidden && !(it == Engine.SOURCES && Remote.config.feature("mergeSources", true)) }
+        .ifEmpty { listOf(Engine.GOOGLE) }
 
     /** The tab to open first: the chosen default if visible, otherwise the first visible one. */
     fun firstEngine(): Engine = visibleEngines().let { v -> defaultEngine.takeIf { it in v } ?: v.first() }
