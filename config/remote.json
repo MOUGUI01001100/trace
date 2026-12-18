@@ -81,7 +81,8 @@
     "resultsOverview": true,
     "overviewActions": false,
     "circleAutoSearch": false,
-    "newSearchButton": false
+    "newSearchButton": false,
+    "clipAutoOpen": false
   },
   "banner": {
     "id": "",
