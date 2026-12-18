@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
@@ -136,6 +137,22 @@ fun ResultsScreen(
         start(wv, e, query, webScope, upload)
     }
 
+    // Native results (beta): what was read from each engine's page, and whether its full page is showing.
+    val nativeOn = remember { prefs.nativeResults }
+    val native = remember { mutableStateMapOf<Engine, List<NativeItem>>() }
+    val showWeb = remember { mutableStateMapOf<Engine, Boolean>() }
+    fun readNative(e: Engine) {
+        if (!nativeOn) return
+        uiScope.launch {
+            // Read twice: once the page is up, and again after its pictures have loaded in.
+            for (wait in listOf(1500L, 3500L)) {
+                delay(wait)
+                val wv = views[e] ?: return@launch
+                extractNative(wv) { list -> if (list.size >= (native[e]?.size ?: 0)) native[e] = list }
+            }
+        }
+    }
+
     fun holderFor(e: Engine): SwipeRefreshLayout = holders.getOrPut(e) {
         val events = PageEvents(
             onProgress = { p ->
@@ -144,6 +161,7 @@ fun ResultsScreen(
             },
             onReady = {
                 if (e !in ready) ready.add(e)
+                if (showWeb[e] != true) readNative(e)
                 if (!celebrated && e == engines[pager.currentPage]) { celebrated = true; haptics.success() }
             },
             onRetry = { restart(e) },
@@ -186,6 +204,11 @@ fun ResultsScreen(
     BackHandler(enabled = !overview && engines.size > 1 && Remote.config.feature("resultsOverview", true)) {
         val wv = views[engine]
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
+    }
+    // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
+    BackHandler(enabled = nativeOn && showWeb[engine] == true) {
+        val wv = views[engine]
+        if (wv != null && canGoBackSafely(wv) && wv.copyBackForwardList().currentIndex > 1) wv.goBack() else showWeb[engine] = false
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -287,6 +310,14 @@ fun ResultsScreen(
                 if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
                     if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
                     else ResultsSkeleton(e.title)
+                }
+                if (nativeOn && showWeb[e] != true) {
+                    val ua = remember { browserUserAgent(ctx) }
+                    NativeResultsView(
+                        e, native[e], ua,
+                        onOpenFull = { showWeb[e] = true },
+                        onOpenItem = { item -> showWeb[e] = true; views[e]?.loadUrl(item.href) },
+                    )
                 }
             }
         }

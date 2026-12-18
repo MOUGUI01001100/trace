@@ -90,6 +90,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("instant", Remote.config.feature("instantUploadDefault", true))
         set(value) = sp.edit().putBoolean("instant", value).apply()
 
+    /** Beta: show results in Trace's own list (read from the engine pages) before the full page. */
+    var nativeResults: Boolean
+        get() = sp.getBoolean("nativeResults", false)
+        set(value) = sp.edit().putBoolean("nativeResults", value).apply()
+
     /** The remote announcement the user already closed. */
     var dismissedBanner: String
         get() = sp.getString("banner", "").orEmpty()

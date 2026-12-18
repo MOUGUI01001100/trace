@@ -59,6 +59,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     var first by remember { mutableStateOf(prefs.defaultEngine) }
     var lang by remember { mutableStateOf(prefs.translateLang) }
     var instant by remember { mutableStateOf(prefs.instantUpload) }
+    var native by remember { mutableStateOf(prefs.nativeResults) }
     val haptics = rememberHaptics()
 
     fun move(e: Engine, by: Int) {
@@ -106,6 +107,11 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                 "Begin searching as soon as you pick a photo, so results appear faster",
                 instant,
             ) { on -> haptics.tick(); instant = on; prefs.instantUpload = on }
+            SwitchRow(
+                "Native results (beta)",
+                "Show results in Trace's own list first, with Open full page for the engine's page",
+                native,
+            ) { on -> haptics.tick(); native = on; prefs.nativeResults = on }
 
             Spacer(Modifier.height(26.dp))
             Section("Search engines")
