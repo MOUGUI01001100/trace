@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,41 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     }
 
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    // The video's shape (after rotation), so the box matches it exactly.
+    val videoRatio = remember(retriever) {
+        runCatching {
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toFloat()
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toFloat()
+            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (rot % 180 != 0) h / w else w / h
+        }.getOrNull()?.takeIf { it > 0f } ?: (9f / 16f)
+    }
+    // Played on a TextureView (not a VideoView): it is clipped and layered like any other view.
+    val texture = remember { android.view.TextureView(ctx) }
+    DisposableEffect(uri) {
+        val mp = MediaPlayer()
+        var surface: android.view.Surface? = null
+        fun attach(st: android.graphics.SurfaceTexture) {
+            surface?.release()
+            surface = android.view.Surface(st).also { runCatching { mp.setSurface(it) } }
+        }
+        texture.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) = attach(st)
+            override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+            override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                runCatching { mp.setSurface(null) }; surface?.release(); surface = null; return true
+            }
+            override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+        }
+        texture.surfaceTexture?.let { attach(it) }
+        runCatching {
+            mp.setDataSource(ctx, uri)
+            mp.setOnPreparedListener { it.seekTo(0, MediaPlayer.SEEK_CLOSEST); player = it }
+            mp.setOnCompletionListener { playing = false }
+            mp.prepareAsync()
+        }
+        onDispose { player = null; runCatching { mp.release() }; surface?.release() }
+    }
     var playing by remember { mutableStateOf(false) }
     var posMs by remember { mutableFloatStateOf(0f) }
     var frame by remember { mutableStateOf<Query.Photo?>(null) }
@@ -171,17 +207,14 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             when {
                 failed -> Text("Couldn't open this video", color = cs.onSurfaceVariant)
-                else -> {
-                    // The real video (kept alive underneath so play resumes at once).
+                else -> Box(
+                    // One box with the video's exact shape: the playing video, the scrub preview and the paused
+                    // frame all fill it, so nothing jumps or peeks out at the sides.
+                    Modifier.aspectRatio(videoRatio, matchHeightConstraintsFirst = videoRatio < 1f).clip(RoundedCornerShape(22.dp)).background(Color.Black),
+                ) {
                     AndroidView(
-                        factory = { c ->
-                            VideoView(c).apply {
-                                setVideoURI(uri)
-                                setOnPreparedListener { mp -> player = mp; mp.isLooping = false; mp.seekTo(0, MediaPlayer.SEEK_CLOSEST) }
-                                setOnCompletionListener { playing = false }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(26.dp))
+                        factory = { texture },
+                        modifier = Modifier.fillMaxSize()
                             .pointerInput(Unit) {
                                 // Playing: drag left/right on the video to move in time; tap to pause.
                                 detectHorizontalDragGestures { change, dx ->
@@ -193,13 +226,11 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                     )
                     // Paused: the exact frame as a photo, with dots and circling.
                     val f = frame
-                    if (!playing && f != null) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
-                        PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }) { box -> haptics.success(); highlight = box }
+                    if (!playing && f != null) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                        PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }, maxHeight = 2000.dp) { box -> haptics.success(); highlight = box }
                     }
                     val sf = scrubFrame
-                    if (!playing && sf != null && (scrubbing || frameAt != posMs)) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
-                        Image(sf, "Frame under your finger", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)))
-                    }
+                    if (!playing && sf != null && (scrubbing || frameAt != posMs)) Image(sf, "Frame under your finger", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().background(Color.Black))
                     Text(
                         when { playing -> "Drag on the video to seek"; highlight != null -> "Circled part · tap the photo to undo"; found.isNotEmpty() -> "Paused · tap a dot or circle"; else -> "Paused · circle anything" },
                         color = Color.White, fontSize = 13.sp,

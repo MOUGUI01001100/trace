@@ -168,6 +168,7 @@ fun PhotoWithDots(
     highlight: RectF?,
     onClearHighlight: () -> Unit,
     circle: Boolean = true,
+    maxHeight: androidx.compose.ui.unit.Dp = 420.dp,
     onPick: (RectF) -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -244,7 +245,7 @@ fun PhotoWithDots(
         selection = null // the highlight passed in by the app keeps the part outlined
     }
 
-    Box(Modifier.heightIn(max = 420.dp).aspectRatio(ratio)) {
+    Box(Modifier.heightIn(max = maxHeight).aspectRatio(ratio)) {
         Image(
             bitmap = photo.preview,
             contentDescription = "Selected photo",
