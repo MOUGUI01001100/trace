@@ -238,7 +238,12 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
         }
     }
-    var onboarding by remember { mutableStateOf(!prefs.onboarded) }
+    // The welcome screen is for brand-new users only: anyone with searches or saved pages has used Trace already.
+    var onboarding by remember {
+        val used = Store.history.isNotEmpty() || Store.favorites.isNotEmpty()
+        if (used && !prefs.onboarded) prefs.onboarded = true
+        mutableStateOf(!prefs.onboarded)
+    }
     var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
