@@ -229,11 +229,7 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
         HomeNotices(s, act, showClip = false)
         Box {
             PhotoPanel(s, act, shape = RoundedCornerShape(28.dp), minHeight = 360.dp, background = cs.surfaceContainer)
-            if (!s.busy) Box(
-                Modifier.align(Alignment.TopEnd).padding(12.dp).size(36.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f))
-                    .clickable(onClickLabel = "Remove") { haptics.tap(); act.clear() },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Close, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp)) }
+            // The photo panel has its own ✕ (top right), so no second one here.
             if (s.photo != null && !s.busy) Row(
                 Modifier.align(Alignment.BottomStart).padding(12.dp).height(32.dp).clip(CircleShape)
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp),
