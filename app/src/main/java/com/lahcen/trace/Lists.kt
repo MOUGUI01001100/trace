@@ -121,8 +121,10 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
             Empty("No searches yet", "Photos and links you search will show up here.", TraceIcons.History, Modifier.padding(pad))
             return@Scaffold
         }
-        TraceHistoryList(Modifier.padding(pad), onOpen, ::delete) { shareHistory(ctx, it) }
-        return@Scaffold
+        if (Fam == Family.IOS) {
+            GlassHistoryList(Modifier.padding(pad), onOpen, ::delete) { shareHistory(ctx, it) }
+            return@Scaffold
+        }
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
             itemsIndexed(Store.history, key = { _, it -> it.id }) { index, item ->
                 var menu by remember { mutableStateOf(false) }
