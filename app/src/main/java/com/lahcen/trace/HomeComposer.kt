@@ -370,6 +370,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
 /** B3: the ☰ drawer: New search, History, saved collections, recent searches, Settings. */
 @Composable
 private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     ModalDrawerSheet(drawerContainerColor = cs.surfaceContainerLow, drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)) {
@@ -415,7 +416,7 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
                 ) {
                     HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp))
                     Text(itemTitle(item), color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(shortTime(item.time), color = cs.onSurfaceVariant, fontSize = 12.sp)
+                    Text(shortTime(ctx, item.time), color = cs.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }
@@ -423,9 +424,10 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
     }
 }
 
-private fun shortTime(t: Long): String =
-    if (DateUtils.isToday(t)) DateUtils.formatDateTime(null, t, DateUtils.FORMAT_SHOW_TIME)
-    else DateUtils.formatDateTime(null, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+/** "2:14 PM" today, "Dec 17" before. (DateUtils needs a real Context here: null crashes.) */
+private fun shortTime(ctx: android.content.Context, t: Long): String =
+    if (DateUtils.isToday(t)) DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_TIME)
+    else DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
 
 /** B4: "Search with": copied image (if any), screenshot, video frame, several photos, image link. */
 @OptIn(ExperimentalMaterial3Api::class)
