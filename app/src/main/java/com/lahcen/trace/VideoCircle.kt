@@ -1,0 +1,311 @@
+package com.lahcen.trace
+
+import android.graphics.Bitmap
+import android.graphics.RectF
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.net.Uri
+import android.widget.VideoView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * A video on the circle screen. Playing: pause button, filmstrip, drag on the video to seek.
+ * Paused: ‹ › frame steps, "Clear moments" (the sharpest frames), object dots, and circling,
+ * exactly like a photo. Search sends the whole paused frame or just the circled part.
+ */
+@Composable
+fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val lock = remember { Mutex() }
+    val retriever = remember(uri) { MediaMetadataRetriever() }
+    val failed = remember(retriever) { runCatching { retriever.setDataSource(ctx, uri) }.isFailure }
+    DisposableEffect(retriever) { onDispose { runCatching { retriever.release() } } }
+    val durationMs = remember(retriever) {
+        runCatching { retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() }.getOrNull() ?: 0L
+    }
+    // One frame's length, for the ‹ › buttons (falls back to 30 fps).
+    val stepMs = remember(retriever) {
+        val count = runCatching { retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLong() }.getOrNull()
+        if (count != null && count > 0 && durationMs > 0) (durationMs / count).coerceIn(10, 200) else 33L
+    }
+
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var posMs by remember { mutableFloatStateOf(0f) }
+    var frame by remember { mutableStateOf<Query.Photo?>(null) }
+    var found by remember { mutableStateOf<List<Found>>(emptyList()) }
+    var highlight by remember { mutableStateOf<RectF?>(null) }
+    var strip by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
+    var moments by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun grab(ms: Long, maxSide: Int = 1600): Bitmap? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            runCatching { retriever.getScaledFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST, maxSide, maxSide) }.getOrNull()
+        }
+    }
+
+    // The paused frame: shown as a photo you can circle, with object dots.
+    LaunchedEffect(playing, posMs, failed) {
+        if (failed || playing) return@LaunchedEffect
+        delay(90)
+        val bmp = grab(posMs.toLong()) ?: return@LaunchedEffect
+        val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
+        frame = p
+        highlight = null
+        found = if (Remote.config.feature("objectDots")) runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5) else emptyList()
+    }
+    // Filmstrip thumbnails, then the clearest moments (sharpest frames, spread out over the video).
+    LaunchedEffect(failed, durationMs) {
+        if (failed || durationMs <= 0) return@LaunchedEffect
+        val thumbs = (0 until 8).mapNotNull { i -> grab(durationMs * (2 * i + 1) / 16, 160)?.asImageBitmap() }
+        strip = thumbs
+        val samples = (0 until 16).mapNotNull { i ->
+            val t = durationMs * (2 * i + 1) / 32
+            grab(t, 120)?.let { t to sharpness(it) }
+        }
+        val picked = mutableListOf<Long>()
+        samples.sortedByDescending { it.second }.forEach { (t, _) ->
+            if (picked.size < 4 && picked.none { kotlin.math.abs(it - t) < durationMs / 8 }) picked.add(t)
+        }
+        moments = picked.sorted()
+    }
+    // Keep the time in step while the video plays.
+    LaunchedEffect(playing) {
+        while (playing && isActive) {
+            player?.let { runCatching { posMs = it.currentPosition.toFloat() } }
+            delay(100)
+        }
+    }
+
+    fun seekTo(ms: Float, pause: Boolean = true) {
+        val v = ms.coerceIn(0f, durationMs.toFloat())
+        posMs = v
+        runCatching { player?.seekTo(v.toLong(), MediaPlayer.SEEK_CLOSEST) }
+        if (pause && playing) { runCatching { player?.pause() }; playing = false }
+    }
+    fun togglePlay() {
+        val p = player ?: return
+        haptics.tap()
+        if (playing) { runCatching { p.pause() }; playing = false; posMs = p.currentPosition.toFloat() }
+        else { highlight = null; runCatching { p.start() }; playing = true }
+    }
+
+    Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
+        ScreenBar("Circle what to search", onCancel)
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            when {
+                failed -> Text("Couldn't open this video", color = cs.onSurfaceVariant)
+                else -> {
+                    // The real video (kept alive underneath so play resumes at once).
+                    AndroidView(
+                        factory = { c ->
+                            VideoView(c).apply {
+                                setVideoURI(uri)
+                                setOnPreparedListener { mp -> player = mp; mp.isLooping = false; mp.seekTo(0, MediaPlayer.SEEK_CLOSEST) }
+                                setOnCompletionListener { playing = false }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(26.dp))
+                            .pointerInput(Unit) {
+                                // Playing: drag left/right on the video to move in time; tap to pause.
+                                detectHorizontalDragGestures { change, dx ->
+                                    change.consume()
+                                    if (durationMs > 0) seekTo(posMs + dx / size.width * durationMs * 0.5f, pause = false)
+                                }
+                            }
+                            .pointerInput(Unit) { detectTapGestures { togglePlay() } },
+                    )
+                    // Paused: the exact frame as a photo, with dots and circling.
+                    val f = frame
+                    if (!playing && f != null) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
+                        PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }) { box -> haptics.success(); highlight = box }
+                    }
+                    Text(
+                        when { playing -> "Drag on the video to seek"; highlight != null -> "Circled part · tap the photo to undo"; found.isNotEmpty() -> "Paused · tap a dot or circle"; else -> "Paused · circle anything" },
+                        color = Color.White, fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+        if (!failed) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!playing) RoundIcon(LineIcons.ChevronLeft, "Back one frame") { haptics.tick(); seekTo(posMs - stepMs) }
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClickLabel = if (playing) "Pause" else "Play") { togglePlay() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (playing) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
+                        Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
+                    } else Text("▶", color = cs.onSurface, fontSize = 18.sp)
+                }
+                if (!playing) RoundIcon(LineIcons.ChevronRight, "Forward one frame") { haptics.tick(); seekTo(posMs + stepMs) }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(timeLabel(posMs.toLong(), precise = !playing), color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("of " + timeLabel(durationMs, precise = false), color = cs.onSurfaceVariant, fontSize = 12.sp)
+                }
+            }
+            // Filmstrip: tap or drag along it; the white frame shows where you are. Dots mark the clear moments.
+            BoxWithConstraints(Modifier.padding(top = 18.dp).fillMaxWidth().height(64.dp)) {
+                val w = constraints.maxWidth.toFloat()
+                val density = LocalDensity.current
+                fun at(x: Float) { if (durationMs > 0) seekTo(x / w * durationMs) }
+                Row(
+                    Modifier.padding(top = 8.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh)
+                        .pointerInput(w) { detectTapGestures { haptics.tick(); at(it.x) } }
+                        .pointerInput(w) { detectHorizontalDragGestures { change, _ -> change.consume(); at(change.position.x) } },
+                ) {
+                    strip.forEach { t -> Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
+                }
+                moments.forEach { m ->
+                    val x = with(density) { (m.toFloat() / durationMs * w).toDp() }
+                    Box(Modifier.offset(x = x - 3.dp).size(6.dp).clip(CircleShape).background(cs.onSurfaceVariant))
+                }
+                val fx = with(density) { ((posMs / durationMs.coerceAtLeast(1)) * w).toDp() }
+                Box(
+                    Modifier.offset(x = (fx - 22.dp).coerceAtLeast(0.dp), y = 2.dp).width(44.dp).height(62.dp)
+                        .clip(RoundedCornerShape(12.dp)).border(3.dp, Color.White, RoundedCornerShape(12.dp)),
+                )
+            }
+            // Clear moments: jump to the sharpest frames (only while paused).
+            if (!playing && moments.isNotEmpty()) Row(
+                Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Clear moments", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                moments.forEach { m ->
+                    val on = kotlin.math.abs(m - posMs.toLong()) < stepMs * 2
+                    Box(
+                        Modifier.height(32.dp).clip(CircleShape)
+                            .then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, cs.outlineVariant, CircleShape))
+                            .clickable(onClickLabel = "Go to ${timeLabel(m, false)}") { haptics.tick(); seekTo(m.toFloat()) }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(timeLabel(m, false), color = if (on) cs.surface else cs.onSurface, fontSize = 13.sp) }
+                }
+            }
+        }
+        // The white button: pause first, then search the frame or the circled part.
+        val f = frame
+        Row(
+            Modifier.padding(16.dp).fillMaxWidth().height(56.dp).clip(CircleShape)
+                .background(if (failed || busy) cs.surfaceContainerHighest else cs.onSurface)
+                .clickable(enabled = !failed && !busy) {
+                    if (playing || f == null) { togglePlay(); return@clickable }
+                    haptics.success()
+                    busy = true
+                    scope.launch {
+                        val bmp = withContext(Dispatchers.Default) { highlight?.let { cropTo(f.bitmap, it) } ?: f.bitmap }
+                        busy = false
+                        onSearch(bmp)
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(LineIcons.Search, null, tint = cs.surface, modifier = Modifier.size(20.dp))
+            Text(
+                when { playing -> "Pause to circle"; highlight != null -> "Search circled part"; else -> "Search whole frame" },
+                color = cs.surface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape).clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(18.dp)) }
+}
+
+private fun timeLabel(ms: Long, precise: Boolean): String {
+    val s = ms / 1000
+    val base = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    return if (precise) base + "." + ((ms % 1000) / 10).toString().padStart(2, '0') else base
+}
+
+/** How sharp a small frame is (variance of a simple edge filter); blurry frames score low. */
+private fun sharpness(b: Bitmap): Double {
+    val w = b.width
+    val h = b.height
+    if (w < 3 || h < 3) return 0.0
+    val px = IntArray(w * h)
+    b.getPixels(px, 0, w, 0, 0, w, h)
+    val g = IntArray(px.size) { val c = px[it]; ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10 }
+    var sum = 0.0
+    var sq = 0.0
+    var n = 0
+    for (y in 1 until h - 1) for (x in 1 until w - 1) {
+        val i = y * w + x
+        val l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]
+        sum += l; sq += l.toDouble() * l; n++
+    }
+    val mean = sum / n
+    return sq / n - mean * mean
+}

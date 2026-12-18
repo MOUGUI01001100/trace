@@ -509,7 +509,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     }
                 },
             )
-            is Screen.VideoFrame -> VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
+            is Screen.VideoFrame -> if (Remote.config.feature("videoAllInOne", true)) VideoCircleScreen(screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) })
+                else VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
             Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
             is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })
             Screen.History -> HistoryScreen(
