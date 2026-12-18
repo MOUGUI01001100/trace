@@ -92,6 +92,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     }
 
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember { mutableStateOf(false) }
     // The video's shape (after rotation), so the box matches it exactly.
     val videoRatio = remember(retriever) {
         runCatching {
@@ -127,7 +128,6 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         }
         onDispose { player = null; runCatching { mp.release() }; surface?.release() }
     }
-    var playing by remember { mutableStateOf(false) }
     var posMs by remember { mutableFloatStateOf(0f) }
     var frame by remember { mutableStateOf<Query.Photo?>(null) }
     var found by remember { mutableStateOf<List<Found>>(emptyList()) }
