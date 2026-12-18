@@ -80,7 +80,8 @@
     "engineToggles": true,
     "resultsOverview": true,
     "overviewActions": false,
-    "circleAutoSearch": false
+    "circleAutoSearch": false,
+    "newSearchButton": false
   },
   "banner": {
     "id": "",
