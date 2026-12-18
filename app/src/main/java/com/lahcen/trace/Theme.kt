@@ -81,6 +81,7 @@ object Palette {
     }
 
     fun load(prefs: Prefs) {
+        DockStyles.current = prefs.dockStyle.takeIf { it in DockStyles.names.indices } ?: DockStyles.DEFAULT
         mode = prefs.themeMode
         useWallpaper = prefs.wallpaperColors
         style = prefs.appStyle

@@ -159,7 +159,13 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
             }
-            if (active) ComposerReadyDock(s, act) else ComposerDock(act, ui, onMore = { haptics.tap(); sheet = true })
+            if (active) ComposerReadyDock(s, act)
+            else if (DockStyles.current == 0) ComposerDock(act, ui, onMore = { haptics.tap(); sheet = true })
+            else TraceDock(
+                DockStyles.current,
+                onCamera = { haptics.tap(); act.camera() }, onPhotos = { haptics.success(); act.gallery() },
+                onMore = { haptics.tap(); sheet = true }, onLink = { haptics.success(); act.link(it) },
+            )
         }
     }
     if (sheet) ComposerMoreSheet(s, act, ui) { sheet = false }
