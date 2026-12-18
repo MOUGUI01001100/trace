@@ -321,6 +321,16 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
+    // A new screenshot or copied image: open it straight on "Circle what to search" (features.clipAutoOpen).
+    LaunchedEffect(clip.value) {
+        val c = clip.value as? ClipOffer.Image ?: return@LaunchedEffect
+        if (!Remote.config.feature("clipAutoOpen", true)) return@LaunchedEffect
+        if (stack.lastOrNull() != Screen.Home) return@LaunchedEffect
+        clip.value = null
+        Finder.open = false
+        usePhoto(c.uri, After.NOTHING)
+    }
+
     // Saved pages reopen inside the app: the saved photo is searched again on the same engine.
     Favorites.reopen = { fav ->
         scope.launch {
