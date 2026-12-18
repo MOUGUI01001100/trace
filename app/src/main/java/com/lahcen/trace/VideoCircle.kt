@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,41 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     }
 
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    // The video's shape (after rotation), so the box matches it exactly.
+    val videoRatio = remember(retriever) {
+        runCatching {
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toFloat()
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toFloat()
+            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (rot % 180 != 0) h / w else w / h
+        }.getOrNull()?.takeIf { it > 0f } ?: (9f / 16f)
+    }
+    // Played on a TextureView (not a VideoView): it is clipped and layered like any other view.
+    val texture = remember { android.view.TextureView(ctx) }
+    DisposableEffect(uri) {
+        val mp = MediaPlayer()
+        var surface: android.view.Surface? = null
+        fun attach(st: android.graphics.SurfaceTexture) {
+            surface?.release()
+            surface = android.view.Surface(st).also { runCatching { mp.setSurface(it) } }
+        }
+        texture.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) = attach(st)
+            override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+            override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                runCatching { mp.setSurface(null) }; surface?.release(); surface = null; return true
+            }
+            override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+        }
+        texture.surfaceTexture?.let { attach(it) }
+        runCatching {
+            mp.setDataSource(ctx, uri)
+            mp.setOnPreparedListener { it.seekTo(0, MediaPlayer.SEEK_CLOSEST); player = it }
+            mp.setOnCompletionListener { playing = false }
+            mp.prepareAsync()
+        }
+        onDispose { player = null; runCatching { mp.release() }; surface?.release() }
+    }
     var playing by remember { mutableStateOf(false) }
     var posMs by remember { mutableFloatStateOf(0f) }
     var frame by remember { mutableStateOf<Query.Photo?>(null) }
@@ -101,7 +137,6 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     var busy by remember { mutableStateOf(false) }
     // Dragging along the filmstrip: a quick preview of the frame under your finger, updated as you move.
     var scrubbing by remember { mutableStateOf(false) }
-    var scrubFrame by remember { mutableStateOf<ImageBitmap?>(null) }
     var frameAt by remember { mutableFloatStateOf(-1f) } // the time of the frame now shown as a photo
 
     suspend fun grab(ms: Long, maxSide: Int = 1600, option: Int = MediaMetadataRetriever.OPTION_CLOSEST): Bitmap? = withContext(Dispatchers.IO) {
@@ -109,34 +144,46 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
             runCatching { retriever.getScaledFrameAtTime(ms * 1000, option, maxSide, maxSide) }.getOrNull()
         }
     }
+    // A second reader just for the filmstrip and clear moments, so the paused frame never waits behind them.
+    val bg = remember(uri) { MediaMetadataRetriever().also { r -> runCatching { r.setDataSource(ctx, uri) } } }
+    DisposableEffect(bg) { onDispose { runCatching { bg.release() } } }
+    val bgLock = remember { Mutex() }
+    suspend fun grabBg(ms: Long, maxSide: Int): Bitmap? = withContext(Dispatchers.IO) {
+        bgLock.withLock { runCatching { bg.getScaledFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxSide, maxSide) }.getOrNull() }
+    }
 
-    // Live scrub preview: small and from the nearest keyframe while moving (fast), sharpened once you stop.
-    LaunchedEffect(posMs, scrubbing) {
-        if (!scrubbing || failed) return@LaunchedEffect
-        grab(posMs.toLong(), 640, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { scrubFrame = it.asImageBitmap() }
-        delay(140) // finger resting: show the exact frame
-        grab(posMs.toLong(), 640)?.let { scrubFrame = it.asImageBitmap() }
+    // Dragging the filmstrip: the real video seeks to the latest finger position about 20 times a second,
+    // so the picture follows smoothly (old requests are skipped, never queued).
+    LaunchedEffect(scrubbing) {
+        if (!scrubbing) return@LaunchedEffect
+        var last = -1f
+        while (isActive && scrubbing) {
+            val t = posMs
+            if (t != last) { last = t; runCatching { player?.seekTo(t.toLong(), MediaPlayer.SEEK_CLOSEST) } }
+            delay(50)
+        }
     }
 
     // The paused frame: shown as a photo you can circle, with object dots.
-    LaunchedEffect(playing, posMs, failed) {
+    LaunchedEffect(playing, posMs, failed, scrubbing) {
         if (failed || playing || scrubbing) return@LaunchedEffect
-        delay(90)
-        val bmp = grab(posMs.toLong()) ?: return@LaunchedEffect
+        delay(120)
+        val at = posMs
+        val bmp = grab(at.toLong()) ?: return@LaunchedEffect
         val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
         frame = p
-        frameAt = posMs
+        frameAt = at
         highlight = null
         found = if (Remote.config.feature("objectDots")) runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5) else emptyList()
     }
     // Filmstrip thumbnails, then the clearest moments (sharpest frames, spread out over the video).
     LaunchedEffect(failed, durationMs) {
         if (failed || durationMs <= 0) return@LaunchedEffect
-        val thumbs = (0 until 8).mapNotNull { i -> grab(durationMs * (2 * i + 1) / 16, 160)?.asImageBitmap() }
+        val thumbs = (0 until 8).mapNotNull { i -> grabBg(durationMs * (2 * i + 1) / 16, 160)?.asImageBitmap() }
         strip = thumbs
         val samples = (0 until 16).mapNotNull { i ->
             val t = durationMs * (2 * i + 1) / 32
-            grab(t, 120)?.let { t to sharpness(it) }
+            grabBg(t, 120)?.let { t to sharpness(it) }
         }
         val picked = mutableListOf<Long>()
         samples.sortedByDescending { it.second }.forEach { (t, _) ->
@@ -154,9 +201,8 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
 
     fun seekTo(ms: Float, pause: Boolean = true) {
         val v = ms.coerceIn(0f, durationMs.toFloat())
-        if (!scrubbing) scrubFrame = null // ‹ › and chips: don't flash an old preview
         posMs = v
-        runCatching { player?.seekTo(v.toLong(), MediaPlayer.SEEK_CLOSEST) }
+        if (!scrubbing) runCatching { player?.seekTo(v.toLong(), MediaPlayer.SEEK_CLOSEST) } // while scrubbing the loop above seeks
         if (pause && playing) { runCatching { player?.pause() }; playing = false }
     }
     fun togglePlay() {
@@ -171,17 +217,14 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             when {
                 failed -> Text("Couldn't open this video", color = cs.onSurfaceVariant)
-                else -> {
-                    // The real video (kept alive underneath so play resumes at once).
+                else -> Box(
+                    // One box with the video's exact shape: the playing video, the scrub preview and the paused
+                    // frame all fill it, so nothing jumps or peeks out at the sides.
+                    Modifier.aspectRatio(videoRatio, matchHeightConstraintsFirst = videoRatio < 1f).clip(RoundedCornerShape(22.dp)).background(Color.Black),
+                ) {
                     AndroidView(
-                        factory = { c ->
-                            VideoView(c).apply {
-                                setVideoURI(uri)
-                                setOnPreparedListener { mp -> player = mp; mp.isLooping = false; mp.seekTo(0, MediaPlayer.SEEK_CLOSEST) }
-                                setOnCompletionListener { playing = false }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(26.dp))
+                        factory = { texture },
+                        modifier = Modifier.fillMaxSize()
                             .pointerInput(Unit) {
                                 // Playing: drag left/right on the video to move in time; tap to pause.
                                 detectHorizontalDragGestures { change, dx ->
@@ -193,12 +236,8 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                     )
                     // Paused: the exact frame as a photo, with dots and circling.
                     val f = frame
-                    if (!playing && f != null) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
-                        PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }) { box -> haptics.success(); highlight = box }
-                    }
-                    val sf = scrubFrame
-                    if (!playing && sf != null && (scrubbing || frameAt != posMs)) Box(Modifier.fillMaxSize().background(cs.surface), contentAlignment = Alignment.Center) {
-                        Image(sf, "Frame under your finger", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)))
+                    if (!playing && !scrubbing && f != null && frameAt == posMs) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                        PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }, maxHeight = 2000.dp) { box -> haptics.success(); highlight = box }
                     }
                     Text(
                         when { playing -> "Drag on the video to seek"; highlight != null -> "Circled part · tap the photo to undo"; found.isNotEmpty() -> "Paused · tap a dot or circle"; else -> "Paused · circle anything" },
@@ -244,10 +283,6 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                         },
                 ) {
                     strip.forEach { t -> Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
-                }
-                moments.forEach { m ->
-                    val x = with(density) { (m.toFloat() / durationMs * w).toDp() }
-                    Box(Modifier.offset(x = x - 3.dp).size(6.dp).clip(CircleShape).background(cs.onSurfaceVariant))
                 }
                 val fx = with(density) { ((posMs / durationMs.coerceAtLeast(1)) * w).toDp() }
                 Box(

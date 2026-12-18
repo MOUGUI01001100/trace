@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
@@ -136,6 +137,22 @@ fun ResultsScreen(
         start(wv, e, query, webScope, upload)
     }
 
+    // Native results (beta): what was read from each engine's page, and whether its full page is showing.
+    val nativeOn = remember { prefs.nativeResults }
+    val native = remember { mutableStateMapOf<Engine, List<NativeItem>>() }
+    val showWeb = remember { mutableStateMapOf<Engine, Boolean>() }
+    fun readNative(e: Engine) {
+        if (!nativeOn) return
+        uiScope.launch {
+            // Read twice: once the page is up, and again after its pictures have loaded in.
+            for (wait in listOf(1500L, 3500L)) {
+                delay(wait)
+                val wv = views[e] ?: return@launch
+                extractNative(wv) { list -> if (list.size >= (native[e]?.size ?: 0)) native[e] = list }
+            }
+        }
+    }
+
     fun holderFor(e: Engine): SwipeRefreshLayout = holders.getOrPut(e) {
         val events = PageEvents(
             onProgress = { p ->
@@ -144,6 +161,7 @@ fun ResultsScreen(
             },
             onReady = {
                 if (e !in ready) ready.add(e)
+                if (showWeb[e] != true) readNative(e)
                 if (!celebrated && e == engines[pager.currentPage]) { celebrated = true; haptics.success() }
             },
             onRetry = { restart(e) },
@@ -187,6 +205,11 @@ fun ResultsScreen(
         val wv = views[engine]
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
     }
+    // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
+    BackHandler(enabled = nativeOn && showWeb[engine] == true) {
+        val wv = views[engine]
+        if (wv != null && canGoBackSafely(wv) && wv.copyBackForwardList().currentIndex > 1) wv.goBack() else showWeb[engine] = false
+    }
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
@@ -207,15 +230,26 @@ fun ResultsScreen(
                         val sessionOnly = photoQ != null // Bing's link also turns into a plain text search in a browser
                         // Order by use: open elsewhere · share · copy text · search again.
                         if (sessionOnly && photoQ != null) {
-                            val (appName, pkgs) = when (engine) {
-                                Engine.GOOGLE -> "Google" to listOf("com.google.android.googlequicksearchbox", "com.google.ar.lens")
-                                Engine.BING -> "Bing" to listOf("com.microsoft.bing", "com.microsoft.emmx")
-                                else -> "Yandex" to listOf("com.yandex.searchapp", "ru.yandex.searchplugin", "com.yandex.browser")
+                            // A link that works in any browser: Yandex's own results address, and for Google and Bing
+                            // a search by the public copy of the photo (the one Yandex hosts).
+                            fun withBrowserLink(action: (String) -> Unit) {
+                                val up = upload ?: return
+                                uiScope.launch {
+                                    val link = runCatching {
+                                        val u = up.get()
+                                        when (engine) {
+                                            Engine.YANDEX -> u.resultsUrl
+                                            Engine.SOURCES -> u.sourcesUrl
+                                            else -> u.imageUrl?.let { engine.linkSearch(it) }
+                                        }
+                                    }.getOrNull()
+                                    if (link != null) action(link)
+                                    else Toast.makeText(ctx, "Couldn't make a link for this search", Toast.LENGTH_SHORT).show()
+                                }
                             }
-                            add(MenuEntry("Open in $appName app", LineIcons.Link) {
-                                if (!sendPhoto(ctx, photoQ, pkgs)) Toast.makeText(ctx, "The $appName app isn't installed. These results only open inside Trace.", Toast.LENGTH_LONG).show()
-                            })
-                            add(MenuEntry("Share photo", LineIcons.Share) { sendPhoto(ctx, photoQ, emptyList()) })
+                            add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
+                            add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
+                            add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
                         } else {
                             add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
                             add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
@@ -276,6 +310,14 @@ fun ResultsScreen(
                 if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
                     if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
                     else ResultsSkeleton(e.title)
+                }
+                if (nativeOn && showWeb[e] != true) {
+                    val ua = remember { browserUserAgent(ctx) }
+                    NativeResultsView(
+                        e, native[e], ua,
+                        onOpenFull = { showWeb[e] = true },
+                        onOpenItem = { item -> showWeb[e] = true; views[e]?.loadUrl(item.href) },
+                    )
                 }
             }
         }
