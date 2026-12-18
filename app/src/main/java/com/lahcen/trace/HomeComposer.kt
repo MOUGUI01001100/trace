@@ -412,21 +412,33 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
     val ctx = LocalContext.current
     val needle = q.trim().lowercase()
     fun hit(vararg texts: String?) = needle.isEmpty() || texts.any { it?.lowercase()?.contains(needle) == true }
-    ModalDrawerSheet(drawerContainerColor = cs.surface, drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)) {
+    var savedOpen by rememberSaveable { mutableStateOf(true) }
+    val sheetShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+    ModalDrawerSheet(
+        drawerContainerColor = cs.surface, drawerShape = sheetShape,
+        modifier = Modifier.border(1.dp, cs.outlineVariant, sheetShape),
+    ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             val favs = Store.favorites.filter { hit(it.title, it.collection, it.url) }
             val recents = Store.history.filter { hit(itemTitle(it), it.link) }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 item {
-                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 26.sp, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 14.dp))
+                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, modifier = Modifier.padding(start = 12.dp, top = 22.dp, bottom = 18.dp))
                 }
                 if (needle.isEmpty()) {
                     if (favs.isNotEmpty()) {
-                        item { DrawerHeader("Saved") }
-                        favs.groupBy { it.collection }.forEach { (name, list) ->
+                        // Like Claude's "Pinned": a header you can fold, rows with a line icon.
+                        item {
+                            DrawerHeader("Saved") {
+                                Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = if (savedOpen) "Fold" else "Unfold") { haptics.tick(); savedOpen = !savedOpen }, contentAlignment = Alignment.Center) {
+                                    Icon(if (savedOpen) LineIcons.ChevronUp else LineIcons.ChevronDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                        if (savedOpen) favs.groupBy { it.collection }.forEach { (name, list) ->
                             item(key = "c_$name") {
-                                DrawerRow(name, onClick = { haptics.tap(); close(); act.favorites() }, lead = { FavoriteThumb(list.first(), Modifier.size(26.dp), RoundedCornerShape(8.dp)) }) {
-                                    Text("${list.size}", color = cs.onSurfaceVariant, fontSize = 14.sp)
+                                DrawerRow(name, onClick = { haptics.tap(); close(); act.favorites() }, lead = { Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) }) {
+                                    Text("${list.size}", color = cs.onSurfaceVariant, fontSize = 15.sp)
                                 }
                             }
                         }
@@ -434,12 +446,13 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
                 } else if (favs.isNotEmpty()) {
                     item { DrawerHeader("Saved pages") }
                     items(favs.take(20), key = { "f_" + it.id }) { fav ->
-                        DrawerRow(fav.title, onClick = { haptics.tap(); close(); openInBrowser(ctx, fav.url) }, lead = { FavoriteThumb(fav, Modifier.size(26.dp), RoundedCornerShape(8.dp)) })
+                        DrawerRow(fav.title, onClick = { haptics.tap(); close(); openInBrowser(ctx, fav.url) }, lead = { Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) })
                     }
                 }
                 if (recents.isNotEmpty()) item { DrawerHeader("Recents") }
                 items(recents.take(if (needle.isEmpty()) 25 else 50), key = { it.id }) { item ->
-                    DrawerRow(itemTitle(item), onClick = { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(26.dp), RoundedCornerShape(8.dp)) })
+                    // Text only, like Claude's recent chats.
+                    DrawerRow(itemTitle(item), onClick = { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = null)
                 }
                 if (needle.isEmpty() && Store.history.size > 25) item {
                     Text(
@@ -463,11 +476,11 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
             // Bottom bar, like Claude's sidebar: settings · search · new. While searching, the field takes the row.
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!searching) Box(
-                    Modifier.padding(end = 10.dp).size(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh).clickable(onClickLabel = "Settings") { haptics.tap(); close(); act.settings() },
+                    Modifier.padding(end = 10.dp).size(54.dp).clip(CircleShape).background(cs.surfaceContainer).border(1.dp, cs.surfaceContainerHighest, CircleShape).clickable(onClickLabel = "Settings") { haptics.tap(); close(); act.settings() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LineIcons.Settings, "Settings", tint = cs.onSurface) }
                 Row(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
+                    Modifier.weight(1f).height(54.dp).clip(CircleShape).background(cs.surfaceContainer).border(1.dp, cs.surfaceContainerHighest, CircleShape)
                         .clickable(enabled = !searching, onClickLabel = "Search your searches") { haptics.tap(); searching = true }
                         .padding(start = 18.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -489,7 +502,7 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
                     } else Text("Search", color = cs.onSurfaceVariant, fontSize = 17.sp)
                 }
                 if (!searching) Box(
-                    Modifier.padding(start = 10.dp).size(52.dp).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = "New search") { haptics.tap(); close(); act.clear() },
+                    Modifier.padding(start = 10.dp).size(54.dp).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = "New search") { haptics.tap(); close(); act.clear() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LineIcons.Plus, "New search", tint = cs.surface, modifier = Modifier.size(28.dp)) }
             }
@@ -498,18 +511,22 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
 }
 
 @Composable
-private fun DrawerHeader(text: String) {
-    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 6.dp))
+private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 22.dp, bottom = 6.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        trail?.invoke()
+    }
 }
 
+/** A sidebar row as in Claude: roomy, 17sp, optional line icon on the left. */
 @Composable
-private fun DrawerRow(text: String, onClick: () -> Unit, lead: @Composable () -> Unit, trail: (@Composable () -> Unit)? = null) {
+private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, trail: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        lead()
-        Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 16.dp))
+        if (lead != null) { lead(); Spacer(Modifier.width(18.dp)) }
+        Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trail?.invoke()
     }
 }
