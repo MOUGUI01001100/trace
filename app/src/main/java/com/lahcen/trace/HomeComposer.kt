@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -355,45 +356,81 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
     // Tap an engine to leave it out of this search (at least one stays on). Settings sets the defaults.
     var off by remember(s.query) { mutableStateOf(emptySet<Engine>()) }
     val engines = all.filter { it !in off }
-    Column(Modifier.dock().padding(12.dp)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            all.forEach { e ->
-                val on = e !in off
-                Row(
-                    Modifier.height(36.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (on) cs.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
-                        .border(1.dp, if (on) androidx.compose.ui.graphics.Color.Transparent else cs.outlineVariant, RoundedCornerShape(12.dp))
-                        .clickable(onClickLabel = if (on) "Leave out ${e.title}" else "Use ${e.title}") {
-                            if (on && engines.size == 1) return@clickable // keep at least one
-                            haptics.tick(); off = if (on) off + e else off - e
+    var picker by remember { mutableStateOf(false) }
+    // Concept 2: an engine stack ("G B Y S · 3 of 4 ⌄") that opens the engine picker, and a white Search pill.
+    Row(Modifier.dock().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box {
+            Row(
+                Modifier.height(56.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                    .clickable(onClickLabel = "Choose engines") { haptics.tick(); picker = true }
+                    .padding(start = 12.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Overlapping round badges, each 21dp to the right of the one before; left ones sit on top.
+                Box(Modifier.width((30 + 21 * (all.size - 1)).dp).height(30.dp)) {
+                    all.forEachIndexed { i, e ->
+                        val on = e !in off
+                        Box(
+                            Modifier.offset(x = (21 * i).dp).zIndex((all.size - i).toFloat())
+                                .size(30.dp).clip(CircleShape).background(cs.surfaceContainerHigh).padding(2.dp).clip(CircleShape)
+                                .background(if (on) engineTint(e) else cs.surfaceContainerHigh)
+                                .then(if (on) Modifier else Modifier.border(1.dp, cs.outline, CircleShape)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(e.title.take(1), color = if (on) androidx.compose.ui.graphics.Color(0xFF111111) else cs.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
-                        .graphicsLayer { alpha = if (on) 1f else 0.5f }
-                        .padding(start = 6.dp, end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    }
+                }
+                Text("${engines.size} of ${all.size}", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                Icon(LineIcons.ChevronDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp).size(14.dp))
+            }
+            if (picker) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.ui.window.Popup(
+                    alignment = Alignment.BottomStart,
+                    offset = with(d) { androidx.compose.ui.unit.IntOffset(0, -66.dp.roundToPx()) },
+                    onDismissRequest = { picker = false },
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = true),
                 ) {
-                    EngineBadge(e)
-                    Text(e.title, color = cs.onSurface, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
-                    if (!on) Icon(LineIcons.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                    Column(
+                        Modifier.widthIn(min = 230.dp).shadow(16.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+                            .background(DialogBg).padding(vertical = 8.dp),
+                    ) {
+                        Text("Search with", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 6.dp))
+                        all.forEach { e ->
+                            val on = e !in off
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                    .clickable(onClickLabel = if (on) "Leave out ${e.title}" else "Use ${e.title}") {
+                                        if (on && engines.size == 1) return@clickable // keep at least one
+                                        haptics.tick(); off = if (on) off + e else off - e
+                                    }
+                                    .padding(horizontal = 20.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                EngineBadge(e)
+                                Text(e.title, color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                                if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
         Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp))
-                .background(if (s.ready) cs.primary else cs.surfaceContainerHighest)
+            Modifier.weight(1f).height(56.dp).clip(CircleShape)
+                .background(if (s.ready) cs.onSurface else cs.surfaceContainerHighest)
                 .clickable(enabled = s.ready, onClickLabel = "Search") {
                     haptics.success(); SearchSession.engines = engines.takeIf { off.isNotEmpty() }; act.search()
                 },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            val c = if (s.ready) cs.onPrimary else cs.onSurfaceVariant
-            Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-            Text(
-                if (s.busy) "Getting the photo ready…" else if (s.highlight != null) tx("searchCircled", "Search circled part") else if (engines.size == 1) "Search ${engines[0].title}" else "Search ${engines.size} engines",
-                color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp),
-            )
+            val c = if (s.ready) cs.surface else cs.onSurfaceVariant
+            if (s.busy) Text("Getting ready…", color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            else {
+                Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
+                Text(tx("searchShort", "Search"), color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+            }
         }
     }
 }
