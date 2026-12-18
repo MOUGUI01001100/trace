@@ -310,7 +310,7 @@ fun LinkField(act: HomeActions, modifier: Modifier = Modifier, placeholder: Stri
 fun LinkDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
     var link by remember { mutableStateOf("") }
     AppDialog(
-        onDismiss = onDismiss, title = "Search an Image Link", confirm = "Search",
+        onDismiss = onDismiss, title = "Search an image link", confirm = "Search",
         onConfirm = { if (link.isNotBlank()) onSearch(link) }, confirmEnabled = link.isNotBlank(),
         message = if (IsIos) "Paste the address of a picture." else null,
     ) {

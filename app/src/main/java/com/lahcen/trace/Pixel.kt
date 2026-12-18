@@ -94,36 +94,24 @@ fun morphShape(progress: Float, fromBumps: Int = 9, fromDepth: Float = 0.08f, to
 /** Material 3 Expressive loading indicator: a shape that keeps morphing and turning. */
 @Composable
 fun MorphLoader(modifier: Modifier = Modifier, size: Dp = 48.dp, color: Color = MaterialTheme.colorScheme.primary) {
-    val tr = rememberInfiniteTransition(label = "morph")
-    val p by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
-    val turn by tr.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "turn")
-    Box(modifier.size(size).rotate(turn).clip(morphShape(p)).background(color))
+    // Calm Claude-style spinner: a thin arc turning.
+    val tr = rememberInfiniteTransition(label = "spin")
+    val turn by tr.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "turn")
+    val stroke = (size.value / 14f).coerceIn(2.5f, 4f)
+    androidx.compose.foundation.Canvas(modifier.size(size * 0.62f).rotate(turn)) {
+        drawArc(color.copy(alpha = 0.18f), 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke.dp.toPx()))
+        drawArc(color, 0f, 90f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke.dp.toPx(), cap = StrokeCap.Round))
+    }
 }
 
 /** Material 3 Expressive wavy progress bar. [progress] null = moving waves without a fill amount. */
 @Composable
 fun WavyProgress(progress: Float?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, track: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-    val tr = rememberInfiniteTransition(label = "wave")
-    val phase by tr.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(900, easing = LinearEasing)), label = "phase")
+    // A thin rounded bar (Claude keeps progress quiet).
     val shown by animateFloatAsState(progress ?: 0.35f, spring(stiffness = Spring.StiffnessLow), label = "fill")
-    Canvas(modifier.fillMaxWidth().height(10.dp)) {
-        val mid = size.height / 2f
-        val amp = size.height * 0.28f
-        val end = size.width * shown.coerceIn(0f, 1f)
-        val wave = Path()
-        var x = 0f
-        val step = 2f
-        wave.moveTo(0f, mid)
-        while (x <= end) {
-            wave.lineTo(x, mid + amp * sin(x / 9.dp.toPx() * 1.0f + phase))
-            x += step
-        }
-        drawPath(wave, color, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
-        val gap = 6.dp.toPx()
-        if (end + gap < size.width) {
-            drawLine(track, Offset(end + gap, mid), Offset(size.width, mid), 4.dp.toPx(), StrokeCap.Round)
-            drawCircle(color, 2.dp.toPx(), Offset(size.width - 2.dp.toPx(), mid))
-        }
+    Box(modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(track))
+        Box(Modifier.fillMaxWidth(shown.coerceIn(0f, 1f)).height(3.dp).clip(CircleShape).background(color))
     }
 }
 

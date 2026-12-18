@@ -1,5 +1,7 @@
 package com.lahcen.trace
 
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -154,9 +156,9 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                         }
                     }
                     AppMenu(menu, { menu = false }, listOf(
-                        MenuEntry("Search Again") { onOpen(item) },
-                        MenuEntry("Share") { shareHistory(ctx, item) },
-                        MenuEntry("Delete", destructive = true) { delete(item) },
+                        MenuEntry("Search again", Icons.Default.Refresh) { onOpen(item) },
+                        MenuEntry("Share", Icons.Default.Share) { shareHistory(ctx, item) },
+                        MenuEntry("Delete", Icons.Default.Delete, destructive = true) { delete(item) },
                     ), Modifier.align(Alignment.TopEnd))
                 }
             }
@@ -225,9 +227,9 @@ fun FavoritesScreen(onBack: () -> Unit) {
                             }
                         }
                         AppMenu(menu, { menu = false }, listOf(
-                            MenuEntry("Open") { openInBrowser(ctx, fav.url) },
-                            MenuEntry("Share Link") { shareLink(ctx, fav.url) },
-                            MenuEntry("Delete", destructive = true) { delete(fav) },
+                            MenuEntry("Open", LineIcons.Link) { openInBrowser(ctx, fav.url) },
+                            MenuEntry("Share link", Icons.Default.Share) { shareLink(ctx, fav.url) },
+                            MenuEntry("Delete", Icons.Default.Delete, destructive = true) { delete(fav) },
                         ), Modifier.align(Alignment.TopEnd))
                     }
                 }
@@ -272,9 +274,8 @@ private fun Modifier.listItemFrame(index: Int, count: Int): Modifier {
     val first = index == 0
     val last = index == count - 1
     if (Pixel) {
-        // Material 3 Expressive segmented list: big outer corners, small inner ones, 2dp gaps.
-        return this.padding(horizontal = 16.dp, vertical = 1.dp).clip(segmentShape(index, count))
-            .background(Palette.pixelScheme?.surfaceContainer ?: Card)
+        // Claude-style list: plain rows on the page, no cards.
+        return this.padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
     }
     return when (Fam) {
         Family.IOS -> {
