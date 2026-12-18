@@ -203,12 +203,15 @@ fun ResultsScreen(
                         // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
                         // links open empty in a browser. For those, hand the photo to the engine's own app instead.
                         val photoQ = query as? Query.Photo
-                        val sessionOnly = photoQ != null && engine != Engine.BING
+                        val sessionOnly = photoQ != null // Bing's link also turns into a plain text search in a browser
                         if (!sessionOnly) add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
                         if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
                         if (sessionOnly && photoQ != null) {
-                            val (appName, pkgs) = if (engine == Engine.GOOGLE) "Google" to listOf("com.google.android.googlequicksearchbox", "com.google.ar.lens")
-                                else "Yandex" to listOf("com.yandex.searchapp", "ru.yandex.searchplugin", "com.yandex.browser")
+                            val (appName, pkgs) = when (engine) {
+                                Engine.GOOGLE -> "Google" to listOf("com.google.android.googlequicksearchbox", "com.google.ar.lens")
+                                Engine.BING -> "Bing" to listOf("com.microsoft.bing", "com.microsoft.emmx")
+                                else -> "Yandex" to listOf("com.yandex.searchapp", "ru.yandex.searchplugin", "com.yandex.browser")
+                            }
                             add(MenuEntry("Open in $appName app", LineIcons.Link) {
                                 if (!sendPhoto(ctx, photoQ, pkgs)) Toast.makeText(ctx, "The $appName app isn't installed. These results only open inside Trace.", Toast.LENGTH_LONG).show()
                             })
