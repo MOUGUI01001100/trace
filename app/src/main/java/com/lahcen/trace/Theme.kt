@@ -65,7 +65,8 @@ object Palette {
         } ?: style.colors(dark)
 
     val wallpaperAccent: Color?
-        get() = if (!useWallpaper || style.alwaysDark || style.pixel) null else if (dark) wallDark else wallLight
+        // Glass styles always use Trace's own tint (the app icon's periwinkle), like iOS apps keep one app colour.
+        get() = if (!useWallpaper || style.alwaysDark || style.pixel || style.family == Family.IOS) null else if (dark) wallDark else wallLight
 
     /** Read the phone's night mode and wallpaper colours (call on start and on config change). */
     fun refresh(ctx: Context) {
@@ -98,7 +99,7 @@ val Ink: Color get() = Palette.colors.ink
 val Muted: Color get() = Palette.colors.muted
 val Accent: Color
     get() = Palette.wallpaperAccent
-        ?: (if (Palette.style.family == Family.IOS) (if (Palette.dark) Remote.config.accentDark else Remote.config.accentLight) else null)
+        ?: (if (Palette.style.family == Family.IOS) (if (Palette.dark) Remote.config.accentDark ?: TraceTintDark else Remote.config.accentLight ?: TraceTintLight) else null)
         ?: Palette.colors.accent
 val OnAccent: Color get() = Palette.colors.onAccent
 /** Translucent bar colour that content scrolls underneath. */
@@ -121,3 +122,7 @@ fun rememberHaptics(): Haptics {
     val view = LocalView.current
     return remember(view) { Haptics(view) }
 }
+
+/** Trace's own colour, taken from the app icon (periwinkle lens): bright on dark, deeper on light. */
+val TraceTintDark = Color(0xFF9DB8FF)
+val TraceTintLight = Color(0xFF3A5FD9)

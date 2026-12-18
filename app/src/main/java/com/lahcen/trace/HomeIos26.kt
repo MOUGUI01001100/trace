@@ -1161,15 +1161,16 @@ private fun PlusButton(c: PlusController, size: Dp = 62.dp, label: String? = nul
                     onDragCancel = { c.hover = -1; c.finger = null },
                 )
             }
-            .liquidGlass(CircleShape)
+            .then(if (label != null) Modifier.shadow(14.dp, CircleShape).clip(CircleShape).background(Accent) else Modifier.liquidGlass(CircleShape))
             .clickable(onClickLabel = if (c.open) "Close menu" else "New search") { haptics.tap(); if (c.open) c.close() else c.open = true }
             .semantics { stateDescription = if (c.open) "Menu open" else "Menu closed" },
         contentAlignment = Alignment.Center,
     ) {
         // While the menu is open, the copy drawn above the dim shows the icon, so there is only ever one.
         Row(Modifier.graphicsLayer { alpha = if (c.open) 0f else 1f }.padding(horizontal = if (label != null) 26.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(rot))
-            if (label != null) { Spacer(Modifier.width(8.dp)); Text(label, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+            val fg = if (label != null) OnTint else Ink
+            Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(rot))
+            if (label != null) { Spacer(Modifier.width(8.dp)); Text(label, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -1181,13 +1182,16 @@ private fun OpenPlusButton(c: PlusController, size: Dp, width: Dp = size) {
     val turn = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(Unit) { turn.animateTo(45f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
     Box(
-        Modifier.width(width).height(size).liquidGlass(CircleShape).clickable(onClickLabel = "Close menu") { haptics.tap(); c.close() },
+        Modifier.width(width).height(size)
+            .then(if (c.label != null) Modifier.shadow(14.dp, CircleShape).clip(CircleShape).background(Accent) else Modifier.liquidGlass(CircleShape))
+            .clickable(onClickLabel = "Close menu") { haptics.tap(); c.close() },
         contentAlignment = Alignment.Center,
     ) {
         val label = c.label
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Add, null, tint = Ink, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(turn.value))
-            if (label != null) { Spacer(Modifier.width(8.dp)); Text("Close", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+            val fg = if (label != null) OnTint else Ink
+            Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(turn.value))
+            if (label != null) { Spacer(Modifier.width(8.dp)); Text("Close", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -1762,7 +1766,7 @@ fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
                                 color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(10.dp))
-                        Text("Search", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        Text("Search", color = OnTint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(CircleShape).background(Accent).clickable { haptics.success(); act.clipSearch() }.padding(horizontal = 16.dp, vertical = 8.dp))
                     }
                 }
@@ -1942,3 +1946,7 @@ private fun plusMenuPadding(c: PlusController, root: androidx.compose.ui.unit.In
     val d = androidx.compose.ui.platform.LocalDensity.current
     return with(d) { Modifier.padding(end = (root.width - a.right).coerceAtLeast(0f).toDp(), bottom = (root.height - a.top).coerceAtLeast(0f).toDp() + 12.dp) }
 }
+
+
+/** Text and icons on Trace's tint: near-black on the light periwinkle (dark mode), white on the deeper one (light mode). */
+private val OnTint: Color get() = if (Palette.dark) Color(0xFF0B1230) else Color.White
