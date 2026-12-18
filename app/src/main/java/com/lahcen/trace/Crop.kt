@@ -324,7 +324,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                 },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(LineIcons.Search, null, tint = cs.surface, modifier = Modifier.size(20.dp))
+            Icon(if (actionLabel.startsWith("Search")) LineIcons.Search else LineIcons.Check, null, tint = cs.surface, modifier = Modifier.size(20.dp))
             Text(actionLabel, color = cs.surface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
         }
     }
