@@ -41,6 +41,8 @@ object Batch {
     var index by mutableIntStateOf(0)
     /** The circled part of each photo, by position. */
     val marks = mutableStateMapOf<Int, RectF>()
+    /** The circled part already searched for a photo (with the circle it came from), so switching back reuses its results. */
+    val parts = mutableMapOf<Int, Pair<RectF, Query.Photo>>()
     /** Set by the app: show photo i (and its circled part) on the circle screen. */
     var select: (Int) -> Unit = {}
     var remove: (Int) -> Unit = {}
@@ -49,8 +51,8 @@ object Batch {
     var searchAt: (Int) -> Unit = {}
 
     val active: Boolean get() = photos.size > 1
-    fun clear() { photos.clear(); marks.clear(); index = 0 }
-    fun contains(q: Query?) = q != null && photos.any { it === q }
+    fun clear() { photos.clear(); marks.clear(); parts.clear(); index = 0 }
+    fun contains(q: Query?) = q != null && (photos.any { it === q } || parts.values.any { it.second === q })
 }
 
 /**

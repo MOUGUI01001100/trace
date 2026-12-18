@@ -92,11 +92,34 @@ class BatchInfo(val index: Int, val thumbs: List<androidx.compose.ui.graphics.Im
 
 /** Callbacks from one engine's web page back to the screen. */
 private class PageEvents(
-    val onProgress: (Int) -> Unit,
-    val onReady: () -> Unit,
-    val onRetry: () -> Unit,
-    val onFailed: (String) -> Unit,
+    var onProgress: (Int) -> Unit,
+    var onReady: () -> Unit,
+    var onRetry: () -> Unit,
+    var onFailed: (String) -> Unit,
 )
+
+/**
+ * Result pages of the last few photos, kept alive: switching between photos of a set shows the pages
+ * already loaded instead of searching again. A single search is closed as before when you leave it.
+ */
+private object ResultsCache {
+    class Entry {
+        val progress = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
+        val ready = androidx.compose.runtime.mutableStateListOf<Engine>()
+        val views = mutableMapOf<Engine, WebView>()
+        val holders = mutableMapOf<Engine, SwipeRefreshLayout>()
+        val events = mutableMapOf<Engine, PageEvents>()
+        val native = androidx.compose.runtime.mutableStateMapOf<Engine, List<NativeItem>>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        fun destroy() { scope.cancel(); views.values.forEach { runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
+    }
+    private const val KEEP = 4
+    private val entries = LinkedHashMap<Query, Entry>(8, 0.75f, true)
+    fun get(q: Query): Entry = entries.getOrPut(q) { Entry() }.also {
+        while (entries.size > KEEP) { val oldest = entries.keys.first(); entries.remove(oldest)?.destroy() }
+    }
+    fun drop(q: Query) { entries.remove(q)?.destroy() }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,22 +135,24 @@ fun ResultsScreen(
     val haptics = rememberHaptics()
     val prefs = remember { Prefs(ctx) }
     val engines = remember { SearchSession.take()?.takeIf { it.isNotEmpty() } ?: prefs.visibleEngines() }
-    val webScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+    val cached = remember(query) { ResultsCache.get(query) }
+    val webScope = cached.scope
     val uiScope = rememberCoroutineScope()
     val upload = remember(query) { (query as? Query.Photo)?.let { Uploads.forPhoto(it, browserUserAgent(ctx)) } }
 
     val pager = rememberPagerState(initialPage = engines.indexOf(prefs.firstEngine()).coerceAtLeast(0)) { engines.size }
     val engine = engines[pager.currentPage]
-    val progress = remember { mutableStateMapOf<Engine, Int>() }
-    val ready = remember { mutableStateListOf<Engine>() }
-    val views = remember { mutableMapOf<Engine, WebView>() }
-    val holders = remember { mutableMapOf<Engine, SwipeRefreshLayout>() }
+    val progress = cached.progress
+    val ready = cached.ready
+    val views = cached.views
+    val holders = cached.holders
     var menu by remember { mutableStateOf(false) }
     var saveDialog by remember { mutableStateOf(false) }
     var celebrated by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        onDispose { webScope.cancel(); views.values.forEach { it.destroy() }; views.clear(); holders.clear() }
+    DisposableEffect(query) {
+        // Photos of a set stay loaded so switching back is instant; anything else is closed as before.
+        onDispose { if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query) }
     }
 
     fun restart(e: Engine) {
@@ -139,7 +164,7 @@ fun ResultsScreen(
 
     // Native results (beta): what was read from each engine's page, and whether its full page is showing.
     val nativeOn = remember { prefs.nativeResults }
-    val native = remember { mutableStateMapOf<Engine, List<NativeItem>>() }
+    val native = cached.native
     val showWeb = remember { mutableStateMapOf<Engine, Boolean>() }
     fun readNative(e: Engine) {
         if (!nativeOn) return
@@ -153,8 +178,7 @@ fun ResultsScreen(
         }
     }
 
-    fun holderFor(e: Engine): SwipeRefreshLayout = holders.getOrPut(e) {
-        val events = PageEvents(
+    fun eventsFor(e: Engine) = PageEvents(
             onProgress = { p ->
                 progress[e] = p
                 if (p >= 100) holders[e]?.isRefreshing = false
@@ -167,6 +191,11 @@ fun ResultsScreen(
             onRetry = { restart(e) },
             onFailed = { msg -> if (e !in ready) ready.add(e); views[e]?.let { showError(it, e, msg) } },
         )
+    // Pages kept from before now report to this screen.
+    remember(query) { cached.events.forEach { (e, ev) -> val n = eventsFor(e); ev.onProgress = n.onProgress; ev.onReady = n.onReady; ev.onRetry = n.onRetry; ev.onFailed = n.onFailed }; 0 }
+
+    fun holderFor(e: Engine): SwipeRefreshLayout = holders.getOrPut(e) {
+        val events = eventsFor(e).also { cached.events[e] = it }
         val wv = makeWebView(ctx, events)
         views[e] = wv
         start(wv, e, query, webScope, upload)
