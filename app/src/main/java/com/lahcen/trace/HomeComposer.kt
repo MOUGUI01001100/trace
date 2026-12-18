@@ -657,24 +657,29 @@ fun ComposerOverview(
             Spacer(Modifier.width(48.dp))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (photo != null) Image(photo.preview, "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)))
-                else Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                    Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(30.dp))
+            // Concept 5: Claude artifact-style cards. Hairline #393939 on #262626, an icon tile, and a white "Open" pill when ready.
+            val dark = cs.surface.luminance() < 0.5f
+            val cardBg = if (dark) androidx.compose.ui.graphics.Color(0xFF262626) else cs.surfaceContainer
+            val tileBg = if (dark) androidx.compose.ui.graphics.Color(0xFF303030) else cs.surfaceContainerHigh
+            val line = if (dark) androidx.compose.ui.graphics.Color(0xFF393939) else cs.outlineVariant
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                if (photo != null) Image(photo.preview, "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)))
+                else Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(tileBg), contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(26.dp))
                 }
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     val first = labels.firstOrNull()
-                    Text(if (first != null) "Looks like" else if (photo != null) "Your photo" else "Image link", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                    Text(if (first != null) "Looks like" else if (photo != null) "Your photo" else "Image link", color = cs.onSurfaceVariant, fontSize = 14.sp)
                     Text(
                         first?.let { "${article(it).replaceFirstChar { c -> c.uppercase() }} ${it.lowercase()}" } ?: (query as? Query.Link)?.url ?: "Searching…",
-                        color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 24.sp, lineHeight = 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 26.sp, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (labels.isNotEmpty()) Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 labels.forEach { l ->
                     Box(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHighest)
+                        Modifier.height(34.dp).clip(CircleShape).border(1.dp, line, CircleShape)
                             .clickable(onClickLabel = "Search the word $l") { haptics.tap(); onLabel(l) }.padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(l, color = cs.onSurface, fontSize = 14.sp) }
@@ -684,24 +689,28 @@ fun ComposerOverview(
             engines.forEachIndexed { i, e ->
                 val p = progress[e] ?: 0
                 val isReady = e in ready
-                Column(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainer)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
-                        .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(horizontal = 14.dp, vertical = 14.dp),
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)).background(cardBg)
+                        .border(1.dp, line, RoundedCornerShape(20.dp))
+                        .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        EngineBadge(e)
-                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(tileBg).border(1.dp, line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                        EngineBadge(e, 24.dp)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         Text(
-                            if (isReady) "Ready" else if (p in 1..99) "Loading $p%" else "Starting…",
-                            color = if (isReady) cs.primary else cs.onSurfaceVariant, fontSize = 13.sp,
+                            if (isReady) engineBlurb(e) else if (p in 1..99) "Loading · $p%" else "Starting…",
+                            color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(20.dp))
                     }
-                    if (isReady) Text(engineBlurb(e), color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
-                    else Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {
-                        Box(Modifier.fillMaxWidth((p.coerceIn(3, 100)) / 100f).height(4.dp).clip(CircleShape).background(cs.primary))
-                    }
+                    if (isReady) Box(
+                        Modifier.padding(start = 10.dp).height(36.dp).clip(CircleShape).background(cs.onSurface)
+                            .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Open", color = cs.surface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    else MorphLoader(Modifier.padding(start = 10.dp, end = 8.dp), size = 20.dp, color = cs.onSurface)
                 }
             }
             Spacer(Modifier.height(12.dp))
