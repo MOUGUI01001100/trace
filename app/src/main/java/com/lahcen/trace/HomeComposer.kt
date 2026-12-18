@@ -149,9 +149,11 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                     if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { haptics.tap(); act.clear() }, enabled = s.query != null) {
+                // The photo's ✕ and the drawer's new-search button already start over, so the pen is off by default
+                // (features.newSearchButton = true in config/remote.json brings it back). The spacer keeps the title centred.
+                if (Remote.config.feature("newSearchButton", false)) IconButton(onClick = { haptics.tap(); act.clear() }, enabled = s.query != null) {
                     Icon(Icons.Default.Edit, "New search", tint = if (s.query != null) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f))
-                }
+                } else Spacer(Modifier.width(48.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
