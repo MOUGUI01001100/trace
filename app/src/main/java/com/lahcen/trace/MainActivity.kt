@@ -67,6 +67,7 @@ sealed interface Screen {
     data object History : Screen
     data object Favorites : Screen
     data object Settings : Screen
+    class Saved(val fav: Favorite) : Screen
 }
 
 private val IMAGE_LINK = Regex("""\.(jpe?g|png|webp|gif|bmp|heic|avif)(\?.*)?$""", RegexOption.IGNORE_CASE)
@@ -343,7 +344,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     // Saved pages reopen inside the app: the saved photo is searched again on the same engine.
-    Favorites.reopen = { fav ->
+    fun searchFavoriteAgain(fav: Favorite) {
         scope.launch {
             val bmp = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(fav.thumbPath) }.getOrNull() }
             if (bmp == null) openInBrowser(ctx, fav.url)
@@ -354,6 +355,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
         }
     }
+    // Saved pages open inside the app on the exact address they were saved at.
+    Favorites.reopen = { fav -> stack.add(Screen.Saved(fav)) }
 
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
@@ -513,6 +516,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 onOpen = { item -> openHistoryItem(item) },
             )
             Screen.Favorites -> FavoritesScreen(onBack = { pop() })
+            is Screen.Saved -> SavedPageScreen(
+                screen.fav, onBack = { pop() },
+                onSearchAgain = if (screen.fav.thumbPath != null) ({ searchFavoriteAgain(screen.fav) }) else null,
+            )
             Screen.Settings -> SettingsScreen(onBack = { pop() }, onShowWelcome = { home(); onboarding = true })
         }
     }
