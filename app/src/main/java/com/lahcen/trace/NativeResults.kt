@@ -59,28 +59,39 @@ class NativeItem(val href: String, val img: String, val title: String, val site:
  */
 private val DEFAULT_JS = """
 (function(){
-  var base=location.hostname.split('.').slice(-2).join('.');
-  var out=[], seen={};
+  var se=['google.','gstatic.','bing.','microsoft.','msn.','yandex.','yastatic.','ya.ru'];
+  function isEngine(h){for(var i=0;i<se.length;i++){if(h.indexOf(se[i])>=0)return true;}return false;}
   function unwrap(h){
-    try{ var u=new URL(h);
-      var keys=['url','u','q','imgrefurl','target'];
-      for(var i=0;i<keys.length;i++){ var v=u.searchParams.get(keys[i]); if(v && v.indexOf('http')==0 && u.hostname.indexOf(base)>=0) return v; }
-    }catch(e){}
-    return h;
+    try{var u=new URL(h,location.href);
+      var keys=['imgrefurl','url','u','q','target','purl','rurl','mediaurl','img_url'];
+      if(isEngine(u.hostname)){for(var i=0;i<keys.length;i++){var v=u.searchParams.get(keys[i]);if(v&&v.indexOf('http')==0)return v;}}
+      return u.href;}catch(e){return '';}
   }
-  var links=document.querySelectorAll('a[href]');
-  for(var i=0;i<links.length && out.length<48;i++){
-    var a=links[i], href=unwrap(a.href||'');
-    if(!href || href.indexOf('http')!=0) continue;
-    var host=''; try{ host=new URL(href).hostname; }catch(e){ continue; }
-    if(host.indexOf(base)>=0 || host.indexOf('google.')>=0 || host.indexOf('bing.')>=0 || host.indexOf('yandex.')>=0 || host.indexOf('microsoft.')>=0) continue;
-    var img=a.querySelector('img'); if(!img) continue;
-    var src=img.currentSrc||img.src||img.getAttribute('data-src')||'';
-    if(!src || (src.indexOf('data:')==0 && src.length<300)) continue;
-    var r=img.getBoundingClientRect(); if(r.width<36||r.height<36) continue;
-    if(seen[href]) continue; seen[href]=1;
-    var t=(a.getAttribute('aria-label')||a.innerText||img.alt||'').replace(/\s+/g,' ').trim();
-    out.push({href:href,img:src,title:t.slice(0,140),site:host.replace(/^www\./,'')});
+  function srcOf(img){
+    var s=img.currentSrc||img.getAttribute('src')||'';
+    if(!s||(s.indexOf('data:')==0&&s.length<400)){s=img.getAttribute('data-src')||img.getAttribute('data-iurl')||img.getAttribute('data-lazy-src')||'';
+      var ss=img.getAttribute('srcset')||img.getAttribute('data-srcset');if(!s&&ss)s=ss.split(',')[0].trim().split(' ')[0];}
+    if(s&&s.indexOf('//')==0)s='https:'+s;
+    try{if(s&&s.indexOf('data:')!=0)s=new URL(s,location.href).href;}catch(e){}
+    return s;
+  }
+  // Nudge lazy pictures to load: run to the bottom once, then back to the top.
+  if(!window.__traceScrolled){window.__traceScrolled=1;var y=0,H=document.documentElement.scrollHeight;
+    var t=setInterval(function(){y+=window.innerHeight;window.scrollTo(0,y);if(y>=H||y>12000){clearInterval(t);setTimeout(function(){window.scrollTo(0,0)},400);}},120);}
+  var out=[],seen={},imgs=document.querySelectorAll('img');
+  for(var i=0;i<imgs.length&&out.length<60;i++){
+    var img=imgs[i];var w=img.naturalWidth||parseInt(img.getAttribute('width')||'0')||img.getBoundingClientRect().width;
+    var h=img.naturalHeight||parseInt(img.getAttribute('height')||'0')||img.getBoundingClientRect().height;
+    if(w&&w<56)continue; if(h&&h<56)continue;
+    var a=img.closest('a[href]');if(!a)continue;
+    var href=unwrap(a.getAttribute('href'));if(!href||href.indexOf('http')!=0)continue;
+    var src=srcOf(img);if(!src)continue;
+    var key=href.split('#')[0];if(seen[key])continue;seen[key]=1;
+    var host='';try{host=new URL(href).hostname.replace(/^www\./,'');}catch(e){continue;}
+    var box=a.closest('div,li,article')||a;
+    var t=(a.getAttribute('aria-label')||a.getAttribute('title')||a.innerText||img.alt||box.innerText||'').replace(/\s+/g,' ').trim();
+    if(t.length>140)t=t.slice(0,140);
+    out.push({href:href,img:src,title:t,site:isEngine(host)?'':host});
   }
   return JSON.stringify(out);
 })()
@@ -107,7 +118,7 @@ fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
 
 private val thumbCache = LruCache<String, ImageBitmap>(80)
 
-/** A small picture from a web address or a data: URI, shrunk for the grid. */
+/** A small picture from a web address or a data: URI, shrunk for the grid (WebP and AVIF too). */
 private suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCache.get(src) ?: withContext(Dispatchers.IO) {
     runCatching {
         val bytes = if (src.startsWith("data:")) {
@@ -116,15 +127,26 @@ private suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCach
             val c = (URL(src).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000; readTimeout = 15_000
                 setRequestProperty("User-Agent", ua)
+                // Engine picture servers want to see they're loaded from the engine's own page.
+                val host = URL(src).host
+                val ref = when {
+                    host.contains("bing") -> "https://www.bing.com/"
+                    host.contains("yandex") || host.contains("yastatic") -> "https://yandex.com/"
+                    host.contains("google") || host.contains("gstatic") -> "https://www.google.com/"
+                    else -> null
+                }
+                if (ref != null) setRequestProperty("Referer", ref)
+                android.webkit.CookieManager.getInstance().getCookie(src)?.let { setRequestProperty("Cookie", it) }
             }
             c.inputStream.use { it.readBytes() }
         }
-        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-        var sample = 1
-        while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 360) sample *= 2
-        val bmp: Bitmap? = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-        bmp?.asImageBitmap()?.also { thumbCache.put(src, it) }
+        val source = android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))
+        val bmp = android.graphics.ImageDecoder.decodeBitmap(source) { dec, info, _ ->
+            val m = maxOf(info.size.width, info.size.height)
+            if (m > 360) { val k = 360f / m; dec.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1)) }
+            dec.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        bmp.asImageBitmap().also { thumbCache.put(src, it) }
     }.getOrNull()
 }
 
@@ -170,7 +192,7 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
                         it.title, color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
                     )
-                    Text(it.site, color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
+                    if (it.site.isNotBlank()) Text(it.site, color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
                 }
             }
         }

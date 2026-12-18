@@ -170,7 +170,7 @@ fun ResultsScreen(
         if (!nativeOn) return
         uiScope.launch {
             // Read twice: once the page is up, and again after its pictures have loaded in.
-            for (wait in listOf(1500L, 3500L)) {
+            for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
                 extractNative(wv) { list -> if (list.size >= (native[e]?.size ?: 0)) native[e] = list }
