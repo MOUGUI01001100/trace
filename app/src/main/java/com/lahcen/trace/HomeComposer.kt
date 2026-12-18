@@ -248,7 +248,9 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (s.highlight != null) tx("circledChip", "Circled part · tap it to undo") else tx("circleHint", "Draw around anything to search just that"),
+                    if (s.highlight != null) tx("circledChip", "Circled part · tap it to undo")
+                    else if (s.found.isNotEmpty()) tx("dotHint", "Tap a dot, or circle anything")
+                    else tx("circleHint", "Draw around anything to search just that"),
                     color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp,
                 )
             }

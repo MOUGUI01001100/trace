@@ -378,32 +378,12 @@ fun PhotoWithDots(
                     )
                 }
             }
-        }
-        // Objects the phone found by itself: a small "Tap to select" chip on each, like Claude's buttons.
-        if (highlight == null && selection == null && edit == null && stroke.isEmpty() && area.width > 0f) {
-            val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-            found.forEach { f ->
-                val cx = (f.box.centerX() * area.width).toInt()
-                val cy = (f.box.centerY() * area.height).toInt()
-                Row(
-                    Modifier
-                        .layout { m, c ->
-                            val pl = m.measure(c.copy(minWidth = 0, minHeight = 0))
-                            layout(0, 0) { pl.place(cx - pl.width / 2, cy - pl.height / 2) }
-                        }
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .background(if (dark) Color(0xEB303030) else Color(0xEBF4F3EE))
-                        .border(1.dp, if (dark) Color(0xFF393939) else Color(0x1F000000), CircleShape)
-                        .clickable(onClickLabel = "Select this object") { haptics.tap(); onPick(f.box) }
-                        .padding(start = 12.dp, end = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (dark) Color.White else Color(0xFF141414)))
-                    Text(
-                        tx("tapToSelect", "Tap to select"), color = if (dark) Color.White else Color(0xFF141414),
-                        fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 8.dp),
-                    )
+            // Objects the phone found by itself: a small white dot with a soft dark ring (tap it to select).
+            if (sel == null && stroke.isEmpty()) {
+                found.forEach { f ->
+                    val c = Offset(f.box.centerX() * size.width, f.box.centerY() * size.height)
+                    drawCircle(Color.Black.copy(alpha = 0.35f), radius = 13.dp.toPx(), center = c)
+                    drawCircle(Color.White, radius = 7.dp.toPx(), center = c)
                 }
             }
         }
