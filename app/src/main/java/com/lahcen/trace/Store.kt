@@ -141,7 +141,7 @@ object Store {
             val f = File(dir, "f_$id.jpg")
             runCatching {
                 val src = p.bitmap
-                val s = minOf(1f, 320f / maxOf(src.width, src.height))
+                val s = minOf(1f, 1280f / maxOf(src.width, src.height)) // big enough to search again later
                 val small = Bitmap.createScaledBitmap(src, (src.width * s).toInt().coerceAtLeast(1), (src.height * s).toInt().coerceAtLeast(1), true)
                 FileOutputStream(f).use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
                 f.absolutePath
@@ -217,4 +217,20 @@ object Store {
             )
         }
     }.getOrDefault(emptyList())
+}
+
+
+/**
+ * Opening a saved page. Engine result pages (Google Lens above all) only live inside the app's own session,
+ * so a saved link opened in the browser shows an empty page. Instead the saved photo is searched again on
+ * the same engine, inside the app. features.favoritesInApp = false goes back to opening the link.
+ */
+object Favorites {
+    var reopen: ((Favorite) -> Unit)? = null
+}
+
+fun openFavorite(ctx: android.content.Context, fav: Favorite) {
+    val h = Favorites.reopen
+    if (fav.thumbPath != null && File(fav.thumbPath).exists() && h != null && Remote.config.feature("favoritesInApp", true)) h(fav)
+    else openInBrowser(ctx, fav.url)
 }

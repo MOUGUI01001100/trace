@@ -311,6 +311,39 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
+    /** A photo taken with the camera inside the bar: show it to circle, like a picked photo (no instant search). */
+    fun stageBitmap(bmp: Bitmap) {
+        busy = true
+        scope.launch {
+            val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
+            query = p
+            busy = false
+        }
+    }
+
+    // A new screenshot or copied image: open it straight on "Circle what to search" (features.clipAutoOpen).
+    LaunchedEffect(clip.value) {
+        val c = clip.value as? ClipOffer.Image ?: return@LaunchedEffect
+        if (!Remote.config.feature("clipAutoOpen", true)) return@LaunchedEffect
+        if (stack.lastOrNull() != Screen.Home) return@LaunchedEffect
+        clip.value = null
+        Finder.open = false
+        usePhoto(c.uri, After.NOTHING)
+    }
+
+    // Saved pages reopen inside the app: the saved photo is searched again on the same engine.
+    Favorites.reopen = { fav ->
+        scope.launch {
+            val bmp = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(fav.thumbPath) }.getOrNull() }
+            if (bmp == null) openInBrowser(ctx, fav.url)
+            else {
+                SearchSession.engines = Engine.values().filter { it.title == fav.engine }.ifEmpty { null }
+                home()
+                searchBitmap(bmp, popFirst = false)
+            }
+        }
+    }
+
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
         if (url == null) { toast("That isn't an image link"); return }
@@ -435,7 +468,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     settings = { push(Screen.Settings) },
                     openHistory = { item -> openHistoryItem(item) },
                     screenshot = { cropAfterPick = true; pickImage() },
-                    captured = { searchBitmap(it) },
+                    captured = { if (Remote.config.feature("cameraSearchNow", false)) searchBitmap(it, popFirst = false) else stageBitmap(it) },
                 ),
             )
             is Screen.Results -> {

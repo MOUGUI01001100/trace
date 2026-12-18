@@ -546,7 +546,7 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
                 } else if (favs.isNotEmpty()) {
                     item { DrawerHeader("Saved pages") }
                     items(favs.take(20), key = { "f_" + it.id }) { fav ->
-                        DrawerRow(fav.title, onClick = { haptics.tap(); close(); openInBrowser(ctx, fav.url) }, lead = { Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) })
+                        DrawerRow(fav.title, onClick = { haptics.tap(); close(); openFavorite(ctx, fav) }, lead = { Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(24.dp)) })
                     }
                 }
                 if (recents.isNotEmpty()) item { DrawerHeader("Recents") }
