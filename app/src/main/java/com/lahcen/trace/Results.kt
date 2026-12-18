@@ -199,13 +199,19 @@ fun ResultsScreen(
         val wv = makeWebView(ctx, events)
         views[e] = wv
         start(wv, e, query, webScope, upload)
+        // Swipe left/right on the page to change engine. It only counts a clear, quick sideways swipe, and never
+        // one that starts on something in the page that scrolls sideways itself (image carousels, chips).
+        val watcher = SwipeWatcher(ctx, wv) { dir ->
+            val next = (engines.indexOf(e) + dir).coerceIn(0, engines.lastIndex)
+            if (next != engines.indexOf(e) && engines[pager.currentPage] == e) { haptics.tick(); uiScope.launch { pager.animateScrollToPage(next) } }
+        }.apply { addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         SwipeRefreshLayout(ctx).apply {
             // Pull-to-refresh fights Google's own scrolling (its page scrolls inside, so the WebView always looks
             // "at the top"). Off by default; "Search again" is in the ⋯ menu. features.pullRefresh = true brings it back.
             isEnabled = Remote.config.feature("pullRefresh", false)
             setColorSchemeColors(Accent.toArgb())
             setProgressBackgroundColorSchemeColor(Card.toArgb())
-            addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(watcher, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             setOnRefreshListener {
                 haptics.tick()
                 if (currentUrl(wv) != null) wv.reload() else restart(e)
@@ -635,6 +641,50 @@ private fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx
             if (!isStub(url)) {
                 if (!cleared) { view.clearHistory(); cleared = true }
                 events.onReady()
+            }
+        }
+    }
+}
+
+
+/**
+ * Watches touches on a results page (without taking them) and reports a deliberate sideways swipe:
+ * at least 28% of the width, three times more sideways than up/down, within half a second, and not
+ * starting on a part of the page that scrolls sideways by itself. features.swipeEngines = false turns it off.
+ */
+private class SwipeWatcher(ctx: Context, private val wv: WebView, private val onSwipe: (Int) -> Unit) : android.widget.FrameLayout(ctx) {
+    private var downX = 0f
+    private var downY = 0f
+    private var downT = 0L
+    private var blocked = false
+    private var done = false
+    private var multi = false
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (Remote.config.feature("swipeEngines", true)) watch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun watch(ev: android.view.MotionEvent) {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = ev.x; downY = ev.y; downT = ev.eventTime; blocked = false; done = false; multi = false
+                val d = resources.displayMetrics.density
+                val js = "(function(x,y){var e=document.elementFromPoint(x,y);while(e&&e!==document.body&&e!==document.documentElement){" +
+                    "var s=getComputedStyle(e);if((s.overflowX=='auto'||s.overflowX=='scroll'||s.overflowX=='overlay')&&e.scrollWidth>e.clientWidth+4)return true;" +
+                    "e=e.parentElement;}return false;})(${ev.x / d},${ev.y / d})"
+                runCatching { wv.evaluateJavascript(js) { r -> if (r == "true") blocked = true } }
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> multi = true // pinch zoom, not a swipe
+            android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_UP -> {
+                if (done || blocked || multi) return
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                val quick = ev.eventTime - downT < 500
+                if (quick && kotlin.math.abs(dx) > width * 0.28f && kotlin.math.abs(dx) > 3 * kotlin.math.abs(dy)) {
+                    done = true
+                    onSwipe(if (dx < 0) 1 else -1)
+                }
             }
         }
     }
