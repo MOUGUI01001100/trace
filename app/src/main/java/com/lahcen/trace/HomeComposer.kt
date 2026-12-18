@@ -552,16 +552,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                     Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, modifier = Modifier.padding(start = 10.dp, top = 16.dp, bottom = 8.dp))
                 }
                 if (needle.isEmpty() && !searching) {
-                    // Concept 1: every way to start a search, then the library. (Recent and Saved are on home.)
-                    item { DrawerHeader("Search with") }
-                    item { DrawerRow("Latest screenshot", { haptics.tap(); close(); act.screenshot() }, lead = { DrawerIcon(LineIcons.Screenshot) }, sub = "Newest first, then crop") }
-                    val clip = s.clip
-                    if (clip != null) item {
-                        DrawerRow(if (clip is ClipOffer.Image) "Copied image" else "Copied image link", { haptics.tap(); close(); act.clipSearch() }, lead = { DrawerIcon(LineIcons.Photo) }, sub = "On your clipboard now")
-                    }
-                    item { DrawerRow("Frame from a video", { haptics.tap(); close(); act.video() }, lead = { DrawerIcon(LineIcons.Video) }) }
-                    item { DrawerRow("Several photos", { haptics.tap(); close(); act.batch() }, lead = { DrawerIcon(LineIcons.Several) }) }
-                    item { DrawerRow("Image link", { haptics.tap(); close(); ui.askLink() }, lead = { DrawerIcon(LineIcons.Link) }) }
+                    // Library first, then the whole history by day. (Ways to search live under + on home.)
                     item { DrawerHeader("Library") }
                     item {
                         DrawerRow("History", { haptics.tap(); close(); act.history() }, lead = { DrawerIcon(LineIcons.History) }) {
@@ -572,6 +563,29 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         DrawerRow("Saved pages", { haptics.tap(); close(); act.favorites() }, lead = { DrawerIcon(LineIcons.Bookmark) }) {
                             if (Store.favorites.isNotEmpty()) Text("${Store.favorites.size}", color = cs.onSurfaceVariant, fontSize = 13.sp)
                         }
+                    }
+                    val day = 24L * 60 * 60 * 1000
+                    val startToday = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+                    val groups = Store.history.take(60).groupBy { h ->
+                        when {
+                            h.time >= startToday -> "Today"
+                            h.time >= startToday - day -> "Yesterday"
+                            h.time >= startToday - 6 * day -> "This week"
+                            else -> "Earlier"
+                        }
+                    }
+                    listOf("Today", "Yesterday", "This week", "Earlier").forEach { g ->
+                        val list = groups[g] ?: return@forEach
+                        item(key = "g_$g") { DrawerHeader(g) }
+                        items(list, key = { "h_" + it.id }) { item ->
+                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(36.dp), RoundedCornerShape(10.dp)) }, sub = shortTime(ctx, item.time))
+                        }
+                    }
+                    if (Store.history.size > 60) item {
+                        Text(
+                            "Show all", color = cs.onSurfaceVariant, fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { haptics.tap(); close(); act.history() }.padding(horizontal = 10.dp, vertical = 14.dp),
+                        )
                     }
                 } else {
                     // Searching your searches: saved pages and past searches that match.
