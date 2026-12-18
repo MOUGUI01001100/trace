@@ -75,10 +75,12 @@
     "shimmer": false,
     "clipCard": true,
     "recentStrip": true,
-    "linkField": true,
+    "linkField": false,
     "photoTools": true,
     "engineToggles": true,
-    "resultsOverview": true
+    "resultsOverview": true,
+    "overviewActions": false,
+    "circleAutoSearch": false
   },
   "banner": {
     "id": "",
