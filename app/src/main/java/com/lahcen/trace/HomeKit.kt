@@ -162,7 +162,7 @@ fun PhotoTools(s: HomeState, act: HomeActions, modifier: Modifier = Modifier) {
 
 /** Update prompt, remote announcement and copied-image offer, stacked. */
 @Composable
-fun HomeNotices(s: HomeState, act: HomeActions, modifier: Modifier = Modifier) {
+fun HomeNotices(s: HomeState, act: HomeActions, modifier: Modifier = Modifier, showClip: Boolean = true) {
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
     val rc = Remote.config
@@ -173,7 +173,7 @@ fun HomeNotices(s: HomeState, act: HomeActions, modifier: Modifier = Modifier) {
     val banner = rc.banner
     val showBanner = banner != null && banner.id != dismissed
     val showUpdate = updateUrl != null && rc.latestBuild > installed
-    if (!showUpdate && !showBanner && s.clip == null) return
+    if (!showUpdate && !showBanner && (s.clip == null || !showClip)) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (showUpdate && updateUrl != null) {
             NoticeCard("A new version of Trace is ready", "Update") { haptics.tap(); openInBrowser(ctx, updateUrl) }
@@ -183,7 +183,7 @@ fun HomeNotices(s: HomeState, act: HomeActions, modifier: Modifier = Modifier) {
                 banner.url?.let { openInBrowser(ctx, it) }
             }
         }
-        if (s.clip != null) ClipBanner(s.clip, onSearch = { haptics.tap(); act.clipSearch() }, onDismiss = act.clipDismiss)
+        if (s.clip != null && showClip) ClipBanner(s.clip, onSearch = { haptics.tap(); act.clipSearch() }, onDismiss = act.clipDismiss)
     }
 }
 
