@@ -97,7 +97,7 @@ class Prefs(ctx: Context) {
 
     var onboarded: Boolean
         get() = sp.getBoolean("onboarded", false)
-        set(value) = sp.edit().putBoolean("onboarded", value).apply()
+        set(value) { sp.edit().putBoolean("onboarded", value).commit() } // written at once, so it survives the app being closed right away
 
     /** Engines shown as tabs, in the user's order. Never empty. */
     fun visibleEngines(): List<Engine> = order.filter { it !in hidden }.ifEmpty { listOf(Engine.GOOGLE) }

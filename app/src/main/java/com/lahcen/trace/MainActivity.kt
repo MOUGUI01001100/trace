@@ -174,8 +174,14 @@ class MainActivity : ComponentActivity() {
     private fun checkClipboard() {
         val cm = getSystemService(ClipboardManager::class.java) ?: return
         val desc = cm.primaryClipDescription ?: return
+        // Remember the last clip across launches, so an old screenshot isn't offered again every time Trace opens.
+        val sp = getSharedPreferences("clip", MODE_PRIVATE)
+        if (lastClipStamp == 0L) lastClipStamp = sp.getLong("stamp", 0L)
         if (desc.timestamp == lastClipStamp) return // nothing new since last time
         lastClipStamp = desc.timestamp
+        sp.edit().putLong("stamp", desc.timestamp).apply()
+        // Only fresh clips (copied in the last 3 minutes) count; the timestamp is time since boot.
+        if (android.os.SystemClock.elapsedRealtime() - desc.timestamp > 180_000L) return
         val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return
         clip.value = when {
             desc.hasMimeType("image/*") && item.uri != null -> ClipOffer.Image(item.uri)
@@ -232,7 +238,12 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
         }
     }
-    var onboarding by remember { mutableStateOf(!prefs.onboarded) }
+    // The welcome screen is for brand-new users only: anyone with searches or saved pages has used Trace already.
+    var onboarding by remember {
+        val used = Store.history.isNotEmpty() || Store.favorites.isNotEmpty()
+        if (used && !prefs.onboarded) prefs.onboarded = true
+        mutableStateOf(!prefs.onboarded)
+    }
     var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
@@ -280,7 +291,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         else { query = q; batchUris = emptyList(); push(Screen.Results(q)) }
     }
 
-    fun usePhoto(uri: Uri, after: After) {
+    fun usePhoto(uri: Uri, after: After, quiet: Boolean = false) {
         busy = true
         scope.launch {
             try {
@@ -292,7 +303,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     After.NOTHING -> Unit
                 }
             } catch (e: Exception) {
-                toast("Couldn't open that image")
+                if (!quiet) toast("Couldn't open that image")
             } finally {
                 busy = false
             }
@@ -328,7 +339,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         if (stack.lastOrNull() != Screen.Home) return@LaunchedEffect
         clip.value = null
         Finder.open = false
-        usePhoto(c.uri, After.NOTHING)
+        usePhoto(c.uri, After.NOTHING, quiet = true)
     }
 
     // Saved pages reopen inside the app: the saved photo is searched again on the same engine.
