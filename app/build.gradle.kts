@@ -68,6 +68,8 @@ dependencies {
     // Spot objects and describe photos, on the phone
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.google.mlkit:image-labeling:17.0.9")
+    // "Plain background" in the editor: cuts the main object out, on the phone.
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     // Real background blur for Liquid Glass (RenderEffect on Android 12+)

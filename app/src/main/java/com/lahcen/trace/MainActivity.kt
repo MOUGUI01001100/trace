@@ -531,6 +531,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
             is Screen.Crop -> CropScreen(
                 bitmap = screen.bitmap,
+                actionLabel = if (screen.thenSearch) "Search this part" else "Done",
                 onCancel = { pop() },
                 onDone = { bmp ->
                     if (screen.thenSearch) {
