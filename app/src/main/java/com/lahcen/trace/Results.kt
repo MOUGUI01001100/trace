@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Refresh
@@ -190,22 +191,21 @@ fun ResultsScreen(
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.background(if (Fam == Family.IOS) Glass else Bg)) {
-            ScreenBar("Results", onClose) {
+            ScreenBar("Results", onClose, height = 52.dp) {
+                val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
                 AppIconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
-                    Icon(TraceIcons.Bookmark, "Save to favorites", tint = Accent)
+                    Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) "Saved" else "Save to favorites", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                 }
                 Box {
                     AppIconButton(onClick = { haptics.tap(); menu = true }) {
-                        Icon(MoreIcon, "More options", tint = if (Fam == Family.TERMINAL) Accent else Muted)
+                        Icon(LineIcons.MoreH, "More options", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                     }
                     AppMenu(menu, { menu = false }, buildList {
-                        add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
                         // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
                         // links open empty in a browser. For those, hand the photo to the engine's own app instead.
                         val photoQ = query as? Query.Photo
                         val sessionOnly = photoQ != null // Bing's link also turns into a plain text search in a browser
-                        if (!sessionOnly) add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
-                        if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
+                        // Order by use: open elsewhere · share · copy text · search again.
                         if (sessionOnly && photoQ != null) {
                             val (appName, pkgs) = when (engine) {
                                 Engine.GOOGLE -> "Google" to listOf("com.google.android.googlequicksearchbox", "com.google.ar.lens")
@@ -217,20 +217,37 @@ fun ResultsScreen(
                             })
                             add(MenuEntry("Share photo", LineIcons.Share) { sendPhoto(ctx, photoQ, emptyList()) })
                         } else {
-                            add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
                             add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
+                            add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
+                            add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
                         }
+                        if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
+                        add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
                     })
                 }
             }
 
-            EngineTabs(engines.map { it.title }, pager.currentPage) { i -> uiScope.launch { pager.animateScrollToPage(i) } }
+            // Engines you haven't opened since they became ready get a small dot.
+            val seen = remember { mutableStateListOf<Engine>() }
+            LaunchedEffect(pager.currentPage) { engines.getOrNull(pager.currentPage)?.let { if (it !in seen) seen.add(it) } }
+            EngineTabs(
+                engines.map { it.title }, pager.currentPage,
+                { i -> if (i != pager.currentPage) haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } },
+                engines = engines,
+                loading = engines.indices.filter { engines[it] !in ready }.toSet(),
+                unseen = engines.indices.filter { engines[it] in ready && engines[it] !in seen }.toSet(),
+            )
 
             val p = progress[engine] ?: 0
             if (Pixel) {
-                // Material 3 Expressive wavy progress while the page loads.
-                if (p in 1..99 || engine !in ready) WavyProgress(if (p in 1..99) p / 100f else null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                else Spacer(Modifier.fillMaxWidth().height(18.dp))
+                // A thin white line under the tabs while the page loads (no full-screen loader).
+                Box(Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 0.dp)) {
+                    if (p in 1..99 || engine !in ready) Box(
+                        Modifier.fillMaxWidth(((if (p in 1..99) p else 8) / 100f).coerceIn(0.03f, 1f)).height(2.dp)
+                            .background(MaterialTheme.colorScheme.onSurface),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
             } else if (p in 1..99) {
                 AppLinearProgress(p / 100f, Modifier.fillMaxWidth())
             } else {
@@ -255,13 +272,10 @@ fun ResultsScreen(
                     factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (e !in ready) {
-                    if (Pixel) Box(Modifier.fillMaxSize().background(Bg), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            MorphLoader(size = 64.dp)
-                            Text("Searching ${e.title}…", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 18.dp))
-                        }
-                    } else ResultsSkeleton(e.title)
+                // Hide only the upload step; the engine's page shows as soon as it starts drawing.
+                if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
+                    if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
+                    else ResultsSkeleton(e.title)
                 }
             }
         }
