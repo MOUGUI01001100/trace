@@ -152,6 +152,9 @@ fun ResultsScreen(
         views[e] = wv
         start(wv, e, query, webScope, upload)
         SwipeRefreshLayout(ctx).apply {
+            // Pull-to-refresh fights Google's own scrolling (its page scrolls inside, so the WebView always looks
+            // "at the top"). Off by default; "Search again" is in the ⋯ menu. features.pullRefresh = true brings it back.
+            isEnabled = Remote.config.feature("pullRefresh", false)
             setColorSchemeColors(Accent.toArgb())
             setProgressBackgroundColorSchemeColor(Card.toArgb())
             addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
