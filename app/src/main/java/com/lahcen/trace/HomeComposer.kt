@@ -316,7 +316,9 @@ private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
                 }
             }
         }
-        Row(
+        // Copied links already show up as a card, and + has "Image link", so the field is off by default.
+        // features.linkField = true in config/remote.json brings it back.
+        if (Remote.config.feature("linkField", false)) Row(
             Modifier.padding(top = 8.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer).padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
