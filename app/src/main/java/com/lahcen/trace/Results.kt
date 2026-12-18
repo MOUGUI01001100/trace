@@ -175,8 +175,8 @@ fun ResultsScreen(
     }
 
     // Composer styles: an overview first (photo, "Looks like…", one card per engine).
-    var overview by remember(query) { mutableStateOf(engines.size > 1) }
-    BackHandler(enabled = !overview && engines.size > 1) {
+    var overview by remember(query) { mutableStateOf(engines.size > 1 && Remote.config.feature("resultsOverview", true)) }
+    BackHandler(enabled = !overview && engines.size > 1 && Remote.config.feature("resultsOverview", true)) {
         val wv = views[engine]
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
     }

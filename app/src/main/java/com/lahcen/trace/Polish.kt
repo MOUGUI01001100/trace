@@ -70,15 +70,26 @@ import kotlinx.coroutines.withContext
  * Pastel on dark; deeper versions on light so text stays readable.
  */
 object TC {
-    val Peri: Color get() = if (Palette.dark) Color(0xFF9DB8FF) else Color(0xFF3A5FD9)
-    val Peach: Color get() = if (Palette.dark) Color(0xFFFFB38A) else Color(0xFFB4541F)
-    val Mint: Color get() = if (Palette.dark) Color(0xFF8EE3C8) else Color(0xFF13805F)
-    val Lilac: Color get() = if (Palette.dark) Color(0xFFC9B3FF) else Color(0xFF6A4BC4)
-    val Sand: Color get() = if (Palette.dark) Color(0xFFE8D3A2) else Color(0xFF85661A)
-    val Red: Color = Color(0xFFE5484D)
+    private fun role(name: String, dark: Long, light: Long): Color =
+        Remote.config.colors[name + if (Palette.dark) "Dark" else "Light"] ?: Color(if (Palette.dark) dark else light)
+    val Peri: Color get() = role("peri", 0xFF9DB8FF, 0xFF3A5FD9)
+    val Peach: Color get() = role("peach", 0xFFFFB38A, 0xFFB4541F)
+    val Mint: Color get() = role("mint", 0xFF8EE3C8, 0xFF13805F)
+    val Lilac: Color get() = role("lilac", 0xFFC9B3FF, 0xFF6A4BC4)
+    val Sand: Color get() = role("sand", 0xFFE8D3A2, 0xFF85661A)
+    val Red: Color get() = role("red", 0xFFE5484D, 0xFFD13438)
     /** Cycle used for collections and labels. */
     val cycle: List<Color> get() = listOf(Peach, Mint, Lilac, Sand, Peri)
 }
+
+/** A corner radius scaled by the remote "roundness" setting. */
+fun rr(dp: Int): androidx.compose.ui.unit.Dp = (dp * Remote.config.roundness).dp
+
+/** A label that can be changed over the air (texts in config/remote.json). */
+fun tx(key: String, fallback: String): String = Remote.config.text(key, fallback)
+
+/** A part of the screen that can be switched off over the air (features in config/remote.json). */
+fun on(key: String): Boolean = Remote.config.feature(key, true)
 
 /** The signature gradient (periwinkle into lilac), used for the main button of each screen. */
 val TraceGradient: Brush get() = Brush.linearGradient(listOf(TC.Peri, TC.Lilac))
@@ -161,7 +172,7 @@ fun TraceHistoryList(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
             LazyRow(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val chips = listOf("All" to cs.onSurface, "Photos" to TC.Peri, "Links" to TC.Sand)
+                val chips = listOf(tx("filterAll", "All") to cs.onSurface, tx("filterPhotos", "Photos") to TC.Peri, tx("filterLinks", "Links") to TC.Sand)
                 items(chips.size) { i ->
                     val (label, c) = chips[i]
                     val on = filter == i
@@ -182,8 +193,8 @@ fun TraceHistoryList(
                     val first = item == list.first()
                     val last = item == list.last()
                     val shape = RoundedCornerShape(
-                        topStart = if (first) 24.dp else 6.dp, topEnd = if (first) 24.dp else 6.dp,
-                        bottomStart = if (last) 24.dp else 6.dp, bottomEnd = if (last) 24.dp else 6.dp,
+                        topStart = if (first) rr(24) else rr(6), topEnd = if (first) rr(24) else rr(6),
+                        bottomStart = if (last) rr(24) else rr(6), bottomEnd = if (last) rr(24) else rr(6),
                     )
                     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
                         if (v == SwipeToDismissBoxValue.EndToStart) { onDelete(item); true } else false
@@ -206,7 +217,7 @@ fun TraceHistoryList(
                                     ).padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                HistoryThumb(item, Modifier.size(52.dp), RoundedCornerShape(16.dp))
+                                HistoryThumb(item, Modifier.size(52.dp), RoundedCornerShape(rr(16)))
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                     Text(itemTitle(item), color = cs.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,7 +243,7 @@ fun TraceHistoryList(
         }
         item {
             Text(
-                "Swipe a search left to delete it", color = cs.onSurfaceVariant, fontSize = 12.sp,
+                tx("historyHint", "Swipe a search left to delete it"), color = cs.onSurfaceVariant, fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
