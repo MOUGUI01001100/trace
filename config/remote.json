@@ -88,7 +88,7 @@
     "text": "",
     "url": ""
   },
-  "latestBuild": 42,
+  "latestBuild": 43,
   "updateUrl": "https://github.com/MOUGUI01001100/trace/releases/latest",
   "defaultStyle": "TRACE",
   "_help_design": "Change the look without an APK. dock: button order (camera, photos, more). dockMain: the big highlighted one. roundness: 1 = as designed, 0.5 squarer, 1.5 rounder. colors: <role>Dark / <role>Light for peri, peach, mint, lilac, sand, red. features: glow, shimmer, clipCard, recentStrip, linkField, photoTools, engineToggles, resultsOverview (true/false). texts: any label below.",
