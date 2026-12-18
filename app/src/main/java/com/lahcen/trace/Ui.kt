@@ -1,5 +1,7 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -170,14 +172,14 @@ fun TitleText(text: String, size: Int = 30, modifier: Modifier = Modifier, color
  * Includes the status-bar inset itself, so screens shouldn't add it again.
  */
 @Composable
-fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+fun ScreenBar(title: String, onBack: () -> Unit, height: androidx.compose.ui.unit.Dp = 60.dp, actions: @Composable RowScope.() -> Unit = {}) {
     val haptics = rememberHaptics()
     val back = { haptics.tap(); onBack() }
     if (Pixel) {
         // Claude-style bar: back arrow, title, actions on the right.
         val cs = androidx.compose.material3.MaterialTheme.colorScheme
         Row(
-            Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp),
+            Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = height).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             androidx.compose.material3.IconButton(onClick = back) { Icon(LineIcons.Back, "Back", tint = cs.onSurface) }
@@ -342,21 +344,38 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 
 /** Engine tabs on the results screen, one look per family. */
 @Composable
-fun EngineTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+fun EngineTabs(
+    labels: List<String>, selected: Int, onSelect: (Int) -> Unit,
+    engines: List<Engine>? = null, loading: Set<Int> = emptySet(), unseen: Set<Int> = emptySet(),
+) {
     if (Pixel) {
-        // Claude-style pill tabs: the selected one sits on a grey pill.
+        // Equal pills that always fit: the open engine is white, the others outlined;
+        // a small spinner while it loads, a dot when it's ready and not looked at yet.
         val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             labels.forEachIndexed { i, l ->
                 val on = i == selected
-                Box(
-                    Modifier.height(38.dp).clip(CircleShape).background(if (on) cs.surfaceContainerHighest else Color.Transparent)
-                        .clickable(onClickLabel = l) { onSelect(i) }.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(l, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    Row(
+                        Modifier.fillMaxSize().clip(CircleShape)
+                            .then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, line, CircleShape))
+                            .clickable(onClickLabel = l) { onSelect(i) }.padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                    ) {
+                        val busy = i in loading
+                        if (busy) MorphLoader(size = 13.dp, color = if (on) cs.surface else cs.onSurfaceVariant)
+                        Text(
+                            if (l.length > 8) l.substringBefore(' ') else l, color = if (on) cs.surface else cs.onSurfaceVariant, fontSize = 14.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                            modifier = Modifier.padding(start = if (busy) 6.dp else 0.dp),
+                        )
+                    }
+                    if (i in unseen && !on) Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp).size(7.dp).clip(CircleShape).background(cs.onSurface))
+                }
             }
         }
         return

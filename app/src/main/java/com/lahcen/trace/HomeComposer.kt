@@ -233,10 +233,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             Remote.config.text("composerGreeting", greeting()), color = cs.onSurface, fontFamily = ComposerSerif,
             fontSize = 34.sp, lineHeight = 42.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
         )
-        Text(
-            Remote.config.text("composerSubtitle", "Find where any picture comes from."), color = cs.onSurfaceVariant,
-            fontSize = 16.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 22.dp),
-        )
+        Spacer(Modifier.height(18.dp))
         HomeNotices(s, act, showClip = false)
         val clip = s.clip
         if (clip != null) {
@@ -263,18 +260,42 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
                 IconButton(onClick = { haptics.tap(); act.clipDismiss() }) { Icon(LineIcons.Close, "Dismiss", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
             }
         }
-        val recent = Store.history.take(12)
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Recent", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (recent.isNotEmpty()) Text("See all", color = cs.primary, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { haptics.tap(); act.history() }.padding(4.dp))
+        // Concept 6: saved collections as chips, then recent searches as a list (like Claude's sidebar).
+        val ctx = LocalContext.current
+        val line = if (cs.surface.luminance() < 0.5f) androidx.compose.ui.graphics.Color(0xFF393939) else cs.outlineVariant
+        val collections = Store.collections()
+        if (collections.isNotEmpty()) {
+            Text("Saved", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 10.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                collections.forEach { c ->
+                    Row(
+                        Modifier.height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
+                            .clickable(onClickLabel = "Open $c") { haptics.tap(); act.favorites() }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(15.dp))
+                        Text(c, color = cs.onSurface, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+                    }
+                }
+            }
+        }
+        val recent = Store.history.take(6)
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Recent", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            if (Store.history.size > recent.size) Text("See all", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { haptics.tap(); act.history() }.padding(4.dp))
         }
         if (recent.isEmpty()) {
-            Text("Your searches will show up here.", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
-        } else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(recent, key = { it.id }) { item ->
-                Column(Modifier.width(78.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }) {
-                    HistoryThumb(item, Modifier.size(78.dp), RoundedCornerShape(16.dp))
-                    Text(itemTitle(item), color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
+            Text("Your searches will show up here.", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+        } else recent.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }.padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HistoryThumb(item, Modifier.size(44.dp), RoundedCornerShape(12.dp))
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(itemTitle(item), color = cs.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shortTime(ctx, item.time), color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
                 }
             }
         }
@@ -310,6 +331,11 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             ComposerTool(TraceIcons.Text, "Copy text", Modifier.weight(1f)) { haptics.tap(); act.ocr() }
             ComposerTool(LineIcons.Several, "Whole photo", Modifier.weight(1f), enabled = s.highlight != null) { haptics.tap(); act.clearHighlight() }
         }
+        if (s.photo != null && Batch.photos.isNotEmpty()) PhotoStrip(
+            Batch.photos.map { it.preview }, Batch.index, onPick = { Batch.select(it) },
+            modifier = Modifier.padding(top = 14.dp), marked = Batch.marks.keys + listOfNotNull(Batch.index.takeIf { s.highlight != null }),
+            onRemove = { Batch.remove(it) }, onAdd = { Batch.add() },
+        )
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -736,19 +762,8 @@ fun ComposerOverview(
                     ) { Text(l, color = cs.onSurface, fontSize = 14.sp) }
                 }
             }
-            // Several photos: which one this is, and a button to the next.
-            if (batch != null) Row(
-                Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).border(1.dp, line, CircleShape).padding(start = 16.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Photo ${batch.index + 1} of ${batch.total}", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                if (batch.index < batch.total - 1) Box(
-                    Modifier.height(36.dp).clip(CircleShape).background(cs.onSurface)
-                        .clickable(onClickLabel = "Next photo") { haptics.tap(); batch.onNext() }.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Next photo", color = cs.surface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                else Text("Last one", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp))
-            }
+            // Several photos: the same strip as on the circle screen; tap one to see its results.
+            if (batch != null) BatchStrip(batch, Modifier.padding(top = 14.dp))
             Spacer(Modifier.height(18.dp))
             engines.forEachIndexed { i, e ->
                 val p = progress[e] ?: 0

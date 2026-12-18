@@ -22,6 +22,26 @@ object LineIcons {
         return b.build()
     }
 
+    /** Thin horizontal ⋯ (three round dots). */
+    val MoreH by lazy {
+        ImageVector.Builder("more_h", 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(
+                pathData = PathParser().parsePathString("M5.5 12h.01M12 12h.01M18.5 12h.01").toNodes(),
+                fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2.8f,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+        }.build()
+    }
+    /** Filled bookmark, for a page that is saved. */
+    val BookmarkFilled by lazy {
+        ImageVector.Builder("bookmark_f", 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(
+                pathData = PathParser().parsePathString("M7 3.5h10v17l-5-3.6-5 3.6z").toNodes(),
+                fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+        }.build()
+    }
     val Photo by lazy { line("photo", "M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z", "M8.5 6.9a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z", "M21 15l-4.5-4.5L6 21") }
     val Camera by lazy { line("camera", "M14.5 4h-5L7.5 6.5H5A2 2 0 0 0 3 8.5v9A2 2 0 0 0 5 19.5h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.5z", "M12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z") }
     val Screenshot by lazy { line("screenshot", "M9 2.5h6a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-13a3 3 0 0 1 3-3z", "M10.5 5.5h3") }

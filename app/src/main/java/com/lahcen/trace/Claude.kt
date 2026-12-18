@@ -152,13 +152,14 @@ fun ClaudeMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<MenuEntry
             Modifier.graphicsLayer {
                 scaleX = grow.value; scaleY = grow.value; alpha = ((grow.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
                 transformOrigin = TransformOrigin(1f, 0f)
-            }.widthIn(min = 200.dp, max = 280.dp).shadow(16.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
-                .background(DialogBg).padding(vertical = 8.dp),
+            }.widthIn(min = 220.dp, max = 280.dp).clip(RoundedCornerShape(28.dp))
+                .background(if (Palette.dark) Color(0xFF303030) else DialogBg)
+                .border(1.dp, if (Palette.dark) Color(0xFF393939) else cs.outlineVariant, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
         ) {
             entries.forEach { e ->
                 val c = if (e.destructive) Color(0xFFE5484D) else cs.onSurface
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -137,10 +137,10 @@ enum class Engine(
       padding:32px;box-sizing:border-box;background:${css(Bg)};color:${css(Muted)};
       font:15px system-ui,sans-serif;text-align:center;line-height:1.5}
  .i{width:56px;height:56px;border-radius:50%;background:${css(Card)};display:flex;align-items:center;
-    justify-content:center;font-size:26px;color:${css(Accent)};margin-bottom:18px}
+    justify-content:center;font-size:26px;color:${css(Ink)};margin-bottom:18px}
  h1{font-size:18px;color:${css(Ink)};font-weight:600;margin:0 0 6px}
- a.b{display:inline-block;margin-top:22px;padding:12px 28px;border-radius:16px;background:${css(Accent)};
-     color:${css(OnAccent)};text-decoration:none;font-weight:600}
+ a.b{display:inline-block;margin-top:22px;padding:13px 30px;border-radius:999px;background:${css(Ink)};
+     color:${css(Bg)};text-decoration:none;font-weight:600}
  details{margin-top:26px;font-size:12px;max-width:100%}
  pre{white-space:pre-wrap;word-break:break-word;text-align:left}
 </style></head><body>
