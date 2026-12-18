@@ -147,32 +147,7 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
     val ui = HomeUi(askLink = { linkOpen = true })
     Box(Modifier.fillMaxSize().background(Bg)) {
         StyleGlows()
-        when (Palette.style) {
-            AppStyle.CL_BIG -> HomeClBig(s, act, ui)
-            AppStyle.CL_NAV -> HomeClNav(s, act, ui)
-            AppStyle.PX_SETTINGS -> HomePxSettings(s, act, ui)
-            AppStyle.IOS_TABS -> HomeIosTabs(s, act, ui)
-            AppStyle.G_WALL -> HomeGWall(s, act, ui)
-            AppStyle.G_FEATURED -> HomeGFeatured(s, act, ui)
-            AppStyle.G_CAMERA -> HomeGCamera(s, act, ui)
-            AppStyle.G_TODAY -> HomeGToday(s, act, ui)
-            AppStyle.G_SEARCH -> HomeGSearch(s, act, ui)
-            AppStyle.G_SAVED -> HomeGSaved(s, act, ui)
-            AppStyle.C_LIBRARY -> HomeCLibrary(s, act, ui)
-            AppStyle.C_VISUAL -> HomeCVisual(s, act, ui)
-            AppStyle.C_TODAY -> HomeCToday(s, act, ui)
-            AppStyle.C_LIST -> HomeCList(s, act, ui)
-            AppStyle.C_JOURNAL -> HomeCJournal(s, act, ui)
-            AppStyle.C_TAB -> HomeCTab(s, act, ui)
-            AppStyle.PL_HERO -> HomePlHero(s, act, ui)
-            AppStyle.PL_SEARCH -> HomePlSearch(s, act, ui)
-            AppStyle.PL_SPLIT -> HomePlSplit(s, act, ui)
-            AppStyle.PL_TOOLBAR -> HomePlToolbar(s, act, ui)
-            AppStyle.PL_TILES -> HomePlTiles(s, act, ui)
-            AppStyle.PL_LIST -> HomePlList(s, act, ui)
-            AppStyle.CO_GREET -> HomeComposer(s, act, ui, recents = false)
-            AppStyle.CO_RECENTS -> HomeComposer(s, act, ui, recents = true)
-        }
+        HomeComposer(s, act, ui)
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })
 }

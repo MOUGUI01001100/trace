@@ -175,8 +175,8 @@ fun ResultsScreen(
     }
 
     // Composer styles: an overview first (photo, "Looks like…", one card per engine).
-    var overview by remember(query) { mutableStateOf(Palette.style.composer && engines.size > 1) }
-    BackHandler(enabled = Palette.style.composer && !overview && engines.size > 1) {
+    var overview by remember(query) { mutableStateOf(engines.size > 1) }
+    BackHandler(enabled = !overview && engines.size > 1) {
         val wv = views[engine]
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
     }
@@ -216,10 +216,6 @@ fun ResultsScreen(
             }
         }
 
-        if (query is Query.Photo && Remote.config.feature("summaryCard")) SummaryCard(query, source, region, onLabel = { label ->
-            haptics.tap()
-            views[engine]?.loadUrl("https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(label, "UTF-8"))
-        })
 
         if (batch != null) {
             Row(
@@ -261,10 +257,17 @@ fun ResultsScreen(
             }
         }
     }
-    if (overview) ComposerOverview(query, engines, progress, ready, onClose = onClose, onOpen = { i ->
-        overview = false
-        uiScope.launch { pager.scrollToPage(i) }
-    })
+    if (overview) ComposerOverview(
+        query, engines, progress, ready, onClose = onClose,
+        onOpen = { i -> overview = false; uiScope.launch { pager.scrollToPage(i) } },
+        onLabel = { label ->
+            overview = false
+            views[engine]?.loadUrl("https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(label, "UTF-8"))
+        },
+        onSave = { withPage { saveDialog = true } },
+        onShare = { withPage { shareLink(ctx, it) } },
+        onTranslate = { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } },
+    )
     }
 
     if (saveDialog) {

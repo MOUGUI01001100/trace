@@ -25,7 +25,7 @@ enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK
  * repaints by itself when the theme or wallpaper colours change.
  */
 object Palette {
-    var style by mutableStateOf(AppStyle.CL_BIG)
+    var style by mutableStateOf(AppStyle.TRACE)
     var mode by mutableStateOf(ThemeMode.SYSTEM)
     var systemDark by mutableStateOf(true)
     var useWallpaper by mutableStateOf(false)
