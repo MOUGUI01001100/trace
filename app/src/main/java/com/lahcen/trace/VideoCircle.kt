@@ -154,6 +154,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
 
     fun seekTo(ms: Float, pause: Boolean = true) {
         val v = ms.coerceIn(0f, durationMs.toFloat())
+        if (!scrubbing) scrubFrame = null // ‹ › and chips: don't flash an old preview
         posMs = v
         runCatching { player?.seekTo(v.toLong(), MediaPlayer.SEEK_CLOSEST) }
         if (pause && playing) { runCatching { player?.pause() }; playing = false }
