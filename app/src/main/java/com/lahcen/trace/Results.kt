@@ -165,7 +165,8 @@ fun ResultsScreen(
     // Native results (beta): what was read from each engine's page, and whether its full page is showing.
     val nativeOn = remember { prefs.nativeResults }
     val native = cached.native
-    val showWeb = remember { mutableStateMapOf<Engine, Boolean>() }
+    // One choice for every tab: once you open the full page, the other engines show their full page too.
+    var fullPage by remember { mutableStateOf(false) }
     fun readNative(e: Engine) {
         if (!nativeOn) return
         uiScope.launch {
@@ -185,7 +186,7 @@ fun ResultsScreen(
             },
             onReady = {
                 if (e !in ready) ready.add(e)
-                if (showWeb[e] != true) readNative(e)
+                readNative(e)
                 if (!celebrated && e == engines[pager.currentPage]) { celebrated = true; haptics.success() }
             },
             onRetry = { restart(e) },
@@ -241,9 +242,9 @@ fun ResultsScreen(
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
     }
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
-    BackHandler(enabled = nativeOn && showWeb[engine] == true) {
+    BackHandler(enabled = nativeOn && fullPage) {
         val wv = views[engine]
-        if (wv != null && canGoBackSafely(wv) && wv.copyBackForwardList().currentIndex > 1) wv.goBack() else showWeb[engine] = false
+        if (wv != null && canGoBackSafely(wv) && wv.copyBackForwardList().currentIndex > 1) wv.goBack() else fullPage = false
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -346,12 +347,12 @@ fun ResultsScreen(
                     if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
                     else ResultsSkeleton(e.title)
                 }
-                if (nativeOn && showWeb[e] != true) {
+                if (nativeOn && !fullPage) {
                     val ua = remember { browserUserAgent(ctx) }
                     NativeResultsView(
                         e, native[e], ua,
-                        onOpenFull = { showWeb[e] = true },
-                        onOpenItem = { item -> showWeb[e] = true; views[e]?.loadUrl(item.href) },
+                        onOpenFull = { fullPage = true },
+                        onOpenItem = { item -> fullPage = true; views[e]?.loadUrl(item.href) },
                     )
                 }
             }
