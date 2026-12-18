@@ -314,7 +314,7 @@ fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, o
     ) {
         Text(text, color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         if (action != null) AppTextButton(onClick = onAction) { Text(action, color = Accent, fontWeight = FontWeight.SemiBold) }
-        if (onDismiss != null) AppIconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
+        if (onDismiss != null) AppIconButton(onClick = onDismiss) { Icon(LineIcons.Close, "Dismiss", tint = Muted) }
     }
 }
 
@@ -341,6 +341,6 @@ fun ClipBanner(clip: ClipOffer?, onSearch: () -> Unit, onDismiss: () -> Unit) {
             }
         }
         AppTextButton(onClick = onSearch) { Text("Search", color = Accent) }
-        AppIconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
+        AppIconButton(onClick = onDismiss) { Icon(LineIcons.Close, "Dismiss", tint = Muted) }
     }
 }

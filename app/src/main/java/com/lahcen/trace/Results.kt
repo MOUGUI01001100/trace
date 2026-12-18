@@ -196,10 +196,10 @@ fun ResultsScreen(
                         Icon(MoreIcon, "More options", tint = if (Fam == Family.TERMINAL) Accent else Muted)
                     }
                     AppMenu(menu, { menu = false }, buildList {
-                        add(MenuEntry("Search again", Icons.Default.Refresh) { restart(engine) })
+                        add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
                         add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
                         if (query is Query.Photo) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(query) })
-                        add(MenuEntry("Share link", Icons.Default.Share) { withPage { shareLink(ctx, it) } })
+                        add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
                         add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
                     })
                 }
@@ -372,7 +372,7 @@ private fun SummaryCard(
                 }
             }
         }
-        AppIconButton(onClick = { hidden = true }) { Icon(Icons.Default.Close, "Hide", tint = Muted) }
+        AppIconButton(onClick = { hidden = true }) { Icon(LineIcons.Close, "Hide", tint = Muted) }
     }
 }
 

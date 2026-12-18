@@ -156,9 +156,9 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                         }
                     }
                     AppMenu(menu, { menu = false }, listOf(
-                        MenuEntry("Search again", Icons.Default.Refresh) { onOpen(item) },
-                        MenuEntry("Share", Icons.Default.Share) { shareHistory(ctx, item) },
-                        MenuEntry("Delete", Icons.Default.Delete, destructive = true) { delete(item) },
+                        MenuEntry("Search again", LineIcons.Refresh) { onOpen(item) },
+                        MenuEntry("Share", LineIcons.Share) { shareHistory(ctx, item) },
+                        MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(item) },
                     ), Modifier.align(Alignment.TopEnd))
                 }
             }
@@ -228,8 +228,8 @@ fun FavoritesScreen(onBack: () -> Unit) {
                         }
                         AppMenu(menu, { menu = false }, listOf(
                             MenuEntry("Open", LineIcons.Link) { openInBrowser(ctx, fav.url) },
-                            MenuEntry("Share link", Icons.Default.Share) { shareLink(ctx, fav.url) },
-                            MenuEntry("Delete", Icons.Default.Delete, destructive = true) { delete(fav) },
+                            MenuEntry("Share link", LineIcons.Share) { shareLink(ctx, fav.url) },
+                            MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(fav) },
                         ), Modifier.align(Alignment.TopEnd))
                     }
                 }
@@ -368,7 +368,7 @@ private fun GlassHistoryList(modifier: Modifier, onOpen: (HistoryItem) -> Unit, 
                         Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(Muted.copy(alpha = 0.22f)).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
+                        Icon(LineIcons.Search, null, tint = Muted, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
                             if (q.isEmpty()) Text("Search history", color = Muted, fontSize = 17.sp)
@@ -401,7 +401,7 @@ private fun GlassHistoryList(modifier: Modifier, onOpen: (HistoryItem) -> Unit, 
                             backgroundContent = {
                                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFFF453A)).padding(end = 24.dp), contentAlignment = Alignment.CenterEnd) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(Icons.Default.Delete, null, tint = androidx.compose.ui.graphics.Color.White)
+                                        Icon(LineIcons.Trash, null, tint = androidx.compose.ui.graphics.Color.White)
                                         Text("Delete", color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }

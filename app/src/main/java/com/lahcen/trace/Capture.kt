@@ -295,7 +295,7 @@ fun CameraScreen(
         AppIconButton(
             onClick = { haptics.tap(); onCancel() },
             modifier = Modifier.statusBarsPadding().padding(8.dp).background(Color(0x66000000), CircleShape),
-        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+        ) { Icon(LineIcons.Back, "Back", tint = Color.White) }
         Column(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

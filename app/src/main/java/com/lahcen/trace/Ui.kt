@@ -180,7 +180,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
             Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.material3.IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = cs.onSurface) }
+            androidx.compose.material3.IconButton(onClick = back) { Icon(LineIcons.Back, "Back", tint = cs.onSurface) }
             Text(title, color = cs.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                 modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() })
             actions()
@@ -191,7 +191,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
         val cs = androidx.compose.material3.MaterialTheme.colorScheme
         Column(Modifier.background(cs.surface).statusBarsPadding().padding(horizontal = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                SpringIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", back, cs.onSecondaryContainer, cs.secondaryContainer)
+                SpringIcon(LineIcons.Back, "Back", back, cs.onSecondaryContainer, cs.secondaryContainer)
                 Spacer(Modifier.weight(1f))
                 actions()
             }
@@ -205,7 +205,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
     when (Fam) {
         Family.IOS -> Column(Modifier.background(Glass).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = Accent) }
+                AppIconButton(onClick = back) { Icon(LineIcons.ChevronLeft, "Back", tint = Accent) }
                 Spacer(Modifier.weight(1f))
                 actions()
             }
@@ -216,7 +216,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
             Modifier.background(Bg).statusBarsPadding().fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Ink) }
+            IconButton(onClick = back) { Icon(LineIcons.Back, "Back", tint = Ink) }
             Text(title, color = Ink, fontSize = 22.sp, modifier = Modifier.weight(1f).semantics { heading() })
             actions()
         }
@@ -225,7 +225,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = back, modifier = Modifier.size(40.dp).clip(CircleShape).background(Card)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Ink, modifier = Modifier.size(20.dp))
+                Icon(LineIcons.Back, "Back", tint = Ink, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             TitleText(title, 22, Modifier.weight(1f))
@@ -258,7 +258,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = back, modifier = Modifier.size(40.dp).border(1.dp, Line, CircleShape)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Ink, modifier = Modifier.size(20.dp))
+                Icon(LineIcons.Back, "Back", tint = Ink, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -271,7 +271,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
             Modifier.background(Bg).statusBarsPadding().fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Ink) }
+            IconButton(onClick = back) { Icon(LineIcons.Back, "Back", tint = Ink) }
             TitleText(title, 30, Modifier.weight(1f))
             actions()
         }

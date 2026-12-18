@@ -144,7 +144,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     ) {
         Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { haptics.tap(); scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Menu", tint = cs.onSurface) }
+                IconButton(onClick = { haptics.tap(); scope.launch { drawer.open() } }) { Icon(LineIcons.Menu, "Menu", tint = cs.onSurface) }
                 Text(
                     if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
@@ -152,7 +152,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // The photo's ✕ and the drawer's new-search button already start over, so the pen is off by default
                 // (features.newSearchButton = true in config/remote.json brings it back). The spacer keeps the title centred.
                 if (Remote.config.feature("newSearchButton", false)) IconButton(onClick = { haptics.tap(); act.clear() }, enabled = s.query != null) {
-                    Icon(Icons.Default.Add, "New search", tint = if (s.query != null) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f))
+                    Icon(LineIcons.Plus, "New search", tint = if (s.query != null) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f))
                 } else Spacer(Modifier.width(48.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -201,7 +201,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
                         .clickable(onClickLabel = "Search the copied image") { haptics.success(); act.clipSearch() }.padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("Search", color = cs.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                IconButton(onClick = { haptics.tap(); act.clipDismiss() }) { Icon(Icons.Default.Close, "Dismiss", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
+                IconButton(onClick = { haptics.tap(); act.clipDismiss() }) { Icon(LineIcons.Close, "Dismiss", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
             }
         }
         val recent = Store.history.take(12)
@@ -307,7 +307,7 @@ private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
                 ) {
                     val c = if (isMain) cs.onPrimary else cs.onSurface
                     if (icon != null) Icon(icon, null, tint = c, modifier = Modifier.size(22.dp))
-                    else Icon(Icons.Default.Add, "More ways to search", tint = c)
+                    else Icon(LineIcons.Plus, "More ways to search", tint = c)
                     if (!small) Text(
                         label.ifBlank { "More" }, color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 10.dp), maxLines = 1,
@@ -333,7 +333,7 @@ private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
             if (link.isNotBlank()) Box(
                 Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(cs.primary).clickable(onClickLabel = "Search this link") { haptics.success(); act.link(link.trim()); link = "" },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Default.Search, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp)) }
+            ) { Icon(LineIcons.Search, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp)) }
         }
     }
 }
@@ -369,7 +369,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                 ) {
                     EngineBadge(e)
                     Text(e.title, color = cs.onSurface, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
-                    if (!on) Icon(Icons.Default.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                    if (!on) Icon(LineIcons.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(14.dp))
                 }
             }
         }
@@ -382,7 +382,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             val c = if (s.ready) cs.onPrimary else cs.onSurfaceVariant
-            Icon(Icons.Default.Search, null, tint = c, modifier = Modifier.size(20.dp))
+            Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
             Text(
                 if (s.busy) "Getting the photo ready…" else if (s.highlight != null) tx("searchCircled", "Search circled part") else if (engines.size == 1) "Search ${engines[0].title}" else "Search ${engines.size} engines",
                 color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp),
@@ -442,7 +442,7 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh).clickable(onClickLabel = "Settings") { haptics.tap(); close(); act.settings() },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Settings, "Settings", tint = cs.onSurface) }
+                ) { Icon(LineIcons.Settings, "Settings", tint = cs.onSurface) }
                 Row(
                     Modifier.weight(1f).padding(horizontal = 10.dp).height(52.dp).clip(CircleShape).background(cs.surfaceContainerHigh)
                         .clickable(onClickLabel = "Search history") { haptics.tap(); close(); act.history() }.padding(horizontal = 18.dp),
@@ -451,7 +451,7 @@ private fun ComposerDrawer(act: HomeActions, close: () -> Unit) {
                 Box(
                     Modifier.size(52.dp).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = "New search") { haptics.tap(); close(); act.clear() },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Default.Add, "New search", tint = cs.surface, modifier = Modifier.size(28.dp)) }
+                ) { Icon(LineIcons.Plus, "New search", tint = cs.surface, modifier = Modifier.size(28.dp)) }
             }
         }
     }
@@ -517,7 +517,7 @@ private fun SourceRow(icon: ImageVector, title: String, sub: String, highlight: 
             Text(title, color = cs.onSurface, fontSize = 16.sp)
             Text(sub, color = cs.onSurfaceVariant, fontSize = 13.sp)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+        Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant)
     }
 }
 
@@ -545,7 +545,7 @@ fun ComposerOverview(
     LaunchedEffect(query) { if (photo != null) labels = runCatching { labelImage(photo.bitmap) }.getOrDefault(emptyList()).take(4) }
     Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { haptics.tap(); onClose() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", tint = cs.onSurface) }
+            IconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.ChevronLeft, "Back", tint = cs.onSurface) }
             Text("Results", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(48.dp))
         }
@@ -589,7 +589,7 @@ fun ComposerOverview(
                             if (isReady) "Ready" else if (p in 1..99) "Loading $p%" else "Starting…",
                             color = if (isReady) cs.primary else cs.onSurfaceVariant, fontSize = 13.sp,
                         )
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(20.dp))
+                        Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(20.dp))
                     }
                     if (isReady) Text(engineBlurb(e), color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 32.dp, top = 6.dp))
                     else Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(cs.surfaceContainerHighest)) {

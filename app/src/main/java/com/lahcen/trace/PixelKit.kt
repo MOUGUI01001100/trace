@@ -132,7 +132,7 @@ fun PxTop(
         if (history) SpringIcon(TraceIcons.History, "History", { haptics.tap(); act.history() }, cs.onSurfaceVariant, Color.Transparent)
         if (saved) SpringIcon(TraceIcons.Bookmark, "Saved", { haptics.tap(); act.favorites() }, cs.onSurfaceVariant, Color.Transparent)
         Spacer(Modifier.width(4.dp))
-        SpringIcon(Icons.Default.Settings, "Settings", { haptics.tap(); act.settings() }, cs.onSurfaceVariant, Color.Transparent)
+        SpringIcon(LineIcons.Settings, "Settings", { haptics.tap(); act.settings() }, cs.onSurfaceVariant, Color.Transparent)
     }
 }
 
@@ -160,9 +160,9 @@ fun PxStage(s: HomeState, act: HomeActions, title: String = "Circle what to sear
             )
             ButtonGroup(listOf("Crop", "Copy text"), null, { if (it == 0) act.crop() else act.ocr() }, icons = listOf(TraceIcons.Crop, TraceIcons.Text))
         }
-        ExpressiveButton(searchLabel(s), act.search, Modifier.fillMaxWidth(), enabled = s.ready, icon = Icons.Default.Search)
+        ExpressiveButton(searchLabel(s), act.search, Modifier.fillMaxWidth(), enabled = s.ready, icon = LineIcons.Search)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Lock, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
+            Icon(LineIcons.Lock, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(6.dp))
             Text("Location & metadata removed before upload", color = cs.onSurfaceVariant, fontSize = 12.sp)
         }
@@ -349,7 +349,7 @@ fun BoxScope.FabMenu(items: List<HomeAction>, bottomPadding: Dp = 16.dp) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                if (p > 0.5f) Icons.Default.Close else Icons.Default.Add, null,
+                if (p > 0.5f) LineIcons.Close else LineIcons.Plus, null,
                 tint = lerp(cs.onPrimaryContainer, cs.onPrimary, p),
                 modifier = Modifier.rotate(if (p <= 0.5f) p * 90f else (p - 1f) * 90f),
             )

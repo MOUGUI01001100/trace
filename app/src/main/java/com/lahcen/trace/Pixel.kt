@@ -185,7 +185,7 @@ fun SegmentRow(
             Text(title, color = cs.onSurface, fontSize = 17.sp)
             if (subtitle != null) Text(subtitle, color = cs.onSurfaceVariant, fontSize = 14.sp)
         }
-        if (trailing != null) trailing() else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+        if (trailing != null) trailing() else Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant)
     }
 }
 

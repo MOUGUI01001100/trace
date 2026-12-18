@@ -117,10 +117,10 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = Muted),
                         )
                         AppIconButton(onClick = { move(e, -1) }, enabled = i > 0) {
-                            Icon(Icons.Default.KeyboardArrowUp, "Move up", tint = if (i > 0) Ink else Line)
+                            Icon(LineIcons.ChevronUp, "Move up", tint = if (i > 0) Ink else Line)
                         }
                         AppIconButton(onClick = { move(e, 1) }, enabled = i < order.lastIndex) {
-                            Icon(Icons.Default.KeyboardArrowDown, "Move down", tint = if (i < order.lastIndex) Ink else Line)
+                            Icon(LineIcons.ChevronDown, "Move down", tint = if (i < order.lastIndex) Ink else Line)
                         }
                     }
                 }
