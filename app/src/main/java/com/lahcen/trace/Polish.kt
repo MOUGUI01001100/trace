@@ -205,7 +205,7 @@ fun TraceHistoryList(
                             state = state, enableDismissFromStartToEnd = false,
                             backgroundContent = {
                                 Box(Modifier.fillMaxSize().clip(shape).background(TC.Red).padding(end = 22.dp), contentAlignment = Alignment.CenterEnd) {
-                                    Icon(Icons.Default.Delete, "Delete", tint = Color.White)
+                                    Icon(LineIcons.Trash, "Delete", tint = Color.White)
                                 }
                             },
                         ) {

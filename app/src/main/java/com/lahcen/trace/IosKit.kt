@@ -121,7 +121,7 @@ val Ellipsis: ImageVector by lazy {
         }
     }.build()
 }
-val MoreIcon: ImageVector get() = if (IsIos) Ellipsis else Icons.Default.MoreVert
+val MoreIcon: ImageVector get() = if (IsIos) Ellipsis else LineIcons.More
 
 /** iOS press feedback: no ripple; the thing dims (or a row greys) while the finger is down. */
 @Composable
@@ -241,7 +241,7 @@ fun IosCheck(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
     val haptics = rememberHaptics()
     Box(modifier.size(44.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Checkbox) { haptics.tick(); onCheckedChange(!checked) }, contentAlignment = Alignment.Center) {
         if (checked) Box(Modifier.size(24.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Check, null, tint = TintText, modifier = Modifier.size(16.dp))
+            Icon(LineIcons.Check, null, tint = TintText, modifier = Modifier.size(16.dp))
         } else Box(Modifier.size(24.dp).border(1.5.dp, Muted.copy(alpha = 0.6f), CircleShape))
     }
 }
@@ -363,7 +363,7 @@ fun AppTextField(
         if (value.isNotEmpty()) {
             Box(Modifier.size(32.dp).iosClick(label = "Clear") { onValueChange("") }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(18.dp).clip(CircleShape).background(Muted.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Close, null, tint = Bg, modifier = Modifier.size(12.dp))
+                    Icon(LineIcons.Close, null, tint = Bg, modifier = Modifier.size(12.dp))
                 }
             }
         }

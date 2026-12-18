@@ -121,7 +121,7 @@ fun PhotoPanel(
             empty != null -> empty()
             else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(20.dp)) {
                 Box(Modifier.size(58.dp).clip(CircleShape).background(Accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, null, tint = Accent)
+                    Icon(LineIcons.Plus, null, tint = Accent)
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(rc.text("chooseTitle", "Choose a photo"), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, fontFamily = HeadFont)
@@ -133,7 +133,7 @@ fun PhotoPanel(
             AppIconButton(
                 onClick = { haptics.tap(); act.clear() },
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000)),
-            ) { Icon(Icons.Default.Close, "Remove photo", tint = Color.White) }
+            ) { Icon(LineIcons.Close, "Remove photo", tint = Color.White) }
         }
     }
 }
@@ -153,7 +153,7 @@ fun PhotoTools(s: HomeState, act: HomeActions, modifier: Modifier = Modifier) {
             SecondaryButton("Copy text", act.ocr, icon = TraceIcons.Text)
         }
         Row(Modifier.padding(top = 10.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(13.dp))
+            Icon(LineIcons.Lock, null, tint = Accent, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(6.dp))
             Text("Location & metadata removed before upload", color = Muted, fontSize = 12.sp, fontFamily = LabelFont)
         }
@@ -267,7 +267,7 @@ fun LinkField(act: HomeActions, modifier: Modifier = Modifier, placeholder: Stri
     val haptics = rememberHaptics()
     if (IsIos) {
         AppTextField(
-            link, { link = it }, placeholder, modifier, leading = Icons.Default.Search,
+            link, { link = it }, placeholder, modifier, leading = LineIcons.Search,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) act.link(link) }),
             trailing = trailing ?: {
@@ -284,7 +284,7 @@ fun LinkField(act: HomeActions, modifier: Modifier = Modifier, placeholder: Stri
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         shape = ButtonShape,
-        leadingIcon = { Icon(Icons.Default.Search, null, tint = Muted) },
+        leadingIcon = { Icon(LineIcons.Search, null, tint = Muted) },
         placeholder = { Text(placeholder, color = Muted, fontFamily = LabelFont) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) act.link(link) }),

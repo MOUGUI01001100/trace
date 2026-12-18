@@ -414,7 +414,12 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     },
                     crop = { (query as? Query.Photo)?.let { push(Screen.Crop(it.bitmap, thenSearch = false)) } },
                     ocr = { (query as? Query.Photo)?.let { push(Screen.Ocr(it)) } },
-                    searchObject = { box -> (query as? Query.Photo)?.let { searchRegion(it, box) } },
+                    // Circling (or tapping a dot) only selects that part; the Search button then searches it.
+                    // Set features.circleAutoSearch = true in config/remote.json to search straight away instead.
+                    searchObject = { box ->
+                        if (Remote.config.feature("circleAutoSearch", false)) (query as? Query.Photo)?.let { searchRegion(it, box) }
+                        else highlight = box
+                    },
                     clearHighlight = { highlight = null },
                     clipSearch = {
                         when (val c = clip.value) {

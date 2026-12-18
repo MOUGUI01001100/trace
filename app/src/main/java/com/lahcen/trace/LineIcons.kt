@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/** Thin, rounded line icons (iOS SF Symbols feel) for the Glass styles' menus and lists. */
+/** Thin, rounded line icons used everywhere (Claude-app feel). Gear outline adapted from Lucide (ISC licence). */
 object LineIcons {
     private fun line(name: String, vararg paths: String): ImageVector {
         val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
@@ -37,4 +37,29 @@ object LineIcons {
     val Lens by lazy { line("lens", "M3 8V6a3 3 0 0 1 3-3h2", "M16 3h2a3 3 0 0 1 3 3v2", "M21 16v2a3 3 0 0 1-3 3h-2", "M8 21H6a3 3 0 0 1-3-3v-2", "M12 8.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4z") }
     val History by lazy { line("history", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 7v5l3.5 2") }
     val Bookmark by lazy { line("bookmark", "M6 3.5h12v17l-6-4-6 4z") }
+
+    // UI glyphs
+    val Menu by lazy { line("menu", "M4 8.5h16", "M4 15.5h10") }
+    val Plus by lazy { line("plus", "M12 5v14", "M5 12h14") }
+    val Close by lazy { line("close", "M6.5 6.5l11 11", "M17.5 6.5l-11 11") }
+    val Search by lazy { line("search", "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z", "M15.5 15.5L20 20") }
+    val Back by lazy { line("back", "M19 12H5", "M11 6l-6 6 6 6") }
+    val ChevronRight by lazy { line("chev_r", "M9.5 6l6 6-6 6") }
+    val ChevronLeft by lazy { line("chev_l", "M14.5 6l-6 6 6 6") }
+    val ChevronUp by lazy { line("chev_u", "M6 14.5l6-6 6 6") }
+    val ChevronDown by lazy { line("chev_d", "M6 9.5l6 6 6-6") }
+    val Check by lazy { line("check", "M5 12.5l4.5 4.5L19 7.5") }
+    val Trash by lazy { line("trash", "M4 7h16", "M9.5 7V4.5h5V7", "M6.5 7l1 13h9l1-13", "M10 11v5.5", "M14 11v5.5") }
+    val Share by lazy { line("share", "M12 3v12", "M7.5 7.5L12 3l4.5 4.5", "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5") }
+    val Refresh by lazy { line("refresh", "M20 12a8 8 0 1 1-2.3-5.6", "M20 4v4.5h-4.5") }
+    val Lock by lazy { line("lock", "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z", "M8 11V7.5a4 4 0 0 1 8 0V11") }
+    val More by lazy { line("more", "M12 4.2a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 17.8a1 1 0 1 0 0 2a1 1 0 1 0 0-2z") }
+    val Settings by lazy {
+        line("settings",
+            "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",
+            "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z")
+    }
+    val Text by lazy { line("text", "M5 6.5V4.5h14v2", "M12 4.5v15", "M9.5 19.5h5") }
+    val Crop by lazy { line("crop", "M6 2.5V16a2 2 0 0 0 2 2h13.5", "M18 21.5V8a2 2 0 0 0-2-2H2.5") }
+    val Translate by lazy { line("translate", "M4 5.5h9", "M8.5 3v2.5", "M6.5 5.5c.5 3.5 3 6.5 6 7.5", "M10.5 5.5c-.8 3.6-3.4 6.6-6.5 7.6", "M13 21l4-9 4 9", "M14.6 17.6h4.8") }
 }
