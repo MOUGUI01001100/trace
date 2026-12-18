@@ -280,9 +280,9 @@ fun CameraScreen(
             ) {
                 found.forEach { f ->
                     val c = toScreen(f.box.centerX(), f.box.centerY())
-                    drawCircle(Color.Black.copy(alpha = 0.25f), radius = dotRadius * 1.9f, center = c)
-                    drawCircle(Color.White, radius = dotRadius, center = c)
-                    drawCircle(accent, radius = dotRadius * 1.6f, center = c, style = Stroke(width = 2.dp.toPx()))
+                    // Same small dot as on photos: white centre, soft dark ring.
+                    drawCircle(Color.Black.copy(alpha = 0.35f), radius = 13.dp.toPx(), center = c)
+                    drawCircle(Color.White, radius = 7.dp.toPx(), center = c)
                 }
             }
         } else {
