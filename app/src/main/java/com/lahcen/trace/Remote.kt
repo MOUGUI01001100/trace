@@ -30,6 +30,14 @@ class RemoteConfig(
     val updateUrl: String? = null,
     /** App style for people who haven't picked one (an AppStyle name, e.g. GLASS_HUB). */
     val defaultStyle: String? = null,
+    /** Colour roles, e.g. "peachDark": "#FFB38A", "peachLight": "#B4541F" (peri, peach, mint, lilac, sand, red). */
+    val colors: Map<String, Color> = emptyMap(),
+    /** Bottom bar buttons, left to right: any of "camera", "photos", "more". */
+    val dock: List<String> = emptyList(),
+    /** Which dock button is the big highlighted one. */
+    val dockMain: String? = null,
+    /** Corner roundness: 1.0 = as designed, 0.5 = squarer, 1.5 = rounder. */
+    val roundness: Float = 1f,
 ) {
     fun text(key: String, fallback: String): String = texts[key]?.takeIf { it.isNotBlank() } ?: fallback
     fun feature(key: String, default: Boolean = true): Boolean = features[key] ?: default
@@ -112,6 +120,10 @@ object Remote {
             latestBuild = o.optInt("latestBuild", 0),
             updateUrl = o.optString("updateUrl").ifBlank { null },
             defaultStyle = o.optString("defaultStyle").ifBlank { null },
+            colors = o.optJSONObject("colors")?.let { c -> c.keys().asSequence().mapNotNull { k -> color(c.optString(k))?.let { k to it } }.toMap() }.orEmpty(),
+            dock = o.optJSONArray("dock")?.let { a -> (0 until a.length()).map { a.optString(it).lowercase() }.filter { it in setOf("camera", "photos", "more") }.distinct() }.orEmpty(),
+            dockMain = o.optString("dockMain").lowercase().ifBlank { null },
+            roundness = o.optDouble("roundness", 1.0).toFloat().coerceIn(0f, 2f),
         )
     }
 }
