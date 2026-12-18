@@ -200,10 +200,23 @@ fun ResultsScreen(
                     }
                     AppMenu(menu, { menu = false }, buildList {
                         add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
-                        add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
-                        if (query is Query.Photo) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(query) })
-                        add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
-                        add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
+                        // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
+                        // links open empty in a browser. For those, hand the photo to the engine's own app instead.
+                        val photoQ = query as? Query.Photo
+                        val sessionOnly = photoQ != null && engine != Engine.BING
+                        if (!sessionOnly) add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
+                        if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
+                        if (sessionOnly && photoQ != null) {
+                            val (appName, pkgs) = if (engine == Engine.GOOGLE) "Google" to listOf("com.google.android.googlequicksearchbox", "com.google.ar.lens")
+                                else "Yandex" to listOf("com.yandex.searchapp", "ru.yandex.searchplugin", "com.yandex.browser")
+                            add(MenuEntry("Open in $appName app", LineIcons.Link) {
+                                if (!sendPhoto(ctx, photoQ, pkgs)) Toast.makeText(ctx, "The $appName app isn't installed. These results only open inside Trace.", Toast.LENGTH_LONG).show()
+                            })
+                            add(MenuEntry("Share photo", LineIcons.Share) { sendPhoto(ctx, photoQ, emptyList()) })
+                        } else {
+                            add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
+                            add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
+                        }
                     })
                 }
             }
@@ -468,6 +481,18 @@ private fun canGoBackSafely(wv: WebView): Boolean {
 }
 
 private fun currentUrl(wv: WebView?): String? = wv?.url?.takeUnless { isStub(it) }
+
+/** Sends the photo to the first installed app in [pkgs], or to the share sheet when [pkgs] is empty. */
+fun sendPhoto(ctx: Context, photo: Query.Photo, pkgs: List<String>): Boolean = runCatching {
+    val f = java.io.File(java.io.File(ctx.filesDir, "store").apply { mkdirs() }, "share_photo.jpg")
+    java.io.FileOutputStream(f).use { photo.bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+    fun send() = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (pkgs.isEmpty()) {
+        ctx.startActivity(Intent.createChooser(send(), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    } else pkgs.any { pkg -> runCatching { ctx.startActivity(send().setPackage(pkg)) }.isSuccess }
+}.getOrDefault(false)
 
 fun openInBrowser(ctx: Context, url: String) {
     runCatching {
