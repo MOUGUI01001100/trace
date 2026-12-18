@@ -311,6 +311,16 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
+    /** A photo taken with the camera inside the bar: show it to circle, like a picked photo (no instant search). */
+    fun stageBitmap(bmp: Bitmap) {
+        busy = true
+        scope.launch {
+            val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
+            query = p
+            busy = false
+        }
+    }
+
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
         if (url == null) { toast("That isn't an image link"); return }
@@ -435,7 +445,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     settings = { push(Screen.Settings) },
                     openHistory = { item -> openHistoryItem(item) },
                     screenshot = { cropAfterPick = true; pickImage() },
-                    captured = { searchBitmap(it) },
+                    captured = { if (Remote.config.feature("cameraSearchNow", false)) searchBitmap(it, popFirst = false) else stageBitmap(it) },
                 ),
             )
             is Screen.Results -> {
