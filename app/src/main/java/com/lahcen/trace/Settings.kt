@@ -116,16 +116,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             if (Fam == Family.IOS) {
                 Section("Glass")
                 Text("Glass look", color = Ink, fontSize = 15.sp, modifier = Modifier.padding(bottom = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Clear", "Default", "Tinted").forEachIndexed { i, l ->
-                        FilterChip(
-                            selected = Palette.glassLook == i,
-                            onClick = { haptics.tick(); Palette.glassLook = i; prefs.glassLook = i },
-                            label = { Text(l) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent, selectedLabelColor = OnAccent, labelColor = Ink),
-                        )
-                    }
-                }
+                AppSegmented(listOf("Clear", "Default", "Tinted"), Palette.glassLook, { i -> haptics.tick(); Palette.glassLook = i; prefs.glassLook = i })
                 Spacer(Modifier.height(8.dp))
                 SwitchRow("Press and slide", "Hold +, slide to an option and let go", Palette.pressSlide) { on ->
                     haptics.tick(); Palette.pressSlide = on; prefs.pressSlide = on
@@ -149,18 +140,9 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                 Spacer(Modifier.height(12.dp))
             }
             Section("Appearance")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { m ->
-                    FilterChip(
-                        selected = Palette.mode == m,
-                        onClick = { haptics.tick(); Palette.mode = m; prefs.themeMode = m },
-                        label = { Text(m.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent, selectedLabelColor = OnAccent, labelColor = Ink,
-                        ),
-                    )
-                }
-            }
+            AppSegmented(ThemeMode.entries.map { it.label }, ThemeMode.entries.indexOf(Palette.mode), { i ->
+                val m = ThemeMode.entries[i]; haptics.tick(); Palette.mode = m; prefs.themeMode = m
+            })
             Spacer(Modifier.height(8.dp))
             SwitchRow(
                 "Wallpaper colours",
@@ -186,6 +168,10 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             StyledBox {
                 order.forEachIndexed { i, e ->
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (IsIos) IosCheck(e !in hidden, { show ->
+                            val next = if (show) hidden - e else hidden + e
+                            if (next.size < Engine.entries.size) { hidden = next; prefs.hidden = next }
+                        }) else
                         Checkbox(
                             checked = e !in hidden,
                             onCheckedChange = { show ->
@@ -196,36 +182,28 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = OnAccent, uncheckedColor = Muted),
                         )
                         Text(e.title, color = Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        if (IsIos) AppChip(first == e, { first = e; prefs.defaultEngine = e }, "First") else
                         RadioButton(
                             selected = first == e,
                             onClick = { first = e; prefs.defaultEngine = e },
                             colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = Muted),
                         )
-                        IconButton(onClick = { move(e, -1) }, enabled = i > 0) {
+                        AppIconButton(onClick = { move(e, -1) }, enabled = i > 0) {
                             Icon(Icons.Default.KeyboardArrowUp, "Move up", tint = if (i > 0) Ink else Line)
                         }
-                        IconButton(onClick = { move(e, 1) }, enabled = i < order.lastIndex) {
+                        AppIconButton(onClick = { move(e, 1) }, enabled = i < order.lastIndex) {
                             Icon(Icons.Default.KeyboardArrowDown, "Move down", tint = if (i < order.lastIndex) Ink else Line)
                         }
                     }
                 }
             }
-            Text("The round button marks the tab that opens first.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Text(if (IsIos) "“First” marks the tab that opens first." else "The round button marks the tab that opens first.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
 
             Spacer(Modifier.height(26.dp))
             Section("Translate into")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TranslateLang.entries.forEach { l ->
-                    FilterChip(
-                        selected = lang == l,
-                        onClick = { lang = l; prefs.translateLang = l },
-                        label = { Text(l.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent, selectedLabelColor = OnAccent, labelColor = Ink,
-                        ),
-                    )
-                }
-            }
+            AppSegmented(TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang), { i ->
+                val l = TranslateLang.entries[i]; lang = l; prefs.translateLang = l
+            })
 
             Spacer(Modifier.height(26.dp))
             Section("Privacy")
@@ -236,7 +214,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             )
 
             Spacer(Modifier.height(26.dp))
-            TextButton(onClick = { prefs.onboarded = false; onShowWelcome() }) {
+            AppTextButton(onClick = { prefs.onboarded = false; onShowWelcome() }) {
                 Text("Show welcome screens again", color = Accent)
             }
         }
@@ -254,7 +232,7 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             Text(subtitle, color = Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(
+        if (IsIos) IosSwitch(checked, onChange) else Switch(
             checked = checked,
             onCheckedChange = onChange,
             thumbContent = if (Pixel && checked) {

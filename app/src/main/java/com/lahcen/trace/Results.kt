@@ -177,40 +177,20 @@ fun ResultsScreen(
     Column(Modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.background(if (Fam == Family.IOS) Glass else Bg)) {
             ScreenBar("Results", onClose) {
-                IconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
+                AppIconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
                     Icon(TraceIcons.Bookmark, "Save to favorites", tint = Accent)
                 }
                 Box {
-                    IconButton(onClick = { haptics.tap(); menu = true }) {
-                        Icon(Icons.Default.MoreVert, "More options", tint = if (Fam == Family.TERMINAL) Accent else Muted)
+                    AppIconButton(onClick = { haptics.tap(); menu = true }) {
+                        Icon(MoreIcon, "More options", tint = if (Fam == Family.TERMINAL) Accent else Muted)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Search again") },
-                            onClick = { menu = false; restart(engine) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Translate page (${prefs.translateLang.label})") },
-                            leadingIcon = { Icon(TraceIcons.Translate, null) },
-                            onClick = { menu = false; withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } },
-                        )
-                        if (query is Query.Photo) {
-                            DropdownMenuItem(
-                                text = { Text("Copy text from photo") },
-                                leadingIcon = { Icon(TraceIcons.Text, null) },
-                                onClick = { menu = false; onOcr(query) },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Share link") },
-                            leadingIcon = { Icon(TraceIcons.Link, null) },
-                            onClick = { menu = false; withPage { shareLink(ctx, it) } },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Open in browser") },
-                            onClick = { menu = false; withPage { openInBrowser(ctx, it) } },
-                        )
-                    }
+                    AppMenu(menu, { menu = false }, buildList {
+                        add(MenuEntry("Search Again") { restart(engine) })
+                        add(MenuEntry("Translate Page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
+                        if (query is Query.Photo) add(MenuEntry("Copy Text from Photo", TraceIcons.Text) { onOcr(query) })
+                        add(MenuEntry("Share Link", TraceIcons.Link) { withPage { shareLink(ctx, it) } })
+                        add(MenuEntry("Open in Browser") { withPage { openInBrowser(ctx, it) } })
+                    })
                 }
             }
 
@@ -222,12 +202,7 @@ fun ResultsScreen(
                 if (p in 1..99 || engine !in ready) WavyProgress(if (p in 1..99) p / 100f else null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 else Spacer(Modifier.fillMaxWidth().height(18.dp))
             } else if (p in 1..99) {
-                LinearProgressIndicator(
-                    progress = { p / 100f },
-                    modifier = Modifier.fillMaxWidth().height(2.dp),
-                    color = Accent,
-                    trackColor = Line,
-                )
+                AppLinearProgress(p / 100f, Modifier.fillMaxWidth())
             } else {
                 Spacer(Modifier.fillMaxWidth().height(2.dp).background(Line))
             }
@@ -248,7 +223,7 @@ fun ResultsScreen(
                     color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f),
                 )
                 if (batch.index < batch.total - 1) {
-                    TextButton(onClick = { haptics.tap(); batch.onNext() }) { Text("Next photo", color = Accent) }
+                    AppTextButton(onClick = { haptics.tap(); batch.onNext() }) { Text("Next photo", color = Accent) }
                 }
             }
         }
@@ -282,53 +257,40 @@ fun ResultsScreen(
     if (saveDialog) {
         var name by remember { mutableStateOf(Store.collections().firstOrNull() ?: "Saved") }
         val existing = remember { Store.collections() }
-        AlertDialog(
-            onDismissRequest = { saveDialog = false },
-            containerColor = CardSolid,
-            title = { Text("Save to favorites", color = Ink, fontFamily = HeadFont) },
-            text = {
-                Column {
-                    if (existing.isNotEmpty()) {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            existing.forEach { c ->
-                                FilterChip(selected = c == name, onClick = { name = c }, label = { Text(c) })
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        singleLine = true,
-                        label = { Text("Collection") },
+        AppDialog(
+            onDismiss = { saveDialog = false },
+            title = "Save to Favorites",
+            confirm = "Save",
+            onConfirm = {
+                val wv = views[engine]
+                val url = currentUrl(wv)
+                if (url != null) {
+                    Store.addFavorite(
+                        title = wv?.title?.takeIf { it.isNotBlank() } ?: engine.title,
+                        url = url,
+                        engine = engine,
+                        collection = name.trim().ifEmpty { "Saved" },
+                        photo = query as? Query.Photo,
                     )
+                    haptics.success()
+                    Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show()
                 }
+                saveDialog = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val wv = views[engine]
-                    val url = currentUrl(wv)
-                    if (url != null) {
-                        Store.addFavorite(
-                            title = wv?.title?.takeIf { it.isNotBlank() } ?: engine.title,
-                            url = url,
-                            engine = engine,
-                            collection = name.trim().ifEmpty { "Saved" },
-                            photo = query as? Query.Photo,
-                        )
-                        haptics.success()
-                        Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show()
+        ) {
+            Column {
+                if (existing.isNotEmpty()) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        existing.forEach { c -> AppChip(c == name, { name = c }, c) }
                     }
-                    saveDialog = false
-                }) { Text("Save", color = Accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { saveDialog = false }) { Text("Cancel", color = Muted) }
-            },
-        )
+                    Spacer(Modifier.height(12.dp))
+                }
+                AppTextField(name, { name = it }, placeholder = "Collection", label = "Collection")
+            }
+        }
     }
 }
 
@@ -381,7 +343,7 @@ private fun SummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     l.forEach { label ->
-                        AssistChip(
+                        if (IsIos) AppChip(false, { onLabel(label) }, label) else AssistChip(
                             onClick = { onLabel(label) },
                             label = { Text(label, fontSize = 13.sp) },
                             colors = AssistChipDefaults.assistChipColors(labelColor = Ink),
@@ -391,7 +353,7 @@ private fun SummaryCard(
                 }
             }
         }
-        IconButton(onClick = { hidden = true }) { Icon(Icons.Default.Close, "Hide", tint = Muted) }
+        AppIconButton(onClick = { hidden = true }) { Icon(Icons.Default.Close, "Hide", tint = Muted) }
     }
 }
 

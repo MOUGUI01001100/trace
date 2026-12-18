@@ -68,7 +68,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDone) { Text("Skip", color = Muted) }
+            AppTextButton(onClick = onDone) { Text("Skip", color = Muted) }
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { i ->
             val p = pages[i]

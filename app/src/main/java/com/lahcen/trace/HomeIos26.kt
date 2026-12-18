@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -155,7 +158,7 @@ fun GlassCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp 
     Box(
         Modifier.size(size).liquidGlass(CircleShape, tinted).clickable(onClickLabel = label) { haptics.tap(); onClick() },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (tinted) Color.White else Ink, modifier = Modifier.size(size * 0.46f)) }
+    ) { Icon(icon, label, tint = if (tinted) TintText else Ink, modifier = Modifier.size(size * 0.46f)) }
 }
 
 /** A glass capsule button with an icon and text. */
@@ -167,7 +170,7 @@ fun GlassCapsule(text: String, icon: ImageVector?, onClick: () -> Unit, modifier
             .clickable(enabled = enabled, onClickLabel = text) { haptics.tap(); onClick() }.padding(horizontal = 22.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        val c = if (tinted && enabled) Color.White else if (enabled) Ink else Muted
+        val c = if (tinted && enabled) TintText else if (enabled) Ink else Muted
         if (icon != null) { Icon(icon, null, tint = c, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
         Text(text, color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = HeadFont)
     }
@@ -274,6 +277,7 @@ private fun IosSheet(onDismiss: () -> Unit, act: HomeActions, ui: HomeUi) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetBg,
         shape = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
+        dragHandle = { Box(Modifier.padding(top = 6.dp, bottom = 10.dp).size(36.dp, 5.dp).clip(CircleShape).background(Muted.copy(alpha = 0.45f))) },
     ) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 28.dp).navigationBarsPadding()) {
             Text("New Search", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 18.dp))
@@ -1124,6 +1128,8 @@ class PlusController {
     var open by mutableStateOf(false)
     /** Text beside the + (the wide "New Search" button), or null for the round button. */
     var label by mutableStateOf<String?>(null)
+    /** The + is Trace's one tinted button (periwinkle glass). */
+    var tinted by mutableStateOf(false)
     /** Where the + button sits (root coordinates, px), so the ✕ and the menu line up with it. */
     var anchor by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     var hover by mutableStateOf(-1)
@@ -1138,8 +1144,8 @@ private val LocalPlus = staticCompositionLocalOf<PlusController?> { null }
 
 /** The round + button: tap to open or close; hold and slide to pick (press & slide). */
 @Composable
-private fun PlusButton(c: PlusController, size: Dp = 62.dp, label: String? = null) {
-    androidx.compose.runtime.SideEffect { c.label = label }
+private fun PlusButton(c: PlusController, size: Dp = 62.dp, label: String? = null, tinted: Boolean = label != null) {
+    androidx.compose.runtime.SideEffect { c.label = label; c.tinted = tinted }
     val haptics = rememberHaptics()
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val rot by androidx.compose.animation.core.animateFloatAsState(if (c.open) 45f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "plus")
@@ -1161,14 +1167,14 @@ private fun PlusButton(c: PlusController, size: Dp = 62.dp, label: String? = nul
                     onDragCancel = { c.hover = -1; c.finger = null },
                 )
             }
-            .then(if (label != null) Modifier.shadow(14.dp, CircleShape).clip(CircleShape).background(Accent) else Modifier.liquidGlass(CircleShape))
-            .clickable(onClickLabel = if (c.open) "Close menu" else "New search") { haptics.tap(); if (c.open) c.close() else c.open = true }
+            .liquidGlass(CircleShape, tinted = tinted)
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = if (c.open) "Close menu" else "New search") { haptics.tap(); if (c.open) c.close() else c.open = true }
             .semantics { stateDescription = if (c.open) "Menu open" else "Menu closed" },
         contentAlignment = Alignment.Center,
     ) {
         // While the menu is open, the copy drawn above the dim shows the icon, so there is only ever one.
         Row(Modifier.graphicsLayer { alpha = if (c.open) 0f else 1f }.padding(horizontal = if (label != null) 26.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            val fg = if (label != null) OnTint else Ink
+            val fg = if (tinted) TintText else Ink
             Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(rot))
             if (label != null) { Spacer(Modifier.width(8.dp)); Text(label, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         }
@@ -1183,13 +1189,13 @@ private fun OpenPlusButton(c: PlusController, size: Dp, width: Dp = size) {
     androidx.compose.runtime.LaunchedEffect(Unit) { turn.animateTo(45f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
     Box(
         Modifier.width(width).height(size)
-            .then(if (c.label != null) Modifier.shadow(14.dp, CircleShape).clip(CircleShape).background(Accent) else Modifier.liquidGlass(CircleShape))
-            .clickable(onClickLabel = "Close menu") { haptics.tap(); c.close() },
+            .liquidGlass(CircleShape, tinted = c.tinted)
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = "Close menu") { haptics.tap(); c.close() },
         contentAlignment = Alignment.Center,
     ) {
         val label = c.label
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val fg = if (label != null) OnTint else Ink
+            val fg = if (c.tinted) TintText else Ink
             Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(if (label != null) 24.dp else 28.dp).rotate(turn.value))
             if (label != null) { Spacer(Modifier.width(8.dp)); Text("Close", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         }
@@ -1723,6 +1729,8 @@ fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
     val haptics = rememberHaptics()
     var q by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<HistoryItem?>(null) }
+    var tab by remember { mutableIntStateOf(0) }
+    val title = if (tab == 0) "Searches" else "Saved"
     val scroll = rememberScrollState()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val collapsed = scroll.value > with(density) { 70.dp.toPx() }
@@ -1732,7 +1740,8 @@ fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
         Box(Modifier.fillMaxSize().blur(blur)) {
             Column(Modifier.fillMaxSize().glassSource().verticalScroll(scroll).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 140.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { GlassCircle(Icons.Default.Settings, "Settings", act.settings) }
-                LargeTitle("Searches", Modifier.padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - barAlpha })
+                LargeTitle(title, Modifier.padding(top = 4.dp, bottom = 14.dp).graphicsLayer { alpha = 1f - barAlpha })
+                if (tab == 1) { CSavedList() } else {
                 if (Store.history.size >= 8) {
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 14.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x3D767680)).padding(horizontal = 12.dp),
@@ -1744,7 +1753,7 @@ fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
                             value = q, onValueChange = { q = it }, singleLine = true,
                             textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 17.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent), modifier = Modifier.weight(1f),
-                            decorationBox = { field -> Box { if (q.isEmpty()) Text("Search", color = Muted, fontSize = 17.sp); field() } },
+                            decorationBox = { field -> Box { if (q.isEmpty()) Text("Search history", color = Muted, fontSize = 17.sp); field() } },
                         )
                         if (q.isNotEmpty()) Icon(Icons.Default.Close, "Clear", tint = Muted, modifier = Modifier.size(18.dp).clip(CircleShape).clickable { q = "" })
                     }
@@ -1766,7 +1775,7 @@ fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
                                 color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(10.dp))
-                        Text("Search", color = OnTint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        Text("Search", color = TintText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(CircleShape).background(Accent).clickable { haptics.success(); act.clipSearch() }.padding(horizontal = 16.dp, vertical = 8.dp))
                     }
                 }
@@ -1805,21 +1814,96 @@ fun HomeCList(s: HomeState, act: HomeActions, ui: HomeUi) {
                         }
                     }
                 }
+                }
             }
             if (barAlpha > 0f) Floating {
                 Box(Modifier.fillMaxWidth().graphicsLayer { alpha = barAlpha }.liquidGlass(RoundedCornerShape(0.dp), shadow = false).statusBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp).height(44.dp)) {
-                    Text("Searches", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
+                    Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.Center))
                     Box(Modifier.align(Alignment.CenterEnd)) { GlassCircle(Icons.Default.Settings, "Settings", act.settings) }
                 }
             }
             CBottomFade()
             Floating {
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) {
-                    if (LocalPlus.current != null) PlusButton(LocalPlus.current!!, 56.dp, label = "New Search")
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CTabs(tab, Modifier.weight(1f)) { if (it != tab) { haptics.tick(); tab = it; q = "" } }
+                    Spacer(Modifier.width(12.dp))
+                    if (LocalPlus.current != null) PlusButton(LocalPlus.current!!, 62.dp, tinted = true)
                 }
             }
         }
         menuFor?.let { item -> GlassMenu(item, act, onDismiss = { menuFor = null }) }
+    }
+}
+
+/** 5b: the glass tab bar, Searches and Saved; the selected tab sits in a lighter capsule, tinted. */
+@Composable
+private fun CTabs(tab: Int, modifier: Modifier, onTab: (Int) -> Unit) {
+    Row(modifier.height(62.dp).liquidGlass(CircleShape).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(LineIcons.History to "Searches", LineIcons.Bookmark to "Saved").forEachIndexed { i, (icon, label) ->
+            val on = i == tab
+            Column(
+                Modifier.weight(1f).fillMaxSize().clip(CircleShape).background(if (on) Ink.copy(alpha = 0.1f) else Color.Transparent)
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClickLabel = label) { onTab(i) }
+                    .semantics { selected = on },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, null, tint = if (on) Accent else Ink, modifier = Modifier.size(22.dp))
+                Text(label, color = if (on) Accent else Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** 5b Saved tab: saved result pages by collection; tap to open, hold for Share / Delete. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun CSavedList() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val haptics = rememberHaptics()
+    val favs = Store.favorites
+    if (favs.isEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(top = 60.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(LineIcons.Bookmark, null, tint = Muted, modifier = Modifier.size(44.dp))
+            Text("Nothing saved yet", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+            Text("Tap the bookmark on a results page to keep it here.", color = Muted, fontSize = 15.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        }
+        return
+    }
+    favs.groupBy { it.collection }.forEach { (name, list) ->
+        Text(name, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+        CGroupBox {
+            list.forEachIndexed { i, fav ->
+                androidx.compose.runtime.key(fav.id) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box(Modifier.fillMaxWidth().combinedClickable(
+                        onClickLabel = fav.title, onLongClickLabel = "More options",
+                        onLongClick = { haptics.longPress(); menu = true },
+                    ) { haptics.tap(); openInBrowser(ctx, fav.url) }) {
+                        if (i != 0) Box(Modifier.padding(start = 80.dp).fillMaxWidth().height(0.5.dp).background(CSep))
+                        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FavoriteThumb(fav, Modifier.size(48.dp), RoundedCornerShape(10.dp))
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(fav.title, color = Ink, fontSize = 17.sp, letterSpacing = (-0.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(fav.engine, color = Muted, fontSize = 15.sp, maxLines = 1)
+                            }
+                            Text(shortWhen(fav.time, if (DateUtils.isToday(fav.time)) "Today" else "Earlier"), color = Muted, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp))
+                        }
+                        AppMenu(menu, { menu = false }, listOf(
+                            MenuEntry("Open", LineIcons.Link) { openInBrowser(ctx, fav.url) },
+                            MenuEntry("Share Link", Icons.Default.Share) { shareLink(ctx, fav.url) },
+                            MenuEntry("Delete", Icons.Default.Delete, destructive = true) {
+                                Store.takeFavorite(fav.id)?.second?.thumbPath?.let { java.io.File(it).delete() }
+                            },
+                        ))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1947,6 +2031,3 @@ private fun plusMenuPadding(c: PlusController, root: androidx.compose.ui.unit.In
     return with(d) { Modifier.padding(end = (root.width - a.right).coerceAtLeast(0f).toDp(), bottom = (root.height - a.top).coerceAtLeast(0f).toDp() + 12.dp) }
 }
 
-
-/** Text and icons on Trace's tint: near-black on the light periwinkle (dark mode), white on the deeper one (light mode). */
-private val OnTint: Color get() = if (Palette.dark) Color(0xFF0B1230) else Color.White

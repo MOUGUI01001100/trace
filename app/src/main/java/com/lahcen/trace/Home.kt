@@ -336,8 +336,8 @@ fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-        if (action != null) TextButton(onClick = onAction) { Text(action, color = Accent, fontWeight = FontWeight.SemiBold) }
-        if (onDismiss != null) IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
+        if (action != null) AppTextButton(onClick = onAction) { Text(action, color = Accent, fontWeight = FontWeight.SemiBold) }
+        if (onDismiss != null) AppIconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
     }
 }
 
@@ -363,7 +363,7 @@ fun ClipBanner(clip: ClipOffer?, onSearch: () -> Unit, onDismiss: () -> Unit) {
                 Text(clip.url, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        TextButton(onClick = onSearch) { Text("Search", color = Accent) }
-        IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
+        AppTextButton(onClick = onSearch) { Text("Search", color = Accent) }
+        AppIconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Dismiss", tint = Muted) }
     }
 }

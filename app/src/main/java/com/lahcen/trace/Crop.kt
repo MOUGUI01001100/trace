@@ -68,7 +68,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Crop", onCancel) {
-            TextButton(onClick = { haptics.tap(); sel = Rect(0f, 0f, 1f, 1f) }) { Text("Reset", color = Muted) }
+            AppTextButton(onClick = { haptics.tap(); sel = Rect(0f, 0f, 1f, 1f) }) { Text("Reset", color = Muted) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
             var grab by remember { mutableStateOf(Grab.NONE) }

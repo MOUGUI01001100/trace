@@ -130,7 +130,7 @@ fun PhotoPanel(
             }
         }
         if (s.query != null && !s.busy) {
-            IconButton(
+            AppIconButton(
                 onClick = { haptics.tap(); act.clear() },
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000)),
             ) { Icon(Icons.Default.Close, "Remove photo", tint = Color.White) }
@@ -209,7 +209,7 @@ fun RecentRow(act: HomeActions, modifier: Modifier = Modifier, size: Dp = 64.dp,
         if (title != null) {
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = HeadFont, modifier = Modifier.weight(1f))
-                TextButton(onClick = { haptics.tap(); act.history() }) { Text("See all", color = Accent, fontSize = 14.sp) }
+                AppTextButton(onClick = { haptics.tap(); act.history() }) { Text("See all", color = Accent, fontSize = 14.sp) }
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -265,6 +265,19 @@ fun ActionTile(a: HomeAction, modifier: Modifier = Modifier, height: Dp = 76.dp,
 fun LinkField(act: HomeActions, modifier: Modifier = Modifier, placeholder: String = "Paste an image link", trailing: (@Composable () -> Unit)? = null) {
     var link by rememberSaveable { mutableStateOf("") }
     val haptics = rememberHaptics()
+    if (IsIos) {
+        AppTextField(
+            link, { link = it }, placeholder, modifier, leading = Icons.Default.Search,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) act.link(link) }),
+            trailing = trailing ?: {
+                AppIconButton(onClick = { if (link.isNotBlank()) { haptics.tap(); act.link(link) } }) {
+                    Icon(TraceIcons.Link, "Search this link", tint = if (link.isBlank()) Muted else Accent)
+                }
+            },
+        )
+        return
+    }
     OutlinedTextField(
         value = link,
         onValueChange = { link = it },
@@ -276,7 +289,7 @@ fun LinkField(act: HomeActions, modifier: Modifier = Modifier, placeholder: Stri
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) act.link(link) }),
         trailingIcon = trailing ?: {
-            IconButton(onClick = { if (link.isNotBlank()) { haptics.tap(); act.link(link) } }) {
+            AppIconButton(onClick = { if (link.isNotBlank()) { haptics.tap(); act.link(link) } }) {
                 Icon(TraceIcons.Link, "Search this link", tint = if (link.isBlank()) Muted else Accent)
             }
         },
@@ -296,19 +309,15 @@ fun LinkField(act: HomeActions, modifier: Modifier = Modifier, placeholder: Stri
 @Composable
 fun LinkDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
     var link by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardSolid,
-        title = { Text("Search an image link", color = Ink, fontFamily = HeadFont) },
-        text = {
-            OutlinedTextField(
-                value = link, onValueChange = { link = it }, singleLine = true,
-                placeholder = { Text("https://…", color = Muted) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) onSearch(link) }),
-            )
-        },
-        confirmButton = { TextButton(onClick = { if (link.isNotBlank()) onSearch(link) }) { Text("Search", color = Accent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Muted) } },
-    )
+    AppDialog(
+        onDismiss = onDismiss, title = "Search an Image Link", confirm = "Search",
+        onConfirm = { if (link.isNotBlank()) onSearch(link) }, confirmEnabled = link.isNotBlank(),
+        message = if (IsIos) "Paste the address of a picture." else null,
+    ) {
+        AppTextField(
+            link, { link = it }, placeholder = "https://…",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) onSearch(link) }),
+        )
+    }
 }

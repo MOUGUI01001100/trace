@@ -191,10 +191,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
     when (Fam) {
         Family.IOS -> Column(Modifier.background(Glass).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = back) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = Accent, modifier = Modifier.size(28.dp))
-                    Text("Back", color = Accent, fontSize = 17.sp)
-                }
+                Box(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) { GlassCircle(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", back) }
                 Spacer(Modifier.weight(1f))
                 actions()
             }
@@ -271,6 +268,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.(
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
     val haptics = rememberHaptics()
+    if (IsIos) { GlassCapsule(text, icon, onClick, modifier, tinted = true, enabled = enabled); return }
     Button(
         onClick = { haptics.tap(); onClick() },
         enabled = enabled,
@@ -297,6 +295,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val haptics = rememberHaptics()
+    if (IsIos) { GlassCapsule(text, icon, onClick, modifier, height = 52.dp); return }
     val border = when (Fam) {
         Family.SCRAPBOOK -> null
         Family.GOOGLE, Family.HARMONY -> null
@@ -358,11 +357,10 @@ fun EngineTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
         labels.forEachIndexed { i, l ->
             val on = i == selected
             when (Fam) {
-                Family.IOS -> TextButton(
-                    onClick = { onSelect(i) },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.textButtonColors(containerColor = if (on) Ink.copy(alpha = 0.92f) else Color.Transparent),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
+                Family.IOS -> Box(
+                    Modifier.height(36.dp).clip(CircleShape).background(if (on) Ink.copy(alpha = 0.92f) else Color.Transparent)
+                        .iosClick(label = l) { onSelect(i) }.padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
                 ) { Text(l, color = if (on) Bg else Muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
                 Family.HARMONY -> TextButton(
                     onClick = { onSelect(i) }, shape = CircleShape,
@@ -401,6 +399,7 @@ fun EngineTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 fun StyleIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val haptics = rememberHaptics()
+    if (IsIos) { Box(modifier) { GlassCircle(icon, label, onClick) }; return }
     val bg = when (Fam) {
         Family.IOS -> Modifier.clip(CircleShape).background(Card).border(1.dp, Line, CircleShape)
         Family.HARMONY -> Modifier.clip(CircleShape).background(Card)
