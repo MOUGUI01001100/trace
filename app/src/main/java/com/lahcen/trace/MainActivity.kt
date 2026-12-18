@@ -473,10 +473,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     if (report != null) {
         AppDialog(
             onDismiss = { CrashReports.clear(ctx); crash = null },
-            title = "Trace Closed Unexpectedly",
+            title = "Trace closed unexpectedly",
             message = "Send a short error report so the problem can be fixed? It contains no photos.",
-            confirm = "Send Report", onConfirm = { CrashReports.send(ctx, report); crash = null },
-            dismiss = "Not Now",
+            confirm = "Send report", onConfirm = { CrashReports.send(ctx, report); crash = null },
+            dismiss = "Not now",
         )
     }
 }

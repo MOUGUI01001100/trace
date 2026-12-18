@@ -1,5 +1,8 @@
 package com.lahcen.trace
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Refresh
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -193,11 +196,11 @@ fun ResultsScreen(
                         Icon(MoreIcon, "More options", tint = if (Fam == Family.TERMINAL) Accent else Muted)
                     }
                     AppMenu(menu, { menu = false }, buildList {
-                        add(MenuEntry("Search Again") { restart(engine) })
-                        add(MenuEntry("Translate Page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
-                        if (query is Query.Photo) add(MenuEntry("Copy Text from Photo", TraceIcons.Text) { onOcr(query) })
-                        add(MenuEntry("Share Link", TraceIcons.Link) { withPage { shareLink(ctx, it) } })
-                        add(MenuEntry("Open in Browser") { withPage { openInBrowser(ctx, it) } })
+                        add(MenuEntry("Search again", Icons.Default.Refresh) { restart(engine) })
+                        add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
+                        if (query is Query.Photo) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(query) })
+                        add(MenuEntry("Share link", Icons.Default.Share) { withPage { shareLink(ctx, it) } })
+                        add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
                     })
                 }
             }
@@ -275,7 +278,7 @@ fun ResultsScreen(
         val existing = remember { Store.collections() }
         AppDialog(
             onDismiss = { saveDialog = false },
-            title = "Save to Favorites",
+            title = "Save to favorites",
             confirm = "Save",
             onConfirm = {
                 val wv = views[engine]

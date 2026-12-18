@@ -157,18 +157,7 @@ class MenuEntry(val text: String, val icon: ImageVector? = null, val destructive
 @Composable
 fun AppMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<MenuEntry>, modifier: Modifier = Modifier) {
     val haptics = rememberHaptics()
-    if (!IsIos) {
-        DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = modifier) {
-            entries.forEach { e ->
-                DropdownMenuItem(
-                    text = { Text(e.text) },
-                    leadingIcon = if (e.icon == null) null else slot { Icon(e.icon, null) },
-                    onClick = { onDismiss(); e.onClick() },
-                )
-            }
-        }
-        return
-    }
+    if (!IsIos) { ClaudeMenu(expanded, onDismiss, entries); return }
     if (!expanded) return
     val d = LocalDensity.current
     Popup(
@@ -205,23 +194,7 @@ fun AppDialog(
     dismiss: String? = "Cancel", onDismissClick: () -> Unit = onDismiss, message: String? = null,
     destructive: Boolean = false, confirmEnabled: Boolean = true, content: (@Composable () -> Unit)? = null,
 ) {
-    if (!IsIos) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = CardSolid,
-            title = { Text(title, color = Ink, fontFamily = HeadFont) },
-            text = if (message == null && content == null) null else slot {
-                Column {
-                    if (message != null) Text(message, color = Muted)
-                    if (message != null && content != null) Spacer(Modifier.height(12.dp))
-                    content?.invoke()
-                }
-            },
-            confirmButton = { TextButton(onClick = onConfirm, enabled = confirmEnabled) { Text(confirm, color = if (destructive) IosRed else Accent) } },
-            dismissButton = if (dismiss == null) null else slot { TextButton(onClick = onDismissClick) { Text(dismiss, color = Muted) } },
-        )
-        return
-    }
+    if (!IsIos) { ClaudeDialog(onDismiss, title, confirm, onConfirm, dismiss, onDismissClick, message, destructive, confirmEnabled, content); return }
     Dialog(onDismissRequest = onDismiss) {
         val grow = remember { Animatable(1.12f) }
         LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 600f)) }
@@ -379,15 +352,7 @@ fun AppTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    if (!IsIos) {
-        OutlinedTextField(
-            value = value, onValueChange = onValueChange, modifier = modifier, singleLine = true,
-            label = if (label == null) null else slot { Text(label) }, placeholder = { Text(placeholder, color = Muted) },
-            leadingIcon = if (leading == null) null else slot { Icon(leading, null, tint = Muted) }, trailingIcon = trailing,
-            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-        )
-        return
-    }
+    if (!IsIos) { ClaudeField(value, onValueChange, placeholder, modifier, leading, keyboardOptions, keyboardActions, trailing); return }
     Row(
         modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(IosFill).padding(start = 12.dp, end = if (trailing != null) 2.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -413,7 +378,7 @@ fun AppTextField(
 /** The undo bar. iOS: a floating rounded banner with the action in tint, no Material snackbar. */
 @Composable
 fun AppSnackbar(data: SnackbarData) {
-    if (!IsIos) { Snackbar(data); return }
+    if (!IsIos) { ClaudeSnackbar(data); return }
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().heightIn(min = 50.dp)
             .shadow(20.dp, CircleShape).clip(CircleShape).background(IosSurface).padding(start = 20.dp, end = 6.dp),
