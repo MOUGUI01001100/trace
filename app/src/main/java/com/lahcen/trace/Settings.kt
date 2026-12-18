@@ -73,6 +73,27 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Settings", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Section("Home bar")
+            Text("Pick the bottom bar of the home screen.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+            DockStyles.names.forEachIndexed { i, name ->
+                val on = DockStyles.current == i
+                val shape = RoundedCornerShape(24.dp)
+                Box(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(shape).border(if (on) 2.dp else 1.dp, if (on) FocusBlue else Line, shape).padding(top = 14.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}. $name", color = Ink, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                            if (on) Icon(LineIcons.Check, null, tint = FocusBlue, modifier = Modifier.size(20.dp))
+                        }
+                        if (i == 0) Text("Camera · Photos · + in a row, as before", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 18.dp, top = 4.dp, bottom = 16.dp))
+                        else TraceDock(i, {}, {}, {}, {}, preview = true)
+                    }
+                    // One tap anywhere on the card picks it (the preview buttons don't react).
+                    Box(Modifier.matchParentSize().clip(shape).clickable(onClickLabel = "Use $name") { haptics.tick(); DockStyles.current = i; prefs.dockStyle = i })
+                }
+            }
+            Spacer(Modifier.height(16.dp))
             Section("Appearance")
             AppSegmented(ThemeMode.entries.map { it.label }, ThemeMode.entries.indexOf(Palette.mode), { i ->
                 val m = ThemeMode.entries[i]; haptics.tick(); Palette.mode = m; prefs.themeMode = m
