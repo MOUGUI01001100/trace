@@ -14,6 +14,8 @@ const val ACTION_PICK_PHOTO = "com.lahcen.trace.PICK_PHOTO"
 const val ACTION_SEARCH_SCREENSHOT = "com.lahcen.trace.SEARCH_SCREENSHOT"
 const val ACTION_OPEN_CAMERA = "com.lahcen.trace.OPEN_CAMERA"
 const val ACTION_LAST_SEARCH = "com.lahcen.trace.LAST_SEARCH"
+const val ACTION_OPEN_HISTORY = "com.lahcen.trace.OPEN_HISTORY"
+const val EXTRA_HISTORY_ID = "history_id"
 
 private fun launchIntent(ctx: Context, action: String) =
     Intent(ctx, MainActivity::class.java)
@@ -52,6 +54,53 @@ class SearchWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_root, pi)
             }
             manager.updateAppWidget(id, views)
+        }
+    }
+}
+
+
+/**
+ * Bigger home screen widget: "Search an image" plus your last 3 photo searches as thumbnails.
+ * Tapping a thumbnail runs that search again. It refreshes whenever History changes.
+ */
+class RecentWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
+
+    companion object {
+        private val thumbs = listOf(R.id.recent_1, R.id.recent_2, R.id.recent_3)
+
+        /** Redraws every placed RecentWidget (called by Store after History changes, off the main thread). */
+        fun refresh(ctx: Context) {
+            val m = AppWidgetManager.getInstance(ctx)
+            val ids = runCatching { m.getAppWidgetIds(android.content.ComponentName(ctx, RecentWidget::class.java)) }.getOrNull() ?: return
+            if (ids.isNotEmpty()) draw(ctx, m, ids)
+        }
+
+        private fun draw(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
+            Store.init(ctx)
+            val pick = PendingIntent.getActivity(ctx, 3, launchIntent(ctx, ACTION_PICK_PHOTO), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val recent = Store.history.filter { it.photoPath != null }.take(3)
+            val bitmaps = recent.map { h ->
+                runCatching {
+                    val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+                    android.graphics.BitmapFactory.decodeFile(h.photoPath, o)
+                }.getOrNull()
+            }
+            ids.forEach { id ->
+                val v = RemoteViews(ctx.packageName, R.layout.widget_recent)
+                v.setOnClickPendingIntent(R.id.widget_search_row, pick)
+                thumbs.forEachIndexed { i, viewId ->
+                    val h = recent.getOrNull(i); val b = bitmaps.getOrNull(i)
+                    if (h == null || b == null) { v.setViewVisibility(viewId, android.view.View.INVISIBLE); return@forEachIndexed }
+                    v.setViewVisibility(viewId, android.view.View.VISIBLE)
+                    v.setImageViewBitmap(viewId, b)
+                    v.setContentDescription(viewId, h.label ?: ctx.getString(R.string.past_search))
+                    val open = launchIntent(ctx, ACTION_OPEN_HISTORY).putExtra(EXTRA_HISTORY_ID, h.id)
+                    v.setOnClickPendingIntent(viewId, PendingIntent.getActivity(ctx, 100 + i, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                }
+                v.setViewVisibility(R.id.recent_empty, if (recent.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE)
+                manager.updateAppWidget(id, v)
+            }
         }
     }
 }

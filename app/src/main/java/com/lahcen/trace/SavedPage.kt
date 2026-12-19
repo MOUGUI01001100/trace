@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,8 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     // Concept 2: a shimmering page shape until the site draws its first content.
     var drawing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<String?>(null) }
+    // The address actually shown, so a look-alike or a redirect to another site is easy to spot.
+    var shownUrl by remember { mutableStateOf(fav.url) }
     val scope = rememberCoroutineScope()
     val surface = cs.surface.toArgb()
     // The WebView is made one frame after the screen appears, so the top bar and the skeleton show at once
@@ -72,6 +75,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
         androidx.compose.runtime.withFrameNanos { }
         kotlinx.coroutines.delay(16)
         web = WebView(ctx).apply {
+            IncognitoWeb.apply(this)
             setBackgroundColor(surface)
             with(settings) {
                 javaScriptEnabled = true
@@ -83,20 +87,21 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 isAlgorithmicDarkeningAllowed = Palette.dark
                 userAgentString = browserUserAgent(ctx)
             }
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            // Engine pages need their own session; other sites get no third-party (tracking) cookies.
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, isEngineResultsUrl(fav.url))
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null }
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null; if (url != null) shownUrl = url }
                 override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (request.isForMainFrame) failed = "Check your connection and try again."
+                    if (request.isForMainFrame) failed = str(R.string.check_your_connection_and_try_again)
                 }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
-                    if (request.isForMainFrame && response.statusCode >= 400) failed = "The site answered with an error (${response.statusCode})."
+                    if (request.isForMainFrame && response.statusCode >= 400) failed = str(R.string.the_site_answered_with_an_error, response.statusCode)
                 }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -116,9 +121,10 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() }
     Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
         ScreenBar(fav.title, onBack) {
-            if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, "Search again", { onSearchAgain() }, Modifier.padding(end = 8.dp))
-            RoundIconButton(LineIcons.Link, "Open in browser", { openInBrowser(ctx, web?.url ?: fav.url) })
+            if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, str(R.string.search_again), { onSearchAgain() }, Modifier.padding(end = 8.dp))
+            RoundIconButton(LineIcons.Link, str(R.string.open_in_browser), { openInBrowser(ctx, web?.url ?: fav.url) })
         }
+        AddressLine(shownUrl)
         // Thin white line while loading, like the results page.
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (progress in 0..99 && failed == null) Box(
@@ -135,27 +141,52 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                     Modifier.fillMaxSize().background(cs.surface).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    EmptyState("This page didn't open", why, LineIcons.Link, fill = false)
+                    EmptyState(str(R.string.this_page_didn_t_open), why, LineIcons.Link, fill = false)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ClaudeButton("Open in browser", { haptics.tap(); openInBrowser(ctx, web?.url ?: fav.url) }, Modifier.weight(1f), true, null, false)
-                        ClaudeButton("Try again", { haptics.tap(); failed = null; drawing = false; web?.reload() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                        ClaudeButton(str(R.string.open_in_browser), { haptics.tap(); openInBrowser(ctx, web?.url ?: fav.url) }, Modifier.weight(1f), true, null, false)
+                        ClaudeButton(str(R.string.try_again), { haptics.tap(); failed = null; drawing = false; web?.reload() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
                     }
                 }
             }
             if (looksEmpty && onSearchAgain != null) Column(
                 Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)).background(if (Palette.dark) Color(0xFF262626) else DialogBg)
-                    .border(1.dp, if (Palette.dark) Color(0xFF393939) else cs.outlineVariant, RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp)).background(Tok.popup)
+                    .border(1.dp, Tok.popupLine, RoundedCornerShape(24.dp))
                     .padding(20.dp),
             ) {
-                Text("This search has expired", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text("${fav.engine} no longer keeps this page. Run the same photo again to get fresh results.", color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                Text(str(R.string.this_search_has_expired), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
+                Text(str(R.string.x_no_longer_keeps_this_page, fav.engine), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ClaudeButton("Not now", { haptics.tap(); looksEmpty = false }, Modifier.weight(1f), true, null, false)
-                    ClaudeButton("Search again", { haptics.success(); onSearchAgain() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                    ClaudeButton(str(R.string.not_now), { haptics.tap(); looksEmpty = false }, Modifier.weight(1f), true, null, false)
+                    ClaudeButton(str(R.string.search_again), { haptics.success(); onSearchAgain() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
                 }
             }
         }
+    }
+}
+
+/** The full address under the title: a lock for https, the site name in full colour and the rest dimmed. */
+@Composable
+private fun AddressLine(url: String) {
+    val cs = MaterialTheme.colorScheme
+    val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
+    val secure = u?.scheme == "https"
+    val host = u?.host.orEmpty().removePrefix("www.")
+    val rest = (u?.encodedPath.orEmpty() + (u?.encodedQuery?.let { "?$it" } ?: "")).take(200)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
+            tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.size(14.dp),
+        )
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                if (!secure) append(str(R.string.not_secure_2))
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurface)); append(host); pop()
+                append(rest)
+            },
+            color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }
 
@@ -164,8 +195,8 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
 fun PageSkeleton() {
     val cs = MaterialTheme.colorScheme
     val dark = Palette.dark
-    val base = if (dark) Color(0xFF1F1F1F) else Color(0xFFECEAE4)
-    val shine = if (dark) Color(0xFF2E2E2E) else Color(0xFFF7F6F2)
+    val base = Tok.skeleton
+    val shine = Tok.skeletonShine
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
     val x: Float by t.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
     @Composable

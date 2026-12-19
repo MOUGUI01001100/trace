@@ -6,18 +6,19 @@ plugins {
 
 android {
     namespace = "com.lahcen.trace"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.lahcen.trace"
         minSdk = 33
-        targetSdk = 34
+        targetSdk = 35
         // Each GitHub build gets a higher version so it installs as an update.
         val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionCode = run
         versionName = "0.$run"
-        // Phones only: 64-bit and 32-bit ARM. Leaves out emulator (x86) libraries, which are a big part of the size.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // Phones only, 64-bit ARM (every phone from the last several years). Leaving out 32-bit and emulator
+        // libraries makes the APK several MB smaller. Add "armeabi-v7a" back if an old 32-bit phone needs Trace.
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // One fixed key for every build, so new APKs update the installed app.
@@ -38,7 +39,16 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
-        release { isMinifyEnabled = false }
+        // The APK people install: not debuggable (much faster Compose), shrunk by R8, with a baseline
+        // profile so start-up and first scrolls are compiled ahead of time. Same key as before, so it
+        // installs over the older debug builds and keeps all data.
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -46,6 +56,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
+    lint { checkReleaseBuilds = false; abortOnError = false }
 }
 
 dependencies {
@@ -56,6 +68,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Installs the baseline profile (app/src/main/baseline-prof.txt + the libraries' own) on first launch.
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 
     // In-app camera viewfinder
     val camerax = "1.3.4"
@@ -71,6 +85,11 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
     // "Plain background" in the editor: cuts the main object out, on the phone.
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    // WebView profiles, for incognito's separate signed-out session
+    implementation("androidx.webkit:webkit:1.12.1")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+
+    // Unit tests (app/src/test): plain JVM, run by CI before each build.
+    testImplementation("junit:junit:4.13.2")
 }

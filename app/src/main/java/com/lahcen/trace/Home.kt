@@ -152,7 +152,6 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
     var linkOpen by remember { mutableStateOf(false) }
     val ui = HomeUi(askLink = { linkOpen = true })
     Box(Modifier.fillMaxSize().background(Bg)) {
-        StyleGlows()
         HomeComposer(s, act, ui)
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })
@@ -186,6 +185,7 @@ fun PhotoWithDots(
     var drawing by remember(photo) { mutableStateOf(false) }
     var strokeId by remember(photo) { mutableStateOf(0) } // one per circle, so the spring runs from finger down to settle
     var selection by remember(photo) { mutableStateOf<Rect?>(null) }
+    var loopTicked by remember { mutableStateOf(false) }
     // Adjusting the circled part: drag a corner to resize, drag inside to move it.
     var edit by remember(photo) { mutableStateOf<Rect?>(null) }
     var grab by remember(photo) { mutableStateOf(-1) } // 0..3 = corner (TL, TR, BR, BL), 4 = whole box, -1 = drawing
@@ -237,6 +237,7 @@ fun PhotoWithDots(
         val r = selection ?: return@LaunchedEffect
         reveal.snapTo(0f)
         reveal.animateTo(1f, tween(340, easing = LinearEasing))
+        haptics.tick() // the corners have snapped into brackets
         delay(120)
         if (area.width > 0f && area.height > 0f) {
             onPick(RectF(r.left / area.width, r.top / area.height, r.right / area.width, r.bottom / area.height))
@@ -249,7 +250,7 @@ fun PhotoWithDots(
     Box(Modifier.heightIn(max = maxHeight).aspectRatio(ratio)) {
         Image(
             bitmap = photo.preview,
-            contentDescription = "Selected photo",
+            contentDescription = str(R.string.selected_photo),
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
@@ -291,7 +292,7 @@ fun PhotoWithDots(
                             if (grab >= 0) {
                                 edit = r; haptics.tick()
                             } else {
-                                selection = null; finger = listOf(p); stroke = listOf(p); drawing = true; strokeId++; haptics.tick()
+                                selection = null; finger = listOf(p); stroke = listOf(p); drawing = true; strokeId++; loopTicked = false; haptics.tick()
                             }
                         },
                         onDrag = { change, delta ->
@@ -315,6 +316,10 @@ fun PhotoWithDots(
                             } else {
                                 val p = change.position
                                 finger = finger + Offset(p.x.coerceIn(0f, w), p.y.coerceIn(0f, h))
+                                // A soft tick the moment the circle meets its start again.
+                                if (!loopTicked && finger.size > 14 && (finger.last() - finger.first()).getDistance() < 28.dp.toPx()) {
+                                    loopTicked = true; haptics.tick()
+                                }
                             }
                         },
                         onDragEnd = {
@@ -329,8 +334,8 @@ fun PhotoWithDots(
                     )
                 }
                 .semantics {
-                    contentDescription = "Photo. Draw a circle around anything to search it. Drag a corner of the circled part to resize it, or drag inside it to move it" +
-                        if (found.isNotEmpty()) ", or tap one of ${found.size} dots." else "."
+                    contentDescription = str(R.string.photo_draw_a_circle_around_anything) +
+                        if (found.isNotEmpty()) str(R.string.or_tap_one_of_x_dots, found.size) else "."
                 },
         ) {
             // While drawing/animating use the live selection; afterwards keep the last searched part outlined.
@@ -435,9 +440,9 @@ fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, o
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        Text(text, color = Ink, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         if (action != null) AppTextButton(onClick = onAction) { Text(action, color = Accent, fontWeight = FontWeight.SemiBold) }
-        if (onDismiss != null) AppIconButton(onClick = onDismiss) { Icon(LineIcons.Close, "Dismiss", tint = Muted) }
+        if (onDismiss != null) AppIconButton(onClick = onDismiss) { Icon(LineIcons.Close, str(R.string.dismiss), tint = Muted) }
     }
 }
 
@@ -456,14 +461,14 @@ fun ClipBanner(clip: ClipOffer?, onSearch: () -> Unit, onDismiss: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                if (clip is ClipOffer.Image) "Copied image" else "Copied image link",
-                color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                if (clip is ClipOffer.Image) str(R.string.copied_image) else str(R.string.copied_image_link),
+                color = Ink, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium,
             )
             if (clip is ClipOffer.Link) {
-                Text(clip.url, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(clip.url, color = Muted, fontSize = TextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        AppTextButton(onClick = onSearch) { Text("Search", color = Accent) }
-        AppIconButton(onClick = onDismiss) { Icon(LineIcons.Close, "Dismiss", tint = Muted) }
+        AppTextButton(onClick = onSearch) { Text(str(R.string.search), color = Accent) }
+        AppIconButton(onClick = onDismiss) { Icon(LineIcons.Close, str(R.string.dismiss), tint = Muted) }
     }
 }

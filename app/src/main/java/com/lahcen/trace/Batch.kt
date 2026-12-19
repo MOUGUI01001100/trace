@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
  * or circled (the circled part is kept per photo), and the results screen has the same strip to switch.
  */
 /** Lets Batch free cached result pages without seeing the private cache. Set by Results.kt. */
-object ResultsCacheHook { var drop: (Query) -> Unit = {} }
 
 object Batch {
     val photos = mutableStateListOf<Query.Photo>()
@@ -46,16 +45,10 @@ object Batch {
     val marks = mutableStateMapOf<Int, RectF>()
     /** The circled part already searched for a photo (with the circle it came from), so switching back reuses its results. */
     val parts = mutableMapOf<Int, Pair<RectF, Query.Photo>>()
-    /** Set by the app: show photo i (and its circled part) on the circle screen. */
-    var select: (Int) -> Unit = {}
-    var remove: (Int) -> Unit = {}
-    var add: () -> Unit = {}
-    /** Set by the app: show the results of photo i. */
-    var searchAt: (Int) -> Unit = {}
 
     val active: Boolean get() = photos.size > 1
     fun clear() {
-        photos.forEach { ResultsCacheHook.drop(it) }; parts.values.forEach { ResultsCacheHook.drop(it.second) }
+        photos.forEach { dropCachedResults(it) }; parts.values.forEach { dropCachedResults(it.second) }
         photos.clear(); marks.clear(); parts.clear(); index = 0; SearchSession.engines = null
     }
     fun contains(q: Query?) = q != null && (photos.any { it === q } || parts.values.any { it.second === q })
@@ -78,21 +71,21 @@ fun PhotoStrip(
             val on = i == index
             Box(
                 Modifier.size(size).clip(RoundedCornerShape(14.dp)).alpha(if (on) 1f else 0.7f)
-                    .clickable(onClickLabel = "Photo ${i + 1}") { haptics.tick(); onPick(i) },
+                    .clickable(onClickLabel = str(R.string.photo_x, i + 1)) { haptics.tick(); onPick(i) },
             ) {
-                Image(t, "Photo ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                Image(t, str(R.string.photo_x, i + 1), contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 if (on) Box(Modifier.matchParentSize().border(3.dp, Color.White, RoundedCornerShape(14.dp)))
                 if (i in marked) Box(Modifier.align(Alignment.BottomStart).padding(5.dp).size(8.dp).clip(CircleShape).background(Color.White))
                 if (on && onRemove != null) Box(
                     Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.65f))
-                        .clickable(onClickLabel = "Remove photo ${i + 1}") { haptics.tap(); onRemove(i) },
+                        .clickable(onClickLabel = str(R.string.remove_photo_x, i + 1)) { haptics.tap(); onRemove(i) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LineIcons.Close, null, tint = Color.White, modifier = Modifier.size(12.dp)) }
             }
         }
         if (onAdd != null) Box(
             Modifier.size(size).clip(RoundedCornerShape(14.dp)).border(1.dp, cs.outlineVariant, RoundedCornerShape(14.dp))
-                .clickable(onClickLabel = "Add photos") { haptics.tap(); onAdd() },
+                .clickable(onClickLabel = str(R.string.add_photos)) { haptics.tap(); onAdd() },
             contentAlignment = Alignment.Center,
         ) { Icon(LineIcons.Plus, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
     }

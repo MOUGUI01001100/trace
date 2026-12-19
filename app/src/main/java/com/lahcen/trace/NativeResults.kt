@@ -58,13 +58,13 @@ import java.net.URL
 class NativeItem(val href: String, val img: String, val title: String, val site: String, val price: String = "")
 
 /**
- * Native results (beta, Settings → "Native results"). The engine pages still load in the background;
+ * Trace's own results list. The engine pages still load in the background;
  * this script reads their result cards (links to other sites that carry a picture) so Trace can show
- * them in its own list. It can be replaced over the air: texts.nativeJs in config/remote.json.
+ * them in its own list.
  */
 private val DEFAULT_JS = """
 (function(){
-  var se=['google.','gstatic.','bing.','microsoft.','msn.','yandex.','yastatic.','ya.ru'];
+  var se=['google.','gstatic.','bing.','microsoft.','msn.','yandex.','yastatic.','ya.ru','tineye.'];
   function isEngine(h){for(var i=0;i<se.length;i++){if(h.indexOf(se[i])>=0)return true;}return false;}
   function unwrap(h){
     try{var u=new URL(h,location.href);
@@ -109,7 +109,8 @@ private val DEFAULT_JS = """
 
 /** Reads the result cards out of [wv] and hands them to [done] (empty when nothing was found). */
 fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
-    val js = Remote.config.text("nativeJs", DEFAULT_JS)
+    // Always the reader built into the app: the remote config can't send code (audit SEC-003).
+    val js = DEFAULT_JS
     runCatching {
         wv.evaluateJavascript(js) { raw ->
             val items = runCatching {
@@ -245,15 +246,11 @@ fun sectionUrl(e: Engine, current: String?, i: Int): String? {
     val url = current ?: return null
     val key = spec.substringBefore("=").ifEmpty { return null }
     val value = spec.substringAfter("=", "")
-    val u = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return null
-    val b = u.buildUpon().clearQuery()
-    u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
-    if (value.isNotEmpty()) b.appendQueryParameter(key, value)
-    return b.build().toString()
+    return UrlParams.set(url, key, value.ifEmpty { null })
 }
 
 /** The section a tab opens on: Yandex starts on Sites (Sources is merged into it), otherwise Similar images; others on the first. */
 fun defaultSection(e: Engine): Int = when (e) {
-    Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) 2 else 1
+    Engine.YANDEX -> if (Flags.mergeSources) 2 else 1
     else -> 0
 }

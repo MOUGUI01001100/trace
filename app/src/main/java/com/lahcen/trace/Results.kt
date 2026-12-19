@@ -1,4 +1,11 @@
 package com.lahcen.trace
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
@@ -97,14 +104,6 @@ import java.net.URLEncoder
 /** Shown on the results screen while working through several photos. */
 class BatchInfo(val index: Int, val thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, val onPick: (Int) -> Unit)
 
-/** Callbacks from one engine's web page back to the screen. */
-private class PageEvents(
-    var onProgress: (Int) -> Unit,
-    var onReady: () -> Unit,
-    var onRetry: () -> Unit,
-    var onFailed: (String) -> Unit,
-)
-
 /**
  * Result pages of the last few photos, kept alive: switching between photos of a set shows the pages
  * already loaded instead of searching again. A single search is closed as before when you leave it.
@@ -115,7 +114,7 @@ private const val NAME_JS = """(function(){
 })()"""
 private val BORING_NAMES = listOf("Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search")
 
-private object ResultsCache {
+internal object ResultsCache {
     class Entry {
         val progress = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
         val ready = androidx.compose.runtime.mutableStateListOf<Engine>()
@@ -128,10 +127,12 @@ private object ResultsCache {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         /** How many results screens show this entry right now (never destroyed while on screen). */
         var shown = 0
-        fun destroy() { scope.cancel(); views.values.forEach { runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
+        fun destroy() { scope.cancel(); views.values.forEach { pageErrors.remove(it); runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
+        /** Pauses every page (JavaScript, videos, timers) while no screen shows this search. */
+        fun pauseAll() { views.values.forEach { runCatching { it.onPause() } } }
     }
-    init { ResultsCacheHook.drop = { q -> if ((entries[q]?.shown ?: 0) == 0) drop(q) } }
-    private const val KEEP = 4
+    // Two searches stay loaded (3 pages each): enough to flip between photos, light enough for any phone.
+    private val KEEP get() = (Remote.config.text("keepSearches", "2").toIntOrNull() ?: 2).coerceIn(1, 4)
     private val entries = LinkedHashMap<Query, Entry>(8, 0.75f, true)
     fun get(q: Query): Entry = entries.getOrPut(q) { Entry() }.also {
         while (entries.size > KEEP) {
@@ -140,7 +141,14 @@ private object ResultsCache {
         }
     }
     fun drop(q: Query) { entries.remove(q)?.destroy() }
+    /** Drops every kept search no screen is showing (Clear engine data). */
+    fun dropAllHidden() { entries.filterValues { it.shown == 0 }.keys.toList().forEach { drop(it) } }
+    /** Drops a search's pages unless a results screen is showing them right now. */
+    fun dropIfHidden(q: Query) { if ((entries[q]?.shown ?: 0) == 0) drop(q) }
 }
+
+/** Frees the result pages kept for [q] (a photo removed from a set, or a set cleared). */
+fun dropCachedResults(q: Query) = ResultsCache.dropIfHidden(q)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,31 +185,53 @@ fun ResultsScreen(
         // Photos of a set stay loaded so switching back is instant; anything else is closed as before.
         onDispose {
             cached.shown--
-            if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query) }
+            if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query)
+            else if (cached.shown == 0) cached.pauseAll() }
     }
 
     fun restart(e: Engine) {
         val wv = views[e] ?: return
         ready.remove(e)
+        views[e]?.let { pageErrors.remove(it); it.onResume() }
         cached.section.remove(e) // "Search again" opens the engine's first view again
         upload?.reset()
         start(wv, e, query, webScope, upload)
     }
 
-    // Native results (beta): what was read from each engine's page, and whether its full page is showing.
-    val nativeOn = remember { prefs.nativeResults }
+    // Trace's own results list: what was read from each engine's page, and whether its full page is showing.
     val native = cached.native
-    // One choice for every tab: once you open the full page, the other engines show their full page too.
-    var fullPage by remember { mutableStateOf(false) }
+    // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
+    val fullPage = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Boolean>() }
+    fun isFull(e: Engine) = fullPage[e] == true
+    // Find the original, on the phone: each result's picture is compared with your photo; exact copies get a badge
+    // and move to the top of their list. img address → bits that differ from your photo.
+    var findingOriginal by remember(query) { mutableStateOf(false) }
+    val sameness = remember(query) { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    LaunchedEffect(findingOriginal, native.values.sumOf { it.size }) {
+        val photo = query as? Query.Photo
+        if (!findingOriginal || photo == null) return@LaunchedEffect
+        val ua = browserUserAgent(ctx)
+        val mine = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() } ?: return@LaunchedEffect
+        native.values.flatten().map { it.img }.distinct().filter { it !in sameness }.forEach { img ->
+            val bmp = loadThumb(img, ua) ?: return@forEach
+            val d = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.distance(mine, ImageHash.of(bmp.asAndroidBitmap())) }.getOrNull() }
+            if (d != null) sameness[img] = d
+        }
+    }
+
+    // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
+    val mergedOn = engines.size > 1 && Flags.mergedList
+    var showAll by remember(query) { mutableStateOf(false) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
     // No internet: one calm card over everything instead of three error pages.
     var offline by remember { mutableStateOf(!isOnline(ctx)) }
     // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
     val section = cached.section
+    val lastSig = remember(query) { HashMap<Engine, String?>() }
     fun readNative(e: Engine, replace: Boolean = false) {
         // Never read (or scroll) a page you're looking at: on the full page the reader made it shake.
-        if (!nativeOn || fullPage) return
+        if (isFull(e)) return
         uiScope.launch {
             // After switching section, wait for the page to change, then take each read as it comes.
             if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
@@ -216,23 +246,29 @@ fun ResultsScreen(
                 if (native[e] == null) native[e] = emptyList()
                 return@launch
             }
-            // Read twice: once the page is up, and again after its pictures have loaded in.
+            // Read once the page is up, then again only if the page actually changed since (more pictures loaded in).
             for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
                 // Only read the engine's own results page — never a site opened from it (that replaced the
                 // results with the site's products and scrolled the site up and down).
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
+                val last = wait == 3000L
+                val sig = kotlinx.coroutines.CompletableDeferred<String?>()
+                wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
+                val now = sig.await()
+                if (now != null && now == lastSig[e] && !(last && native[e] == null)) continue // nothing new on the page
+                lastSig[e] = now
                 // Never show "Couldn't read" while reads are still coming: an empty read only counts on the last try.
                 extractNative(wv) { list ->
-                    if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0) && (list.isNotEmpty() || wait == 3000L)) native[e] = list
+                    if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0) && (list.isNotEmpty() || last)) native[e] = list
                 }
             }
         }
     }
 
     // Better history names: once Google has answered, use its guess ("Nike Air Max 90") instead of the
-    // phone's rough label ("Shoe"). The reader is tunable OTA as texts.nameJs.
+    // phone's rough label ("Shoe").
     var named by remember(query) { mutableStateOf(false) }
     fun nameFromGoogle() {
         if (named || query !is Query.Photo) return
@@ -241,7 +277,7 @@ fun ResultsScreen(
         named = true
         uiScope.launch {
             kotlinx.coroutines.delay(1200)
-            wv.evaluateJavascript(Remote.config.text("nameJs", NAME_JS)) { raw ->
+            wv.evaluateJavascript(NAME_JS) { raw ->
                 val name = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()?.trim()?.lines()?.firstOrNull()?.trim()
                 if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) Store.setLabel(id, name)
             }
@@ -279,7 +315,7 @@ fun ResultsScreen(
         SwipeRefreshLayout(ctx).apply {
             // Pull-to-refresh fights Google's own scrolling (its page scrolls inside, so the WebView always looks
             // "at the top"). Off by default; "Search again" is in the ⋯ menu. features.pullRefresh = true brings it back.
-            isEnabled = Remote.config.feature("pullRefresh", false)
+            isEnabled = Flags.pullRefresh
             setColorSchemeColors(Accent.toArgb())
             setProgressBackgroundColorSchemeColor(Card.toArgb())
             addView(watcher, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -292,7 +328,7 @@ fun ResultsScreen(
 
     fun withPage(action: (String) -> Unit) {
         val url = currentUrl(views[engine])
-        if (url == null) Toast.makeText(ctx, "Wait for the results to load", Toast.LENGTH_SHORT).show()
+        if (url == null) Toast.makeText(ctx, str(R.string.wait_for_the_results_to_load), Toast.LENGTH_SHORT).show()
         else action(url)
     }
 
@@ -307,11 +343,23 @@ fun ResultsScreen(
 
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
     // Back on Trace's list: read the pages again (nothing was read while the full page was showing).
-    LaunchedEffect(fullPage) { if (nativeOn && !fullPage) engines.filter { it in ready && native[it].isNullOrEmpty() }.forEach { readNative(it) } }
-    BackHandler(enabled = nativeOn && fullPage) {
+    BackHandler(enabled = isFull(engine)) {
         val wv = views[engine]
         if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() // a site opened from the page: back to the results
-        else fullPage = false
+        else {
+            fullPage[engine] = false
+            if (engine in ready && native[engine].isNullOrEmpty()) { lastSig.remove(engine); readNative(engine) }
+        }
+    }
+
+    // Pages of other engines pause once they've loaded and been read (no JavaScript or videos running out of
+    // sight); the engine on screen always runs. features.pauseHidden = false keeps every page running.
+    LaunchedEffect(pager.currentPage, ready.size, native.size) {
+        if (!Flags.pauseHidden) return@LaunchedEffect
+        views.forEach { (e, wv) ->
+            val done = e in ready && native[e] != null
+            runCatching { if (e == engine || !done) wv.onResume() else wv.onPause() }
+        }
     }
 
     /** Show the engine's section [i] (Exact matches, Similar images…), in Trace's list and on the page. */
@@ -327,17 +375,11 @@ fun ResultsScreen(
     }
     /** Find the original: exact copies of the picture (Google Exact matches, Yandex Sites with sizes and dates). */
     fun findOriginal() {
+        if (Flags.originalOnPhone && query is Query.Photo) findingOriginal = true
         if (Engine.YANDEX in engines) switchSection(Engine.YANDEX, 2)
         val g = engines.indexOf(Engine.GOOGLE)
         if (g >= 0) { switchSection(Engine.GOOGLE, 1); uiScope.launch { pager.animateScrollToPage(g) } }
-        Toast.makeText(ctx, "Exact copies — the biggest and oldest is usually the original", Toast.LENGTH_LONG).show()
-    }
-    val rs = Palette.resultsStyle
-    var compareB by remember { mutableIntStateOf(if (engines.size > 1) 1 else 0) }
-    var dockShown by remember { mutableStateOf(true) }
-    val lastScroll = remember { longArrayOf(0L) }
-    if (rs == ResultsStyles.DOCK) LaunchedEffect(Unit) {
-        while (true) { delay(250); if (!dockShown && android.os.SystemClock.uptimeMillis() - lastScroll[0] > 700) dockShown = true }
+        Toast.makeText(ctx, str(R.string.exact_copies_the_biggest_and_oldest), Toast.LENGTH_LONG).show()
     }
     fun menuEntries(): List<MenuEntry> = buildList {
                 // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
@@ -354,35 +396,35 @@ fun ResultsScreen(
                             val link = runCatching {
                                 val u = up.get()
                                 when (engine) {
-                                    Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) u.sourcesUrl else u.resultsUrl
+                                    Engine.YANDEX -> if (Flags.mergeSources) u.sourcesUrl else u.resultsUrl
                                     Engine.SOURCES -> u.sourcesUrl
                                     else -> u.imageUrl?.let { engine.linkSearch(it) }
                                 }
                             }.getOrNull()
                             if (link != null) action(link)
-                            else Toast.makeText(ctx, "Couldn't make a link for this search", Toast.LENGTH_SHORT).show()
+                            else Toast.makeText(ctx, str(R.string.couldn_t_make_a_link_for), Toast.LENGTH_SHORT).show()
                         }
                     }
-                    add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
-                    add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
-                    add(MenuEntry("Share results", LineIcons.Share) {
+                    add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
+                    add(MenuEntry(str(R.string.share_link), LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
+                    add(MenuEntry(str(R.string.share_results), LineIcons.Share) {
                         val items = native[engine].orEmpty()
                         withBrowserLink { link -> shareResults(ctx, photoQ.preview, items, link, engine.title) }
                     })
-                    add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
+                    add(MenuEntry(str(R.string.share_photo), LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
                 } else {
-                    add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
-                    add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
-                    add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
+                    add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
+                    add(MenuEntry(str(R.string.share_link), LineIcons.Share) { withPage { shareLink(ctx, it) } })
+                    add(MenuEntry(str(R.string.translate_page_x, prefs.translateLang.label), TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
                 }
-                if (photoQ != null) add(MenuEntry("Find the original", LineIcons.Search) { findOriginal() })
-                if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
-                add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
+                if (photoQ != null) add(MenuEntry(str(R.string.find_the_original), LineIcons.Search) { findOriginal() })
+                if (photoQ != null) add(MenuEntry(str(R.string.copy_text_from_photo), TraceIcons.Text) { onOcr(photoQ) })
+                add(MenuEntry(str(R.string.search_again), LineIcons.Refresh) { restart(engine) })
     }
     @Composable fun MoreButton() {
         Box {
             AppIconButton(onClick = { haptics.tap(); menu = true }) {
-                Icon(LineIcons.MoreH, "More options", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                Icon(LineIcons.MoreH, str(R.string.more_options), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
             }
             AppMenu(menu, { menu = false }, menuEntries())
         }
@@ -390,37 +432,50 @@ fun ResultsScreen(
     @Composable fun SaveButton() {
         val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
         AppIconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
-            Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) "Saved" else "Save", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+            Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) str(R.string.saved) else str(R.string.save), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
         }
-    }
-    /** The main actions as icons (Thumb zone bar, Floating dock): Save, then the menu's first actions. */
-    @Composable fun ActionIcons() {
-        SaveButton()
-        menuEntries().filter { it.icon != null && it.text != "Search again" }.take(3).forEach { m ->
-            AppIconButton(onClick = { haptics.tap(); m.onClick() }) { Icon(m.icon!!, m.text, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
-        }
-        AppIconButton(onClick = { haptics.tap(); restart(engine) }) { Icon(LineIcons.Refresh, "Search again", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
-    }
-    @Composable fun EngineSwitchTabs() {
-        EngineTabs(
-            engines.map { it.title }, pager.currentPage,
-            { i -> if (i != pager.currentPage) haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } },
-            engines = engines,
-            loading = engines.indices.filter { engines[it] !in ready }.toSet(),
-        )
     }
     @Composable fun FloatingEngineSwitch() {
-        Row(
-            Modifier.clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
-                .border(1.dp, if (Palette.dark) Color(0xFF393939) else MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(4.dp),
+        // A white highlight slides under the chosen engine with a spring (and follows a swipe between pages).
+        // With the merged list on, the first pill is "All".
+        val cs = MaterialTheme.colorScheme
+        val widths = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+        val lead = if (mergedOn) 1 else 0
+        val target = if (showAll) 0 else pager.currentPage + lead
+        val x by androidx.compose.animation.core.animateIntAsState(
+            (0 until target).sumOf { widths[it] ?: 0 },
+            androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlX",
+        )
+        val w by androidx.compose.animation.core.animateIntAsState(
+            widths[target] ?: 0, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlW",
+        )
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        Box(
+            Modifier.clip(CircleShape).background(Tok.popup)
+                .border(1.dp, Tok.popupLine, CircleShape).padding(4.dp),
         ) {
-            engines.forEachIndexed { i, en ->
-                val on = i == pager.currentPage
-                Text(
-                    en.title, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent)
-                        .clickable { haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
+            if (w > 0) Box(
+                Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(44.dp)
+                    .clip(CircleShape).background(cs.onSurface),
+            )
+            Row {
+                val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { it.title }
+                labels.forEachIndexed { i, label ->
+                    val on = i == target
+                    val color by androidx.compose.animation.animateColorAsState(if (on) cs.surface else cs.onSurfaceVariant, label = "engineText")
+                    Box(
+                        // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
+                        Modifier.height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
+                            .clickable(onClickLabel = str(R.string.show_x, label)) {
+                                haptics.tick()
+                                if (i < lead) showAll = true
+                                else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
+                            }
+                            .semantics { selected = on }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium) }
+                }
             }
         }
     }
@@ -437,180 +492,120 @@ fun ResultsScreen(
         // While Trace's own list covers the page, the engine page is moved far off screen (and its videos paused).
         // Hiding it in place wasn't enough: the WebView can draw on its own layer above the app, so the full page
         // suddenly covered the list while it was being read. Off screen, it keeps its size, so reading still works.
-        val coverList = nativeOn && !fullPage
+        val coverList = !isFull(e)
         AndroidView(
             factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
             update = { h ->
                 h.visibility = android.view.View.VISIBLE
                 h.translationX = if (coverList) 100_000f else 0f
                 if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
-                if (rs == ResultsStyles.DOCK) views[e]?.setOnScrollChangeListener { _, _, _, _, _ ->
-                    lastScroll[0] = android.os.SystemClock.uptimeMillis(); if (dockShown) dockShown = false
-                }
             },
             modifier = Modifier.fillMaxSize().clipToBounds(),
         )
         // Hide only the upload step; the engine's page shows as soon as it starts drawing.
         if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
-            if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
-            else ResultsSkeleton(e.title)
+            ResultsSkeleton(e.title)
         }
-        if (nativeOn && !fullPage) {
+        if (!isFull(e)) {
             val ua = remember { browserUserAgent(ctx) }
             NativeResultsView(
                 e, native[e], ua,
-                onOpenFull = { fullPage = true },
+                onOpenFull = { fullPage[e] = true },
+                onRetry = { native.remove(e); lastSig.remove(e); views[e]?.onResume(); readNative(e, replace = true) },
                 onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
                 sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
                 guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
                 onSection = { i -> switchSection(e, i) },
+                sameness = if (findingOriginal) sameness else null,
             )
+        }
+        // An engine that failed shows Trace's own card (over its plain error page) with Try again.
+        val err = views[e]?.let { pageErrors[it] }
+        if (err != null) Column(
+            Modifier.fillMaxSize().background(Bg).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            EmptyState(err, if (engines.size > 1) str(R.string.try_again_or_look_at_another) else str(R.string.check_your_connection_and_try_again), LineIcons.Refresh, fill = false)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (engines.size > 1) ClaudeButton(str(R.string.other_engine), {
+                    haptics.tap(); uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) }
+                }, Modifier.weight(1f), true, null, false)
+                ClaudeButton(str(R.string.try_again), { haptics.tap(); restart(e) }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+            }
         }
         }
     }
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
-        if (rs == ResultsStyles.FULL) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
+        // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
-                Text(engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
+                AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
+                Text(if (showAll) str(R.string.all_engines) else engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
                 SaveButton(); MoreButton()
             }
         }
-        if (rs == ResultsStyles.THUMB) Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(LineIcons.Back, "Back", onClose)
-            (query as? Query.Photo)?.let { ph -> androidx.compose.foundation.Image(ph.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.padding(start = 12.dp).size(36.dp).clip(RoundedCornerShape(10.dp))) }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("Results", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (region != null) "Circled part · ${engines.size} engines" else "${engines.size} engines", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            }
-            MoreButton()
-        }
-        if (rs == ResultsStyles.COMPARE || rs == ResultsStyles.CARDS) ScreenBar(if (rs == ResultsStyles.COMPARE) "Compare" else "Results", onClose, height = 52.dp) {
-            if (rs == ResultsStyles.CARDS) Text(engines.indices.joinToString(" ") { if (it == pager.currentPage) "●" else "○" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
-            SaveButton(); MoreButton()
-        }
-        if (rs != ResultsStyles.CLASSIC && rs != ResultsStyles.PHOTO && rs != ResultsStyles.DOCK) ProgressLine()
-        if (rs == ResultsStyles.CLASSIC || rs == ResultsStyles.PHOTO || rs == ResultsStyles.DOCK)
-        Column(Modifier.background(if (Fam == Family.IOS) Glass else Bg)) {
-            ScreenBar("Results", onClose, height = 52.dp) {
-                val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
-                AppIconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
-                    Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) "Saved" else "Save to favorites", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-                }
-                Box {
-                    AppIconButton(onClick = { haptics.tap(); menu = true }) {
-                        Icon(LineIcons.MoreH, "More options", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-                    }
-                    AppMenu(menu, { menu = false }, menuEntries())
-                }
-            }
-
-            // Engines you haven't opened since they became ready get a small dot.
-            val seen = remember { mutableStateListOf<Engine>() }
-            LaunchedEffect(pager.currentPage) { engines.getOrNull(pager.currentPage)?.let { if (it !in seen) seen.add(it) } }
-            EngineTabs(
-                engines.map { it.title }, pager.currentPage,
-                { i -> if (i != pager.currentPage) haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } },
-                engines = engines,
-                loading = engines.indices.filter { engines[it] !in ready }.toSet(),
-                unseen = engines.indices.filter { engines[it] in ready && engines[it] !in seen }.toSet(),
-            )
-
-            val p = progress[engine] ?: 0
-            if (Pixel) {
-                // A thin white line under the tabs while the page loads (no full-screen loader).
-                Box(Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 0.dp)) {
-                    if (p in 1..99 || engine !in ready) Box(
-                        Modifier.fillMaxWidth(((if (p in 1..99) p else 8) / 100f).coerceIn(0.03f, 1f)).height(2.dp)
-                            .background(MaterialTheme.colorScheme.onSurface),
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-            } else if (p in 1..99) {
-                AppLinearProgress(p / 100f, Modifier.fillMaxWidth())
-            } else {
-                Spacer(Modifier.fillMaxWidth().height(2.dp).background(Line))
-            }
-        }
-
-
-        if (rs == ResultsStyles.PHOTO) (query as? Query.Photo)?.let { ph ->
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClaudeRow)
-                    .clickable(onClickLabel = "Circle again") { haptics.tap(); onClose() }.padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                androidx.compose.foundation.Image(ph.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(if (region != null) "Searching this part" else "Searching this photo", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                    Text("Tap to circle again or crop", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                }
-                Text("Edit", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, modifier = Modifier.clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp))
-            }
-        }
+        ProgressLine()
         if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
-        // Results page style (Settings → Appearance → Results page): Compare shows two engines stacked.
-        if (rs == ResultsStyles.COMPARE && engines.size > 1) {
-            Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0, 1).forEach { slot ->
-                    val idx = if (slot == 0) pager.currentPage else compareB.let { if (it == pager.currentPage) (it + 1) % engines.size else it }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        engines.forEachIndexed { i, en ->
-                            AppChip(selected = i == idx, onClick = {
-                                haptics.tick()
-                                if (slot == 0) uiScope.launch { pager.scrollToPage(i) } else compareB = i
-                            }, label = en.title)
-                        }
-                    }
-                    EnginePage(engines[idx], Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)))
-                }
-            }
-        } else {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         // Swipe left/right between engines. Every page is kept alive, so all engines load at once.
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = engines.size,
-            userScrollEnabled = rs == ResultsStyles.CARDS || Remote.config.feature("swipeTabs"),
+            userScrollEnabled = Flags.swipeTabs,
             key = { engines[it].name },
-            contentPadding = if (rs == ResultsStyles.CARDS) PaddingValues(horizontal = 22.dp) else PaddingValues(0.dp),
-            pageSpacing = if (rs == ResultsStyles.CARDS) 10.dp else 0.dp,
-            modifier = Modifier.weight(1f).fillMaxWidth().then(if (rs == ResultsStyles.THUMB) Modifier else Modifier.navigationBarsPadding()),
+            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         ) { page ->
             val e = engines[page]
-            EnginePage(e, if (rs == ResultsStyles.CARDS) Modifier.fillMaxSize().padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)) else Modifier.fillMaxSize())
+            EnginePage(e, Modifier.fillMaxSize())
         }
+        if (showAll) {
+            val ua = remember { browserUserAgent(ctx) }
+            val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
+            Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                MergedResultsView(merged, engines.any { native[it] == null }, ua) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
+            }
+            BackHandler { showAll = false }
         }
-        if (rs == ResultsStyles.THUMB) Column(Modifier.background(Bg).navigationBarsPadding().padding(top = 6.dp, bottom = 6.dp)) {
-            EngineSwitchTabs()
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) { ActionIcons() }
         }
     }
-    // Floating parts (Full screen: engine switch; Floating dock: actions that hide while you scroll).
-    if (rs == ResultsStyles.FULL && engines.size > 1) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
-    if (rs == ResultsStyles.DOCK) androidx.compose.animation.AnimatedVisibility(
-        dockShown, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
-        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it }, exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it },
-    ) {
-        Row(
-            Modifier.clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
-                .border(1.dp, if (Palette.dark) Color(0xFF393939) else MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { ActionIcons() }
+    // The engine switch floats at the bottom.
+    if (engines.size > 1) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
+    // A new photo search: the photo shrinks up into the top pill while the results open.
+    val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
+    val fly = remember(query) { androidx.compose.animation.core.Animatable(0f) }
+    var flown by remember(query) { mutableStateOf(!fresh) }
+    LaunchedEffect(query) {
+        if (!flown) { fly.animateTo(1f, androidx.compose.animation.core.tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing)); flown = true }
+    }
+    if (!flown) (query as? Query.Photo)?.let { p ->
+        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp.toPx() }
+        androidx.compose.foundation.Image(
+            p.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.82f)
+                .aspectRatio(p.preview.width.toFloat() / p.preview.height.coerceAtLeast(1))
+                .graphicsLayer {
+                    val t = fly.value
+                    scaleX = 1f - 0.86f * t; scaleY = 1f - 0.86f * t
+                    translationY = -lift * t
+                    alpha = 1f - t * t
+                    shape = RoundedCornerShape(20.dp); clip = true
+                },
+        )
     }
     if (offline) Column(
         Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        EmptyState("You're offline", "Trace needs the internet to search Google, Bing and Yandex. Check Wi-Fi or mobile data.", LineIcons.Link, fill = false)
+        EmptyState(str(R.string.you_re_offline), str(R.string.trace_needs_the_internet_to_search), LineIcons.Link, fill = false)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ClaudeButton("Back", { haptics.tap(); onClose() }, Modifier.weight(1f), true, null, false)
-            ClaudeButton("Try again", {
+            ClaudeButton(str(R.string.back), { haptics.tap(); onClose() }, Modifier.weight(1f), true, null, false)
+            ClaudeButton(str(R.string.try_again), {
                 haptics.tap()
                 if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
-                else Toast.makeText(ctx, "Still offline", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(ctx, str(R.string.still_offline), Toast.LENGTH_SHORT).show()
             }, Modifier.weight(1f), true, LineIcons.Refresh, true)
         }
     }
@@ -627,8 +622,8 @@ fun ResultsScreen(
         val existing = remember { Store.collections() }
         AppDialog(
             onDismiss = { saveDialog = false },
-            title = "Save to favorites",
-            confirm = "Save",
+            title = str(R.string.save_to_favorites),
+            confirm = str(R.string.save),
             onConfirm = {
                 val wv = views[engine]
                 val url = currentUrl(wv)
@@ -641,7 +636,7 @@ fun ResultsScreen(
                         photo = query as? Query.Photo,
                     )
                     haptics.success()
-                    Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, str(R.string.saved), Toast.LENGTH_SHORT).show()
                 }
                 saveDialog = false
             },
@@ -656,7 +651,7 @@ fun ResultsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                AppTextField(name, { name = it }, placeholder = "Collection", label = "Collection")
+                AppTextField(name, { name = it }, placeholder = str(R.string.collection), label = str(R.string.collection))
             }
         }
     }
@@ -702,7 +697,7 @@ private fun SummaryCard(
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("Looks like", color = Muted, fontSize = 11.sp)
+            Text(str(R.string.looks_like), color = Muted, fontSize = TextSize.Caption)
             if (l == null) {
                 Shimmer(Modifier.padding(top = 6.dp).width(160.dp).height(22.dp))
             } else {
@@ -711,17 +706,12 @@ private fun SummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     l.forEach { label ->
-                        if (IsIos) AppChip(false, { onLabel(label) }, label) else AssistChip(
-                            onClick = { onLabel(label) },
-                            label = { Text(label, fontSize = 13.sp) },
-                            colors = AssistChipDefaults.assistChipColors(labelColor = Ink),
-                            border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = Line),
-                        )
+                        AppChip(false, { onLabel(label) }, label)
                     }
                 }
             }
         }
-        AppIconButton(onClick = { hidden = true }) { Icon(LineIcons.Close, "Hide", tint = Muted) }
+        AppIconButton(onClick = { hidden = true }) { Icon(LineIcons.Close, str(R.string.hide), tint = Muted) }
     }
 }
 
@@ -729,7 +719,7 @@ private fun SummaryCard(
 @Composable
 private fun ResultsSkeleton(title: String) {
     Column(Modifier.fillMaxSize().background(Bg).padding(16.dp)) {
-        Text("Searching $title…", color = Muted, fontSize = 13.sp)
+        Text(str(R.string.searching_x, title), color = Muted, fontSize = TextSize.Footnote)
         Spacer(Modifier.height(14.dp))
         Shimmer(Modifier.fillMaxWidth().height(160.dp), RoundedCornerShape(20.dp))
         Spacer(Modifier.height(14.dp))
@@ -751,283 +741,3 @@ fun translatePageUrl(url: String, lang: TranslateLang): String =
 
 fun translateTextUrl(text: String, lang: TranslateLang): String =
     "https://translate.google.com/?sl=auto&tl=${lang.code}&op=translate&text=" + URLEncoder.encode(text.take(4000), "UTF-8")
-
-/** Turn a technical failure into words people understand. */
-private fun friendly(e: Engine, msg: String): String = when {
-    msg.contains("Unable to resolve host", true) || msg.contains("ERR_INTERNET", true) ||
-        msg.contains("ERR_NAME_NOT_RESOLVED", true) -> "You seem to be offline"
-    msg.contains("timeout", true) || msg.contains("TIMED_OUT", true) -> "${e.title} is taking too long"
-    else -> "${e.title} couldn't search this photo"
-}
-
-private fun showError(wv: WebView, e: Engine, msg: String) {
-    runCatching {
-        wv.loadDataWithBaseURL(
-            e.origin + Engine.ERROR_PATH, Engine.errorPage(friendly(e, msg), msg), "text/html", "utf-8", null,
-        )
-    }
-}
-
-private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, upload: SharedUpload?) {
-    when (q) {
-        is Query.Photo -> {
-            wv.loadDataWithBaseURL(
-                e.stubUrl, e.uploadPage(q.jpeg, q.preview.width, q.preview.height), "text/html", "utf-8", null,
-            )
-            if (e.mode == Upload.FORM || upload == null) return
-            scope.launch {
-                try {
-                    val up = upload.get()
-                    val url = when (e.mode) {
-                        Upload.VIA_HOSTED -> up.imageUrl?.let { e.linkSearch(it) }
-                            ?: throw IllegalStateException("No public copy of the photo to search")
-                        Upload.YANDEX_SOURCES -> up.sourcesUrl
-                        // Yandex opens on "Sites" (where the picture appears); its own switch still has Similar images.
-                        else -> if (Remote.config.feature("mergeSources", true)) up.sourcesUrl else up.resultsUrl
-                    }
-                    runCatching { wv.loadUrl(url) }
-                } catch (ex: CancellationException) {
-                    throw ex
-                } catch (ex: Exception) {
-                    showError(wv, e, ex.message ?: ex.toString())
-                }
-            }
-        }
-        is Query.Link -> wv.loadUrl(e.linkSearch(q.url))
-    }
-}
-
-/** The phone's normal mobile-Chrome identity (without the WebView marker). */
-fun browserUserAgent(ctx: Context): String =
-    WebSettings.getDefaultUserAgent(ctx)
-        .replace("; wv", "")
-        .replace(Regex("""Version/[\d.]+ """), "")
-
-private fun isStub(url: String?) =
-    url == null || url.contains(Engine.STUB_PATH) || url.contains(Engine.ERROR_PATH) ||
-        url.startsWith("about:") || url.startsWith("data:")
-
-/** Don't let Back land on the local upload page — that would upload the photo again. */
-private fun canGoBackSafely(wv: WebView): Boolean {
-    val list = wv.copyBackForwardList()
-    val i = list.currentIndex - 1
-    return i >= 0 && !isStub(list.getItemAtIndex(i)?.url)
-}
-
-private fun currentUrl(wv: WebView?): String? = wv?.url?.takeUnless { isStub(it) }
-
-/** Sends the photo to the first installed app in [pkgs], or to the share sheet when [pkgs] is empty. */
-fun sendPhoto(ctx: Context, photo: Query.Photo, pkgs: List<String>): Boolean = runCatching {
-    val f = java.io.File(java.io.File(ctx.filesDir, "store").apply { mkdirs() }, "share_photo.jpg")
-    java.io.FileOutputStream(f).use { photo.bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
-    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-    fun send() = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (pkgs.isEmpty()) {
-        ctx.startActivity(Intent.createChooser(send(), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-    } else pkgs.any { pkg -> runCatching { ctx.startActivity(send().setPackage(pkg)) }.isSuccess }
-}.getOrDefault(false)
-
-fun openInBrowser(ctx: Context, url: String) {
-    runCatching {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
-
-fun shareLink(ctx: Context, url: String) {
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
-    ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-private fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx).apply {
-    setBackgroundColor(Bg.toArgb())
-    with(settings) {
-        javaScriptEnabled = true
-        domStorageEnabled = true
-        useWideViewPort = true
-        loadWithOverviewMode = true
-        builtInZoomControls = true
-        displayZoomControls = false
-        isAlgorithmicDarkeningAllowed = Palette.dark
-        // Look like regular mobile Chrome so engines serve their full mobile site.
-        userAgentString = browserUserAgent(ctx)
-    }
-    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-
-    webChromeClient = object : WebChromeClient() {
-        override fun onProgressChanged(view: WebView, newProgress: Int) = events.onProgress(newProgress)
-    }
-    webViewClient = object : WebViewClient() {
-        private var cleared = false
-
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val uri = request.url
-            return when (uri.scheme) {
-                "http", "https" -> {
-                    // SafeSearch (Settings → Searching): engine pages always carry the chosen setting.
-                    val safe = if (request.isForMainFrame && request.method == "GET") withSafeSearch(uri.toString()) else null
-                    if (safe != null) { view.loadUrl(safe); true } else false
-                }
-                "trace" -> { events.onRetry(); true }
-                "intent" -> {
-                    // e.g. Google trying to hand off to its app: stay here, use the web fallback.
-                    runCatching {
-                        val i = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
-                        i.getStringExtra("browser_fallback_url")?.let { view.loadUrl(it) }
-                    }
-                    true
-                }
-                else -> {
-                    runCatching {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                    true
-                }
-            }
-        }
-
-        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) events.onFailed(error.description?.toString() ?: "Network error")
-        }
-
-        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-            // Pages reached by an upload (a POST) or a redirect: reopen them with the SafeSearch setting.
-            val safe = url?.let { withSafeSearch(it) }
-            if (safe != null) { view.stopLoading(); view.loadUrl(safe) }
-        }
-
-        override fun onPageFinished(view: WebView, url: String?) {
-            if (url != null && url.contains(Engine.ERROR_PATH)) { events.onReady(); return }
-            if (!isStub(url)) {
-                if (!cleared) { view.clearHistory(); cleared = true }
-                events.onReady()
-            }
-        }
-    }
-}
-
-
-/**
- * Watches touches on a results page (without taking them) and reports a deliberate sideways swipe:
- * at least 28% of the width, three times more sideways than up/down, within half a second, and not
- * starting on a part of the page that scrolls sideways by itself. features.swipeEngines = false turns it off.
- */
-private class SwipeWatcher(ctx: Context, private val wv: WebView, private val onSwipe: (Int) -> Unit) : android.widget.FrameLayout(ctx) {
-    private var downX = 0f
-    private var downY = 0f
-    private var downT = 0L
-    private var blocked = false
-    private var done = false
-    private var multi = false
-
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (Remote.config.feature("swipeEngines", true)) watch(ev)
-        return super.dispatchTouchEvent(ev)
-    }
-
-    private fun watch(ev: android.view.MotionEvent) {
-        when (ev.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> {
-                downX = ev.x; downY = ev.y; downT = ev.eventTime; blocked = false; done = false; multi = false
-                val d = resources.displayMetrics.density
-                val js = "(function(x,y){var e=document.elementFromPoint(x,y);while(e&&e!==document.body&&e!==document.documentElement){" +
-                    "var s=getComputedStyle(e);if((s.overflowX=='auto'||s.overflowX=='scroll'||s.overflowX=='overlay')&&e.scrollWidth>e.clientWidth+4)return true;" +
-                    "e=e.parentElement;}return false;})(${ev.x / d},${ev.y / d})"
-                runCatching { wv.evaluateJavascript(js) { r -> if (r == "true") blocked = true } }
-            }
-            android.view.MotionEvent.ACTION_POINTER_DOWN -> multi = true // pinch zoom, not a swipe
-            android.view.MotionEvent.ACTION_MOVE, android.view.MotionEvent.ACTION_UP -> {
-                if (done || blocked || multi) return
-                val dx = ev.x - downX
-                val dy = ev.y - downY
-                val quick = ev.eventTime - downT < 500
-                if (quick && kotlin.math.abs(dx) > width * 0.28f && kotlin.math.abs(dx) > 3 * kotlin.math.abs(dy)) {
-                    done = true
-                    onSwipe(if (dx < 0) 1 else -1)
-                }
-            }
-        }
-    }
-}
-
-/** True on an engine's own pages (Google, Bing, Yandex), false on sites opened from the results. */
-fun isEngineResultsUrl(url: String?): Boolean {
-    val host = runCatching { android.net.Uri.parse(url ?: return false).host }.getOrNull()?.lowercase() ?: return false
-    return listOf("google.", "bing.com", "yandex.", "ya.ru").any { host.contains(it) }
-}
-
-private const val PAUSE_MEDIA_JS = "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();m.muted=true}catch(e){}})"
-
-/** YouTube, Instagram, Facebook, TikTok… results open straight in their app (if it's installed). */
-fun openInItsApp(ctx: Context, url: String): Boolean {
-    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return false
-    val apps = listOf("youtube.com", "youtu.be", "instagram.com", "facebook.com", "fb.watch", "tiktok.com", "pinterest.com", "pin.it", "x.com", "twitter.com")
-    if (apps.none { host == it || host.endsWith(".$it") }) return false
-    return runCatching {
-        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
-            .addCategory(Intent.CATEGORY_BROWSABLE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
-        ctx.startActivity(i)
-    }.isSuccess // no app installed: false, and it opens inside Trace instead
-}
-
-/**
- * SafeSearch for all three engines (Settings → Searching): 0 Strict, 1 Moderate, 2 Off.
- * Returns [url] with the engine's own setting added, or null if it already has it / isn't a search page.
- * The parameters can be changed over the air: texts.safe_GOOGLE = "safe=active|-|safe=off" ("-" = leave as is).
- */
-fun withSafeSearch(url: String): String? {
-    val level = Palette.safeSearch
-    val u = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return null
-    val host = u.host?.lowercase() ?: return null
-    val path = u.path.orEmpty()
-    val engine = when {
-        host.contains("google.") && path.startsWith("/search") -> "GOOGLE"
-        host.contains("bing.com") && (path.startsWith("/images") || path.startsWith("/search") || path.startsWith("/visualsearch")) -> "BING"
-        (host.contains("yandex.") || host == "ya.ru") && (path.startsWith("/images") || path.startsWith("/search")) -> "YANDEX"
-        else -> return null
-    }
-    val spec = Remote.config.text("safe_$engine", when (engine) {
-        "GOOGLE" -> "safe=active|-|safe=off"
-        "BING" -> "adlt=strict|-|adlt=off" // Moderate is Bing's default: add nothing, so its pages never reload
-        else -> "family=yes|-|family=no"
-    }).split("|").getOrNull(level)?.trim() ?: return null
-    if (spec == "-" || spec.isEmpty()) return null
-    val key = spec.substringBefore("="); val value = spec.substringAfter("=", "")
-    if (u.getQueryParameter(key) == value) return null
-    val b = u.buildUpon().clearQuery()
-    u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
-    b.appendQueryParameter(key, value)
-    return b.build().toString()
-}
-
-/**
- * Yandex keeps its filter in the "yp" cookie (sp.family: 0 no filter, 1 moderate, 2 family) more reliably than in
- * the address, so it's set too. Bing's choice is also saved in its own cookie. Called before each search.
- */
-fun applySafeSearchCookies() {
-    val cm = android.webkit.CookieManager.getInstance()
-    val level = Palette.safeSearch
-    val family = when (level) { 0 -> 2; 1 -> 1; else -> 0 }
-    val exp = 2147483647L
-    if (Remote.config.feature("yandexFamilyCookie", true)) for (d in listOf("yandex.com", "yandex.ru", "ya.ru")) {
-        cm.setCookie("https://$d", "yp=$exp.sp.family:$family; Domain=.$d; Path=/; Secure")
-    }
-    val adlt = when (level) { 0 -> "STRICT"; 1 -> "DEMOTE"; else -> "OFF" }
-    cm.setCookie("https://www.bing.com", "SRCHHPGUSR=ADLT=$adlt; Domain=.bing.com; Path=/; Secure")
-    cm.flush()
-}
-
-/** Results page styles to compare (Settings → Appearance → Results page). */
-object ResultsStyles {
-    const val CLASSIC = 0; const val FULL = 1; const val THUMB = 2; const val PHOTO = 3; const val COMPARE = 4; const val DOCK = 5; const val CARDS = 6
-    val names = listOf("Classic", "Full screen", "Thumb zone", "Photo on top", "Compare", "Floating dock", "Card switcher")
-}
-
-/** True when the phone has a working internet connection. */
-fun isOnline(ctx: Context): Boolean = runCatching {
-    val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
-    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-}.getOrDefault(true)

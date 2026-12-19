@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,10 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,16 +52,59 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+
+/*
+ * Trace's design system in one place: colour tokens, the text scale, and every shared component
+ * (dialogs, menus, chips, fields, buttons, switches, snackbars). Screens use these, never raw values.
+ */
+
+/** Named colours, each with a dark and a light value. */
+object Tok {
+    private val dark get() = Palette.dark
+    /** A card raised on the page (lists, sheets). */
+    val raised: Color get() = Tok.raised
+    val raisedLine: Color get() = Tok.raisedLine
+    /** Floating surfaces: menus, pills, banners, cards over content. */
+    val popup: Color get() = if (dark) Color(0xFF2B2B2B) else DialogBg
+    val popupLine: Color get() = if (dark) Color(0xFF393939) else Palette.colors.line
+    /** Hairlines and outlines on the page. */
+    val line: Color get() = if (dark) Color(0xFF393939) else Palette.colors.line
+    val danger: Color get() = if (dark) Color(0xFFE5484D) else Color(0xFFD13438)
+    val warning: Color get() = if (dark) Color(0xFFE5A50A) else Color(0xFFB7791F)
+    /** Dark veil behind buttons drawn over photos. */
+    val scrim: Color get() = Color(0x99000000)
+    /** Incognito: the violet pill. */
+    val violet: Color get() = Color(0xFFC9C0FF)
+    val violetBg: Color get() = Color(0xFF2C2550)
+    /** Loading placeholders. */
+    val skeleton: Color get() = Tok.skeleton
+    val skeletonShine: Color get() = Tok.skeletonShine
+}
+
+/** The text scale: every text size in the app is one of these. */
+object TextSize {
+    val Caption: TextUnit = 12.sp
+    val Footnote: TextUnit = 13.sp
+    val Subhead: TextUnit = 14.sp
+    val Body: TextUnit = 15.sp
+    val Callout: TextUnit = 16.sp
+    val Headline: TextUnit = 17.sp
+    val Title: TextUnit = 22.sp
+    val LargeTitle: TextUnit = 28.sp
+    val Display: TextUnit = 34.sp
+}
 
 /*
  * Small parts made to match the Claude Android app: dialogs with a plain title, a big rounded field
@@ -85,22 +135,22 @@ fun ClaudeDialog(
                 .padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(36.dp)).background(DialogBg).padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
         ) {
-            Text(title, color = cs.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-            if (message != null) Text(message, color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(title, color = cs.onSurface, fontSize = TextSize.Title, fontWeight = FontWeight.Medium)
+            if (message != null) Text(message, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
             if (content != null) Box(Modifier.padding(top = 20.dp)) { content() }
             Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (dismiss != null) Box(
                     Modifier.weight(1f).height(52.dp).clip(CircleShape).background(ButtonGrey)
                         .clickable(onClickLabel = dismiss) { haptics.tap(); onDismissClick() },
                     contentAlignment = Alignment.Center,
-                ) { Text(dismiss, color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-                val bg = when { !confirmEnabled -> ButtonDim; destructive -> Color(0xFFD13438); else -> cs.onSurface }
+                ) { Text(dismiss, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold) }
+                val bg = when { !confirmEnabled -> ButtonDim; destructive -> Tok.danger; else -> cs.onSurface }
                 val fg = when { !confirmEnabled -> cs.onSurfaceVariant.copy(alpha = 0.7f); destructive -> Color.White; else -> cs.surface }
                 Box(
                     Modifier.weight(1f).height(52.dp).clip(CircleShape).background(bg)
                         .clickable(enabled = confirmEnabled, onClickLabel = confirm) { haptics.success(); onConfirm() },
                     contentAlignment = Alignment.Center,
-                ) { Text(confirm, color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(confirm, color = fg, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -126,10 +176,10 @@ fun ClaudeField(
         if (leading != null) { Icon(leading, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
         BasicTextField(
             value = value, onValueChange = onValueChange, singleLine = true,
-            textStyle = TextStyle(color = cs.onSurface, fontSize = 17.sp), cursorBrush = SolidColor(FocusBlue),
+            textStyle = TextStyle(color = cs.onSurface, fontSize = TextSize.Headline), cursorBrush = SolidColor(FocusBlue),
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused },
-            decorationBox = { field -> Box { if (value.isEmpty()) Text(placeholder, color = cs.onSurfaceVariant.copy(alpha = 0.8f), fontSize = 17.sp, maxLines = 1); field() } },
+            decorationBox = { field -> Box { if (value.isEmpty()) Text(placeholder, color = cs.onSurfaceVariant.copy(alpha = 0.8f), fontSize = TextSize.Headline, maxLines = 1); field() } },
         )
         trailing?.invoke()
     }
@@ -153,18 +203,18 @@ fun ClaudeMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<MenuEntry
                 scaleX = grow.value; scaleY = grow.value; alpha = ((grow.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
                 transformOrigin = TransformOrigin(1f, 0f)
             }.widthIn(min = 220.dp, max = 280.dp).clip(RoundedCornerShape(28.dp))
-                .background(if (Palette.dark) Color(0xFF303030) else DialogBg)
-                .border(1.dp, if (Palette.dark) Color(0xFF393939) else cs.outlineVariant, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
+                .background(Tok.popup)
+                .border(1.dp, Tok.popupLine, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
         ) {
             entries.forEach { e ->
-                val c = if (e.destructive) Color(0xFFE5484D) else cs.onSurface
+                val c = if (e.destructive) Tok.danger else cs.onSurface
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (e.icon != null) { Icon(e.icon, null, tint = c, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(16.dp)) }
-                    Text(e.text, color = c, fontSize = 16.sp)
+                    Text(e.text, color = c, fontSize = TextSize.Callout)
                 }
             }
         }
@@ -180,12 +230,12 @@ fun ClaudeSnackbar(data: SnackbarData) {
             .shadow(12.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(DialogBg).padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(data.visuals.message, color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 2)
+        Text(data.visuals.message, color = cs.onSurface, fontSize = TextSize.Body, modifier = Modifier.weight(1f), maxLines = 2)
         val action = data.visuals.actionLabel
         if (action != null) Box(
             Modifier.heightIn(min = 40.dp).clip(CircleShape).background(ButtonGrey).clickable(onClick = withTap { data.performAction() }).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(action, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text(action, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -200,7 +250,7 @@ fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled:
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = fg, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -209,9 +259,9 @@ fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled:
 fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     Box(
-        modifier.height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
+        modifier.minimumInteractiveComponentSize().height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (selected) cs.surface else cs.onSurface, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+    ) { Text(label, color = if (selected) cs.surface else cs.onSurface, fontSize = TextSize.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }
 
 // ---- Parts matched to the Claude app tour (Dec 2026) ----
@@ -242,7 +292,7 @@ fun ClaudeSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val track = androidx.compose.ui.graphics.lerp(if (Palette.dark) Color(0xFF3A3A3A) else Color(0xFFD5D3CC), ClaudeBlue, x)
     Box(
         Modifier.size(width = 44.dp, height = 26.dp).clip(CircleShape).background(track)
-            .clickable(onClickLabel = if (checked) "Turn off" else "Turn on") { haptics.tick(); onChange(!checked) }
+            .clickable(onClickLabel = if (checked) str(R.string.turn_off) else str(R.string.turn_on)) { haptics.tick(); onChange(!checked) }
             .padding(3.dp),
     ) {
         Box(
@@ -268,7 +318,7 @@ fun ClaudeChoiceMenu(expanded: Boolean, onDismiss: () -> Unit, options: List<Str
         Column(
             Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value; transformOrigin = TransformOrigin(0f, 0f) }
                 .widthIn(min = 180.dp, max = 280.dp).clip(RoundedCornerShape(22.dp))
-                .background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg).padding(6.dp),
+                .background(Tok.popup).padding(6.dp),
         ) {
             options.forEachIndexed { i, o ->
                 val on = i == selected
@@ -278,49 +328,8 @@ fun ClaudeChoiceMenu(expanded: Boolean, onDismiss: () -> Unit, options: List<Str
                         .clickable(onClickLabel = o) { haptics.tick(); onDismiss(); onSelect(i) }.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(o, color = if (on) ClaudeBlue else cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(o, color = if (on) ClaudeBlue else cs.onSurface, fontSize = TextSize.Body, modifier = Modifier.weight(1f))
                     if (on) Icon(LineIcons.Check, null, tint = ClaudeBlue, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-    }
-}
-
-/**
- * Claude's "+" menu: a rounded card that pops up from the + button, groups split by a thin line.
- * [fromEnd] = the button is on the right of the bar.
- */
-@Composable
-fun ClaudePlusMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<MenuEntry>>, fromEnd: Boolean = true, lift: androidx.compose.ui.unit.Dp = 84.dp) {
-    if (!expanded) return
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val d = LocalDensity.current
-    Popup(
-        alignment = if (fromEnd) Alignment.BottomEnd else Alignment.BottomStart,
-        offset = with(d) { IntOffset((if (fromEnd) -16 else 16).dp.roundToPx(), -lift.roundToPx()) },
-        onDismissRequest = onDismiss, properties = PopupProperties(focusable = true),
-    ) {
-        val grow = remember { Animatable(0.85f) }
-        LaunchedEffect(Unit) { haptics.tick(); grow.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 650f)) }
-        Column(
-            Modifier.graphicsLayer {
-                scaleX = grow.value; scaleY = grow.value; alpha = ((grow.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
-                transformOrigin = TransformOrigin(if (fromEnd) 1f else 0f, 1f)
-            }.widthIn(min = 220.dp, max = 280.dp).clip(RoundedCornerShape(24.dp))
-                .background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
-                .border(1.dp, if (Palette.dark) Color(0xFF363636) else cs.outlineVariant, RoundedCornerShape(24.dp)).padding(vertical = 8.dp),
-        ) {
-            groups.filter { it.isNotEmpty() }.forEachIndexed { gi, g ->
-                if (gi > 0) Box(Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(if (Palette.dark) Color(0xFF3A3A3A) else cs.outlineVariant))
-                g.forEach { e ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }.padding(horizontal = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (e.icon != null) { Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(14.dp)) }
-                        Text(e.text, color = cs.onSurface, fontSize = 16.sp)
-                    }
                 }
             }
         }
@@ -339,7 +348,7 @@ fun ClaudeSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Uni
                 Modifier.weight(1f).height(40.dp).clip(CircleShape).background(if (on) (if (Palette.dark) Color(0xFF454545) else Color.White) else Color.Transparent)
                     .clickable(onClickLabel = l) { if (!on) { haptics.tick(); onSelect(i) } },
                 contentAlignment = Alignment.Center,
-            ) { Text(l, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal) }
+            ) { Text(l, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = TextSize.Body, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal) }
         }
     }
 }
@@ -369,10 +378,69 @@ fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(LineIcons.Info, null, tint = ClaudeBlue, modifier = Modifier.size(18.dp))
-            Text(text, color = cs.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp))
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close tip") { Tips.done(key) }, contentAlignment = Alignment.Center) {
+            Text(text, color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp))
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_tip)) { Tips.done(key) }, contentAlignment = Alignment.Center) {
                 Icon(LineIcons.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
     }
 }
+
+
+/** "More" as three dots in a row. */
+val Ellipsis: ImageVector by lazy {
+    ImageVector.Builder("Ellipsis", 24.dp, 24.dp, 24f, 24f).path(fill = SolidColor(Color.Black)) {
+        listOf(5f, 12f, 19f).forEach { x ->
+            moveTo(x - 1.8f, 12f)
+            arcToRelative(1.8f, 1.8f, 0f, true, true, 3.6f, 0f)
+            arcToRelative(1.8f, 1.8f, 0f, true, true, -3.6f, 0f)
+            close()
+        }
+    }.build()
+}
+
+@Composable
+fun AppTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
+    TextButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+
+@Composable
+fun AppIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) =
+    IconButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+
+class MenuEntry(val text: String, val icon: ImageVector? = null, val destructive: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+fun AppMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<MenuEntry>, @Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) =
+    ClaudeMenu(expanded, onDismiss, entries)
+
+@Composable
+fun AppDialog(
+    onDismiss: () -> Unit, title: String, confirm: String, onConfirm: () -> Unit,
+    dismiss: String? = str(R.string.cancel), onDismissClick: () -> Unit = onDismiss, message: String? = null,
+    destructive: Boolean = false, confirmEnabled: Boolean = true, content: (@Composable () -> Unit)? = null,
+) = ClaudeDialog(onDismiss, title, confirm, onConfirm, dismiss, onDismissClick, message, destructive, confirmEnabled, content)
+
+@Composable
+fun AppChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier = Modifier) =
+    ClaudeChip(selected, onClick, label, modifier)
+
+@Composable
+fun AppSpinner(modifier: Modifier = Modifier) = CircularProgressIndicator(color = Accent, modifier = modifier)
+
+@Composable
+fun AppSlider(value: Float, onValueChange: (Float) -> Unit, valueRange: ClosedFloatingPointRange<Float>, enabled: Boolean = true, modifier: Modifier = Modifier) =
+    Slider(
+        value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled, valueRange = valueRange,
+        colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Line),
+    )
+
+@Composable
+fun AppTextField(
+    value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") label: String? = null, leading: ImageVector? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailing: (@Composable () -> Unit)? = null,
+) = ClaudeField(value, onValueChange, placeholder, modifier, leading, keyboardOptions, keyboardActions, trailing)
+
+@Composable
+fun AppSnackbar(data: SnackbarData) = ClaudeSnackbar(data)

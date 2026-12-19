@@ -13,6 +13,8 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Trace"
+        android:localeConfig="@xml/locales_config"
+        android:supportsRtl="true"
         android:theme="@style/Theme.Trace">
         <!-- Ask Google Play to download the on-phone models when Trace is installed (text, labels, cut-out). -->
         <meta-data
@@ -78,6 +80,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
+        </receiver>
+
+        <!-- Home screen widget with your last 3 searches -->
+        <receiver
+            android:name=".RecentWidget"
+            android:exported="false"
+            android:label="@string/widget_recent_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recent_info" />
         </receiver>
     </application>
 </manifest>

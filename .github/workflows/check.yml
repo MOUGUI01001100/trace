@@ -1,0 +1,38 @@
+name: Check (no APK)
+
+# Every push to features: compile the app and run the unit tests. Nothing is built or published.
+on:
+  push:
+    branches: [features]
+    paths-ignore:
+      - "config/**"
+      - "docs/**"
+      - "README.md"
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compile and unit tests
+        run: gradle testReleaseUnitTest --no-daemon
+      - name: Lint (report only, never blocks)
+        continue-on-error: true
+        run: gradle lintRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-release.html
+          if-no-files-found: ignore

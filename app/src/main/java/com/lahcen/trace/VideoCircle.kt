@@ -191,7 +191,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         frame = p
         frameAt = at
         highlight = null
-        found = if (Remote.config.feature("objectDots")) runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5) else emptyList()
+        found = if (Flags.objectDots) runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5) else emptyList()
     }
     // Filmstrip thumbnails, then the clearest moments (sharpest frames, spread out over the video).
     LaunchedEffect(failed, durationMs) {
@@ -230,10 +230,10 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     }
 
     Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
-        ScreenBar("Circle what to search", onCancel)
+        ScreenBar(str(R.string.circle_what_to_search), onCancel)
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             when {
-                failed -> Text("Couldn't open this video", color = cs.onSurfaceVariant)
+                failed -> Text(str(R.string.couldn_t_open_this_video), color = cs.onSurfaceVariant)
                 else -> Box(
                     // One box with the video's exact shape: the playing video, the scrub preview and the paused
                     // frame all fill it, so nothing jumps or peeks out at the sides.
@@ -257,8 +257,8 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                         PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }, maxHeight = 2000.dp) { box -> haptics.success(); highlight = box }
                     }
                     Text(
-                        when { playing -> "Drag on the video to seek"; highlight != null -> "Circled part · tap the photo to undo"; found.isNotEmpty() -> "Paused · tap a dot or circle"; else -> "Paused · circle anything" },
-                        color = Color.White, fontSize = 13.sp,
+                        when { playing -> str(R.string.drag_on_the_video_to_seek); highlight != null -> str(R.string.circled_part_tap_the_photo_to); found.isNotEmpty() -> str(R.string.paused_tap_a_dot_or_circle); else -> str(R.string.paused_circle_anything) },
+                        color = Color.White, fontSize = TextSize.Footnote,
                         modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
@@ -266,21 +266,21 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         }
         if (!failed) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                RoundIcon(LineIcons.ChevronLeft, "Back one frame") { haptics.tick(); seekTo(posMs - stepMs) }
+                RoundIcon(LineIcons.ChevronLeft, str(R.string.back_one_frame)) { haptics.tick(); seekTo(posMs - stepMs) }
                 Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClickLabel = if (playing) "Pause" else "Play") { togglePlay() },
+                    Modifier.size(52.dp).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClickLabel = if (playing) str(R.string.pause) else str(R.string.play)) { togglePlay() },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (playing) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
                         Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
-                    } else Text("▶", color = cs.onSurface, fontSize = 18.sp)
+                    } else Text("▶", color = cs.onSurface, fontSize = TextSize.Headline)
                 }
-                RoundIcon(LineIcons.ChevronRight, "Forward one frame") { haptics.tick(); seekTo(posMs + stepMs) }
+                RoundIcon(LineIcons.ChevronRight, str(R.string.forward_one_frame)) { haptics.tick(); seekTo(posMs + stepMs) }
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(timeLabel(posMs.toLong(), precise = true), color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("of " + timeLabel(durationMs, precise = false), color = cs.onSurfaceVariant, fontSize = 12.sp)
+                    Text(timeLabel(posMs.toLong(), precise = true), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold)
+                    Text("of " + timeLabel(durationMs, precise = false), color = cs.onSurfaceVariant, fontSize = TextSize.Caption)
                 }
             }
             // Filmstrip: tap or drag along it; the white frame shows where you are. Dots mark the clear moments.
@@ -312,16 +312,16 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                 Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Clear moments", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                Text(str(R.string.clear_moments), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote)
                 moments.forEach { m ->
                     val on = kotlin.math.abs(m - posMs.toLong()) < stepMs * 2
                     Box(
                         Modifier.height(32.dp).clip(CircleShape)
                             .then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, cs.outlineVariant, CircleShape))
-                            .clickable(onClickLabel = "Go to ${timeLabel(m, false)}") { haptics.tick(); seekTo(m.toFloat()) }
+                            .clickable(onClickLabel = str(R.string.go_to_x, timeLabel(m, false))) { haptics.tick(); seekTo(m.toFloat()) }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(timeLabel(m, false), color = if (on) cs.surface else cs.onSurface, fontSize = 13.sp) }
+                    ) { Text(timeLabel(m, false), color = if (on) cs.surface else cs.onSurface, fontSize = TextSize.Footnote) }
                 }
             }
         }
@@ -344,8 +344,8 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         ) {
             Icon(LineIcons.Search, null, tint = cs.surface, modifier = Modifier.size(20.dp))
             Text(
-                when { playing -> "Pause to circle"; highlight != null -> "Search circled part"; else -> "Search whole frame" },
-                color = cs.surface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp),
+                when { playing -> str(R.string.pause_to_circle); highlight != null -> str(R.string.search_circled_part); else -> str(R.string.search_whole_frame) },
+                color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp),
             )
         }
     }

@@ -59,6 +59,15 @@ enum class Engine(
         field = "upfile",
         mode = Upload.YANDEX_SOURCES,
         byUrl = { "https://yandex.com/images/search?rpt=imageview&cbir_page=sites&url=${enc(it)}" },
+    ),
+    /** TinEye: best at the exact same picture and where it first appeared. Searches the public copy by its link. */
+    TINEYE(
+        "TinEye",
+        "https://tineye.com/",
+        { "https://tineye.com/search" },
+        field = "image",
+        mode = Upload.VIA_HOSTED,
+        byUrl = { "https://tineye.com/search?url=${enc(it)}&sort=crawl_date&order=asc" },
     );
 
     /** Remote settings can replace an engine's addresses if an engine changes its site. */

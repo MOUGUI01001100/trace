@@ -71,305 +71,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** The current style's card shape. */
-val CardShape: Shape
-    get() = Palette.style.cardRadius.let { if (it == 0) RectangleShape else RoundedCornerShape(it.dp) }
-
-/** The current style's button shape. */
-val ButtonShape: Shape
-    get() = Palette.style.buttonRadius.let {
-        when (it) {
-            0 -> RectangleShape
-            999 -> CircleShape
-            else -> RoundedCornerShape(it.dp)
-        }
-    }
+val CardShape: Shape get() = RoundedCornerShape(Palette.style.cardRadius.dp)
 
 /** A shape with the style's corners but capped at [max] (for small things like thumbnails). */
-fun smallShape(max: Int = 14): Shape =
-    Palette.style.cardRadius.let { if (it == 0) RectangleShape else RoundedCornerShape(minOf(it, max).dp) }
-
-/** Soft colour glows behind iOS glass. Draw once behind a screen. */
-@Composable
-fun BoxScope.StyleGlows() {
-    val glows = Palette.style.glows
-    if (glows.isEmpty() || !Palette.dark) return
-    Box(
-        Modifier.matchParentSize().drawBehind {
-            glows.forEachIndexed { i, c ->
-                val center = if (i == 0) Offset(size.width * 0.1f, size.height * 0.25f) else Offset(size.width * 0.95f, size.height * 0.62f)
-                drawCircle(
-                    Brush.radialGradient(listOf(c.copy(alpha = 0.42f), Color.Transparent), center, size.width * 0.75f),
-                    radius = size.width * 0.75f, center = center,
-                )
-            }
-        },
-    )
-}
-
-/** Title text in the style's display face. */
-@Composable
-fun TitleText(text: String, size: Int = 30, modifier: Modifier = Modifier, color: Color = Ink) {
-    when (Fam) {
-        Family.TERMINAL -> Text(
-            text.uppercase() + "_", color = Accent, fontFamily = HeadFont, fontWeight = FontWeight.Bold,
-            fontSize = size.sp, modifier = modifier.semantics { heading() },
-        )
-        Family.EDITORIAL -> Text(
-            text, color = color, fontFamily = HeadFont, fontWeight = FontWeight.Normal,
-            fontSize = (size + 4).sp, modifier = modifier.semantics { heading() },
-        )
-        Family.SCRAPBOOK -> Text(
-            text, color = Accent, fontFamily = HeadFont, fontWeight = FontWeight.Bold,
-            fontSize = (size + 2).sp, modifier = modifier.rotate(-2f).semantics { heading() },
-        )
-        else -> Text(
-            text, color = color, fontFamily = HeadFont,
-            fontWeight = if (Fam == Family.GOOGLE) FontWeight.Medium else FontWeight.Bold,
-            fontSize = size.sp, modifier = modifier.semantics { heading() },
-        )
-    }
-}
+fun smallShape(max: Int = 14): Shape = RoundedCornerShape(minOf(Palette.style.cardRadius, max).dp)
 
 /**
- * Top bar used on every secondary screen, drawn in the style's own way.
+ * Top bar used on every secondary screen: a round back button, the title beside it, round actions on the right.
  * Includes the status-bar inset itself, so screens shouldn't add it again.
  */
 @Composable
 fun ScreenBar(title: String, onBack: () -> Unit, height: androidx.compose.ui.unit.Dp = 60.dp, actions: @Composable RowScope.() -> Unit = {}) {
-    val haptics = rememberHaptics()
-    val back = { haptics.tap(); onBack() }
-    if (Pixel) {
-        // Claude-style bar: back arrow, title, actions on the right.
-        val cs = androidx.compose.material3.MaterialTheme.colorScheme
-        Row(
-            Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = maxOf(height, 60.dp)).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // As in Claude: a round grey back button, the title in 17 sp beside it, round actions on the right.
-            RoundIconButton(LineIcons.Back, "Back", onBack)
-            Text(title, color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp).semantics { heading() })
-            actions()
-        }
-        return
-    }
-    if (false) {
-        val cs = androidx.compose.material3.MaterialTheme.colorScheme
-        Column(Modifier.background(cs.surface).statusBarsPadding().padding(horizontal = 8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                SpringIcon(LineIcons.Back, "Back", back, cs.onSecondaryContainer, cs.secondaryContainer)
-                Spacer(Modifier.weight(1f))
-                actions()
-            }
-            Text(
-                title, color = cs.onSurface, fontSize = 32.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 12.dp).semantics { heading() },
-            )
-        }
-        return
-    }
-    when (Fam) {
-        Family.IOS -> Column(Modifier.background(Glass).statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(onClick = back) { Icon(LineIcons.ChevronLeft, "Back", tint = Accent) }
-                Spacer(Modifier.weight(1f))
-                actions()
-            }
-            TitleText(title, 32, Modifier.padding(start = 20.dp, bottom = 10.dp))
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
-        }
-        Family.GOOGLE -> Row(
-            Modifier.background(Bg).statusBarsPadding().fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = back) { Icon(LineIcons.Back, "Back", tint = Ink) }
-            Text(title, color = Ink, fontSize = 22.sp, modifier = Modifier.weight(1f).semantics { heading() })
-            actions()
-        }
-        Family.HARMONY -> Row(
-            Modifier.background(Bg).statusBarsPadding().fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = back, modifier = Modifier.size(40.dp).clip(CircleShape).background(Card)) {
-                Icon(LineIcons.Back, "Back", tint = Ink, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            TitleText(title, 22, Modifier.weight(1f))
-            actions()
-        }
-        Family.TERMINAL -> Column(Modifier.background(Bg).statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = back) { Text("< back", color = Accent, fontFamily = LabelFont, fontSize = 15.sp) }
-                Text(
-                    "~/" + title.lowercase().replace(' ', '-'), color = Ink, fontFamily = LabelFont, fontSize = 15.sp,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                actions()
-            }
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
-        }
-        Family.EDITORIAL -> Column(Modifier.background(Bg).statusBarsPadding().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = back, contentPadding = PaddingValues(0.dp)) {
-                    Text("← Trace", color = Muted, fontSize = 13.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.weight(1f))
-                actions()
-            }
-            TitleText(title, 34, Modifier.padding(bottom = 8.dp))
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Line))
-        }
-        Family.RADAR -> Row(
-            Modifier.background(Bg).statusBarsPadding().fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = back, modifier = Modifier.size(40.dp).border(1.dp, Line, CircleShape)) {
-                Icon(LineIcons.Back, "Back", tint = Ink, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                TitleText(title, 20)
-                Text("TRACE · ONLINE", color = Accent, fontFamily = LabelFont, fontSize = 11.sp)
-            }
-            actions()
-        }
-        Family.SCRAPBOOK -> Row(
-            Modifier.background(Bg).statusBarsPadding().fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = back) { Icon(LineIcons.Back, "Back", tint = Ink) }
-            TitleText(title, 30, Modifier.weight(1f))
-            actions()
-        }
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    Row(
+        Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = maxOf(height, 60.dp)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundIconButton(LineIcons.Back, str(R.string.back), onBack)
+        Text(title, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp).semantics { heading() })
+        actions()
     }
 }
 
-/** The app's main button in the style's look. Grows with large text sizes instead of clipping. */
+/** The app's main button. */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
     val haptics = rememberHaptics()
-    if (Pixel) { ClaudeButton(text, { haptics.tap(); onClick() }, modifier, enabled, icon, primary = true); return }
-    Button(
-        onClick = { haptics.tap(); onClick() },
-        enabled = enabled,
-        modifier = modifier.heightIn(min = 54.dp),
-        shape = ButtonShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (Fam == Family.IOS && Palette.dark) Ink else Accent,
-            contentColor = if (Fam == Family.IOS && Palette.dark) Bg else OnAccent,
-            disabledContainerColor = CardSolid, disabledContentColor = Muted,
-        ),
-    ) {
-        if (icon != null) {
-            Icon(icon, null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            if (Fam == Family.TERMINAL) text.uppercase() else text,
-            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = if (Fam == Family.TERMINAL) LabelFont else null,
-        )
-    }
-}
-
-/** Engine tabs on the results screen, one look per family. */
-@Composable
-fun EngineTabs(
-    labels: List<String>, selected: Int, onSelect: (Int) -> Unit,
-    engines: List<Engine>? = null, loading: Set<Int> = emptySet(), unseen: Set<Int> = emptySet(),
-) {
-    if (Pixel) {
-        // Equal pills that always fit: the open engine is white, the others outlined;
-        // a small spinner while it loads, a dot when it's ready and not looked at yet.
-        val cs = androidx.compose.material3.MaterialTheme.colorScheme
-        val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
-        Row(
-            Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            labels.forEachIndexed { i, l ->
-                val on = i == selected
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Row(
-                        Modifier.fillMaxSize().clip(CircleShape)
-                            .then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, line, CircleShape))
-                            .clickable(onClickLabel = l) { onSelect(i) }.padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                    ) {
-                        val busy = i in loading
-                        if (busy) MorphLoader(size = 13.dp, color = if (on) cs.surface else cs.onSurfaceVariant)
-                        Text(
-                            if (l.length > 8) l.substringBefore(' ') else l, color = if (on) cs.surface else cs.onSurfaceVariant, fontSize = 14.sp,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
-                            modifier = Modifier.padding(start = if (busy) 6.dp else 0.dp),
-                        )
-                    }
-                    if (i in unseen && !on) Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp).size(7.dp).clip(CircleShape).background(cs.onSurface))
-                }
-            }
-        }
-        return
-    }
-    if (Fam == Family.GOOGLE) {
-        TabRow(selectedTabIndex = selected, containerColor = Color.Transparent, contentColor = Accent, divider = {}) {
-            labels.forEachIndexed { i, l ->
-                Tab(
-                    selected = i == selected, onClick = { onSelect(i) },
-                    selectedContentColor = Ink, unselectedContentColor = Muted,
-                    text = { Text(l, fontSize = 13.sp, maxLines = 1) },
-                )
-            }
-        }
-        return
-    }
-    val container = when (Fam) {
-        Family.IOS -> Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clip(CircleShape).background(Card).padding(3.dp)
-        else -> Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-    }
-    Row(
-        container.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(if (Fam == Family.IOS) 2.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        labels.forEachIndexed { i, l ->
-            val on = i == selected
-            when (Fam) {
-                Family.IOS -> Box(
-                    Modifier.height(36.dp).clip(CircleShape).background(if (on) Ink.copy(alpha = 0.92f) else Color.Transparent)
-                        .iosClick(label = l) { onSelect(i) }.padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(l, color = if (on) Bg else Muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
-                Family.HARMONY -> TextButton(
-                    onClick = { onSelect(i) }, shape = CircleShape,
-                    colors = ButtonDefaults.textButtonColors(containerColor = if (on) Accent else Card),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                ) { Text(l, color = if (on) OnAccent else Ink, fontSize = 14.sp) }
-                Family.TERMINAL -> TextButton(onClick = { onSelect(i) }, shape = RectangleShape, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text(if (on) "[${l.lowercase()}]" else l.lowercase(), color = if (on) Accent else Muted, fontFamily = LabelFont, fontSize = 15.sp)
-                }
-                Family.EDITORIAL -> TextButton(onClick = { onSelect(i) }, shape = RectangleShape, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text(
-                        l, color = if (on) Ink else Muted, fontFamily = HeadFont, fontSize = 19.sp,
-                        fontStyle = if (on) FontStyle.Italic else FontStyle.Normal,
-                        textDecoration = if (on) TextDecoration.Underline else null,
-                    )
-                }
-                Family.RADAR -> OutlinedButton(
-                    onClick = { onSelect(i) }, shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, if (on) Accent else Line),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Accent.copy(alpha = 0.12f) else Color.Transparent),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                ) { Text(l.uppercase(), color = if (on) Accent else Muted, fontFamily = LabelFont, fontSize = 12.sp) }
-                else -> TextButton( // Scrapbook: little paper labels
-                    onClick = { onSelect(i) },
-                    shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.rotate(if (i % 2 == 0) -2f else 2f),
-                    colors = ButtonDefaults.textButtonColors(containerColor = if (on) Accent else Card),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                ) { Text(l, color = if (on) OnAccent else Ink, fontFamily = HeadFont, fontSize = 16.sp) }
-            }
-        }
-    }
+    ClaudeButton(text, { haptics.tap(); onClick() }, modifier, enabled, icon, primary = true)
 }
 
 /** A soft moving highlight over a placeholder shape, shown while something loads. */

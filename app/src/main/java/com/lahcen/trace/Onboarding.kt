@@ -45,16 +45,16 @@ private class Page(val title: String, val body: String, val art: DrawScope.(Colo
 
 private val pages = listOf(
     Page(
-        "Find where any image comes from",
-        "Pick a photo, take one, or share an image to Trace from any app. Google Lens, Bing and Yandex search it at once.",
+        str(R.string.find_where_any_image_comes_from),
+        str(R.string.pick_a_photo_take_one_or),
     ) { accent, card, line -> artPhoto(accent, card, line) },
     Page(
-        "Circle what you want",
-        "Draw around any part of the photo, or tap one of the small dots, to search just that shoe, plant or bag.",
+        str(R.string.circle_what_you_want),
+        str(R.string.draw_around_any_part_of_the),
     ) { accent, card, line -> artDots(accent, card, line) },
     Page(
-        "Search from anywhere",
-        "Add the \"Search screenshot\" tile to Quick Settings, put the widget on your home screen, or long-press the Trace icon.",
+        str(R.string.search_from_anywhere),
+        str(R.string.add_the_search_screenshot_tile_to),
     ) { accent, card, line -> artTiles(accent, card, line) },
 )
 
@@ -68,14 +68,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-            AppTextButton(onClick = onDone) { Text("Skip", color = Muted) }
+            AppTextButton(onClick = onDone) { Text(str(R.string.skip), color = Muted) }
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { i ->
             val p = pages[i]
             // Claude-style art: white lines on soft dark cards.
             val accent = Ink
-            val card = if (Palette.dark) Color(0xFF1C1C1C) else Card
-            val line = if (Palette.dark) Color(0xFF2E2E2E) else Line
+            val card = Tok.raised
+            val line = Tok.raisedLine
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -83,9 +83,9 @@ fun OnboardingScreen(onDone: () -> Unit) {
             ) {
                 Canvas(Modifier.size(240.dp)) { p.art(this, accent, card, line) }
                 Spacer(Modifier.height(36.dp))
-                Text(p.title, color = Ink, fontSize = 26.sp, fontFamily = HeadFont, textAlign = TextAlign.Center)
+                Text(p.title, color = Ink, fontSize = TextSize.LargeTitle, fontFamily = HeadFont, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                Text(p.body, color = Muted, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+                Text(p.body, color = Muted, fontSize = TextSize.Body, lineHeight = 22.sp, textAlign = TextAlign.Center)
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) {
@@ -97,7 +97,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             }
         }
         ClaudeButton(
-            if (last) "Get started" else "Next",
+            if (last) str(R.string.get_started) else str(R.string.next),
             {
                 if (last) { haptics.success(); onDone() } else { haptics.tap(); scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
             },

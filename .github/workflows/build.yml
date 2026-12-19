@@ -2,6 +2,8 @@ name: Build APK
 
 on:
   push:
+    # Only main makes an APK; the features branch gets a quick compile check instead (check.yml).
+    branches: [main]
     # Remote settings (OTA) and docs changes reach the app without a new APK.
     paths-ignore:
       - "config/**"
@@ -27,11 +29,14 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Unit tests (a failing test stops the release)
+        run: gradle testReleaseUnitTest --no-daemon
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Trace.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Trace.apk
 
       - uses: actions/upload-artifact@v4
         with:

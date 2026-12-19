@@ -50,11 +50,19 @@ object CrashReports {
      * The address can be changed over the air: texts.crashUrl with {title} and {body}.
      * Falls back to the share sheet if no browser can open it.
      */
-    fun send(ctx: Context, report: String) {
+    /** Removes web addresses, anything after "?" and long tokens, so nothing from a search ends up in a public report. */
+    fun scrub(report: String): String = report
+        .replace(Regex("""(?i)\b(https?|content|file|intent)://\S+"""), "<link>")
+        .replace(Regex("""\?[^\s)]+"""), "?<removed>")
+        .replace(Regex("""[A-Za-z0-9_\-]{40,}"""), "<removed>")
+
+    fun send(ctx: Context, report0: String) {
+        val report = scrub(report0)
         val firstLine = report.lineSequence().firstOrNull { it.contains("Exception") || it.contains("Error") }?.trim()?.take(90) ?: "Crash"
         val title = "Crash: $firstLine"
         val body = "Sent from Trace with one tap.\n\n```\n" + report.take(6000) + "\n```"
         val template = Remote.config.text("crashUrl", "https://github.com/MOUGUI01001100/trace/issues/new?title={title}&body={body}")
+            .takeIf { Safe.isTrusted(it) } ?: "https://github.com/MOUGUI01001100/trace/issues/new?title={title}&body={body}"
         val url = template.replace("{title}", android.net.Uri.encode(title)).replace("{body}", android.net.Uri.encode(body))
         val opened = runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

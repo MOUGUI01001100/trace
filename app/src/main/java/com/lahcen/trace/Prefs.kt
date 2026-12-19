@@ -25,10 +25,13 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putString("order", value.joinToString(",") { it.name }).apply()
 
     var hidden: Set<Engine>
-        get() = if (!sp.contains("hidden")) Remote.config.hiddenEngines
+        get() = (if (!sp.contains("hidden")) Remote.config.hiddenEngines
         else sp.getStringSet("hidden", emptySet()).orEmpty()
-            .mapNotNull { name -> Engine.entries.firstOrNull { it.name == name } }.toSet()
-        set(value) = sp.edit().putStringSet("hidden", value.map { it.name }.toSet()).apply()
+            .mapNotNull { name -> Engine.entries.firstOrNull { it.name == name } }.toSet()) +
+            // TinEye is new: off until it's switched on in Settings → Search engines.
+            (if (sp.getBoolean("tineyeOn", false)) emptySet() else setOf(Engine.TINEYE))
+        set(value) = sp.edit().putStringSet("hidden", (value - Engine.TINEYE).map { it.name }.toSet())
+            .putBoolean("tineyeOn", Engine.TINEYE !in value).apply()
 
     var defaultEngine: Engine
         get() = Engine.entries.firstOrNull { it.name == sp.getString("default", null) } ?: Engine.GOOGLE
@@ -41,7 +44,6 @@ class Prefs(ctx: Context) {
     /** The chosen app style; until the user picks one, the remote default (else One big button). */
     var appStyle: AppStyle
         get() = AppStyle.byName(sp.getString("style", null))
-            ?: AppStyle.byName(Remote.config.defaultStyle)
             ?: AppStyle.TRACE
         set(value) = sp.edit().putString("style", value.name).apply()
 
@@ -61,54 +63,17 @@ class Prefs(ctx: Context) {
         get() = ThemeMode.entries.firstOrNull { it.name == sp.getString("theme", null) } ?: ThemeMode.SYSTEM
         set(value) = sp.edit().putString("theme", value.name).apply()
 
-    var wallpaperColors: Boolean
-        get() = sp.getBoolean("wallpaper", true)
-        set(value) = sp.edit().putBoolean("wallpaper", value).apply()
-
-    /** Glass styles: which "+" menu design (0–11). */
-    /** Results page style (ResultsStyles.names). */
-    var resultsStyle: Int
-        get() = sp.getInt("resultsStyle", 0)
-        set(value) { sp.edit().putInt("resultsStyle", value).apply(); Palette.resultsStyle = value }
-
     /** SafeSearch for all engines: 0 Strict, 1 Moderate, 2 Off. */
     var safeSearch: Int
         get() = sp.getInt("safeSearch", 1)
         set(value) { sp.edit().putInt("safeSearch", value).apply(); Palette.safeSearch = value }
 
-    /** Native results layout (NativeLayouts.names). */
-    var nativeLayout: Int
-        get() = sp.getInt("nativeLayout", 0)
-        set(value) { sp.edit().putInt("nativeLayout", value).apply(); Palette.nativeLayout = value }
-
-    /** How the home "+" menu opens (PlusStyles.names). */
-    var plusStyle: Int
-        get() = sp.getInt("plusStyle", 0)
-        set(value) { sp.edit().putInt("plusStyle", value).apply(); Palette.plusStyle = value }
-
-    var plusMenu: Int
-        get() = sp.getInt("plusMenu", 0)
-        set(value) = sp.edit().putInt("plusMenu", value).apply()
-
-    /** Glass styles: hold "+", slide to an option, let go. */
-    var pressSlide: Boolean
-        get() = sp.getBoolean("pressSlide", true)
-        set(value) = sp.edit().putBoolean("pressSlide", value).apply()
-
-    /** Glass look: 0 Clear, 1 Default, 2 Tinted (more opaque, larger menu text). */
-    var glassLook: Int
-        get() = sp.getInt("glassLook", 1)
-        set(value) = sp.edit().putInt("glassLook", value).apply()
-
     /** Start uploading as soon as a photo is chosen, so results appear faster. */
     var instantUpload: Boolean
-        get() = sp.getBoolean("instant", Remote.config.feature("instantUploadDefault", true))
+        get() = sp.getBoolean("instant", Flags.instantUploadDefault)
         set(value) = sp.edit().putBoolean("instant", value).apply()
 
     /** Beta: show results in Trace's own list (read from the engine pages) before the full page. */
-    var nativeResults: Boolean
-        get() = sp.getBoolean("nativeResults", false)
-        set(value) = sp.edit().putBoolean("nativeResults", value).apply()
 
     /** Small vibrations on taps and choices. */
     var haptics: Boolean
@@ -123,7 +88,11 @@ class Prefs(ctx: Context) {
     /** Incognito: searches aren't kept in history. */
     var incognito: Boolean
         get() = sp.getBoolean("incognito", false)
-        set(value) { sp.edit().putBoolean("incognito", value).apply(); if (value && !Store.incognito) Store.incognitoCount = 0; Store.incognito = value }
+        set(value) {
+            val was = Store.incognito
+            sp.edit().putBoolean("incognito", value).apply(); if (value && !was) Store.incognitoCount = 0; Store.incognito = value
+            if (value != was) IncognitoWeb.switched(turnedOff = !value)
+        }
 
     /** The remote announcement the user already closed. */
     var dismissedBanner: String
@@ -137,7 +106,9 @@ class Prefs(ctx: Context) {
     /** Engines shown as tabs, in the user's order. Never empty. */
     // Sources is the same Yandex search on its "Sites" view; Yandex now opens there, so Sources is merged in
     // (features.mergeSources = false brings the separate tab back).
-    fun visibleEngines(): List<Engine> = order.filter { it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Remote.config.feature("mergeSources", true)) }
+    fun visibleEngines(): List<Engine> = order.filter {
+        it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Flags.mergeSources) && !(it == Engine.TINEYE && !Flags.tineye)
+    }
         .ifEmpty { listOf(Engine.GOOGLE) }
 
     /** The tab to open first: the chosen default if visible, otherwise the first visible one. */
