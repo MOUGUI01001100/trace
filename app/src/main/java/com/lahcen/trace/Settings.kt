@@ -147,7 +147,10 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 ClaudeSegmented(listOf("Strict", "Moderate", "Off"), Palette.safeSearch, { i -> prefs.safeSearch = i }, Modifier.fillMaxWidth())
                             }
                         }
-                        Hint("Each engine decides what counts as explicit. Takes effect on your next search.")
+                        Hint(
+                            if (Palette.safeSearch == 2) "Bing may keep Strict in some countries — Google and Yandex follow this. Takes effect on your next search."
+                            else "Each engine decides what counts as explicit. Takes effect on your next search.",
+                        )
                         Gap()
                         Group {
                             SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> instant = on; prefs.instantUpload = on }
