@@ -191,7 +191,7 @@ fun NativeResultsView(
                         when {
                             shown == null -> "Reading ${engine.title} results…"
                             shown.isEmpty() -> "Couldn't read ${engine.title} here"
-                            else -> "${shown.size} results from ${engine.title}"
+                            else -> "${shown.size} result${if (shown.size == 1) "" else "s"} from ${engine.title}"
                         },
                         color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f),
                     )
@@ -321,4 +321,10 @@ fun sectionUrl(e: Engine, current: String?, i: Int): String? {
     u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
     if (value.isNotEmpty()) b.appendQueryParameter(key, value)
     return b.build().toString()
+}
+
+/** The section a tab opens on: Yandex starts on Sites (Sources is merged into it), otherwise Similar images; others on the first. */
+fun defaultSection(e: Engine): Int = when (e) {
+    Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) 2 else 1
+    else -> 0
 }

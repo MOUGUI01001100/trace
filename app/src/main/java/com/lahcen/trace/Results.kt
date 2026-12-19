@@ -116,6 +116,8 @@ private object ResultsCache {
         val holders = mutableMapOf<Engine, SwipeRefreshLayout>()
         val events = mutableMapOf<Engine, PageEvents>()
         val native = androidx.compose.runtime.mutableStateMapOf<Engine, List<NativeItem>>()
+        /** The engine section each tab shows, kept with the page (switching photos keeps it). */
+        val section = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         /** How many results screens show this entry right now (never destroyed while on screen). */
         var shown = 0
@@ -173,6 +175,7 @@ fun ResultsScreen(
     fun restart(e: Engine) {
         val wv = views[e] ?: return
         ready.remove(e)
+        cached.section.remove(e) // "Search again" opens the engine's first view again
         upload?.reset()
         start(wv, e, query, webScope, upload)
     }
@@ -185,7 +188,7 @@ fun ResultsScreen(
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
     // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
-    val section = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Int>() }
+    val section = cached.section
     fun readNative(e: Engine, replace: Boolean = false) {
         if (!nativeOn) return
         uiScope.launch {
@@ -415,7 +418,7 @@ fun ResultsScreen(
                         e, native[e], ua,
                         onOpenFull = { fullPage = true },
                         onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
-                        sections = remember(e) { engineSections(e) }, section = section[e] ?: 0,
+                        sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
                         onSection = { i ->
                             val label = engineSections(e).getOrNull(i) ?: return@NativeResultsView
                             section[e] = i
