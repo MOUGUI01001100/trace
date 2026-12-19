@@ -379,7 +379,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     LaunchedEffect(clip.value) {
         val c = clip.value as? ClipOffer.Image ?: return@LaunchedEffect
         if (!Remote.config.feature("clipAutoOpen", true)) return@LaunchedEffect
-        if (stack.lastOrNull() != Screen.Home) return@LaunchedEffect
+        // Coming back to Trace with a fresh screenshot opens it wherever you were (before, it was skipped unless
+        // Trace was on home — e.g. still on a results page — and that screenshot was then forgotten).
+        if (stack.lastOrNull() != Screen.Home) home()
         clip.value = null
         Finder.open = false
         usePhoto(c.uri, After.NOTHING, quiet = true)
