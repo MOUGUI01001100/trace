@@ -150,6 +150,7 @@ fun ResultsScreen(
     val prefs = remember { Prefs(ctx) }
     val engines = remember { SearchSession.take()?.takeIf { it.isNotEmpty() } ?: prefs.visibleEngines() }
     val cached = remember(query) { ResultsCache.get(query) }
+    remember(query) { applySafeSearchCookies(); 0 }
     val webScope = cached.scope
     val uiScope = rememberCoroutineScope()
     val upload = remember(query) { (query as? Query.Photo)?.let { Uploads.forPhoto(it, browserUserAgent(ctx)) } }
@@ -821,4 +822,21 @@ fun withSafeSearch(url: String): String? {
     u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
     b.appendQueryParameter(key, value)
     return b.build().toString()
+}
+
+/**
+ * Yandex keeps its filter in the "yp" cookie (sp.family: 0 no filter, 1 moderate, 2 family) more reliably than in
+ * the address, so it's set too. Bing's choice is also saved in its own cookie. Called before each search.
+ */
+fun applySafeSearchCookies() {
+    val cm = android.webkit.CookieManager.getInstance()
+    val level = Palette.safeSearch
+    val family = when (level) { 0 -> 2; 1 -> 1; else -> 0 }
+    val exp = 2147483647L
+    if (Remote.config.feature("yandexFamilyCookie", true)) for (d in listOf("yandex.com", "yandex.ru", "ya.ru")) {
+        cm.setCookie("https://$d", "yp=$exp.sp.family:$family; Domain=.$d; Path=/; Secure")
+    }
+    val adlt = when (level) { 0 -> "STRICT"; 1 -> "DEMOTE"; else -> "OFF" }
+    cm.setCookie("https://www.bing.com", "SRCHHPGUSR=ADLT=$adlt; Domain=.bing.com; Path=/; Secure")
+    cm.flush()
 }
