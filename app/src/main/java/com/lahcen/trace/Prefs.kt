@@ -66,6 +66,11 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putBoolean("wallpaper", value).apply()
 
     /** Glass styles: which "+" menu design (0–11). */
+    /** SafeSearch for all engines: 0 Strict, 1 Moderate, 2 Off. */
+    var safeSearch: Int
+        get() = sp.getInt("safeSearch", 1)
+        set(value) { sp.edit().putInt("safeSearch", value).apply(); Palette.safeSearch = value }
+
     /** Native results layout (NativeLayouts.names). */
     var nativeLayout: Int
         get() = sp.getInt("nativeLayout", 0)

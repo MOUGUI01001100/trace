@@ -141,6 +141,15 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                     }
                     SettingsPage.SEARCHING -> {
                         Group {
+                            Column(Modifier.fillMaxWidth().background(ClaudeRow).padding(16.dp)) {
+                                Text("SafeSearch", color = cs.onSurface, fontSize = 17.sp)
+                                Text("Hide explicit results on Google, Bing and Yandex", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                                ClaudeSegmented(listOf("Strict", "Moderate", "Off"), Palette.safeSearch, { i -> prefs.safeSearch = i }, Modifier.fillMaxWidth())
+                            }
+                        }
+                        Hint("Each engine decides what counts as explicit. Takes effect on your next search.")
+                        Gap()
+                        Group {
                             SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> instant = on; prefs.instantUpload = on }
                             SwitchRow("Native results (beta)", "Trace's own list first, with prices and filters", native) { on -> native = on; prefs.nativeResults = on }
                             ChoiceRow("Results layout", NativeLayouts.names, Palette.nativeLayout) { i -> prefs.nativeLayout = i }
