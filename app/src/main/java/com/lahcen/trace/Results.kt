@@ -1,4 +1,10 @@
 package com.lahcen.trace
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
 
 import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
@@ -302,8 +308,173 @@ fun ResultsScreen(
         else fullPage = false
     }
 
+    val rs = Palette.resultsStyle
+    var compareB by remember { mutableIntStateOf(if (engines.size > 1) 1 else 0) }
+    var dockShown by remember { mutableStateOf(true) }
+    val lastScroll = remember { longArrayOf(0L) }
+    if (rs == ResultsStyles.DOCK) LaunchedEffect(Unit) {
+        while (true) { delay(250); if (!dockShown && android.os.SystemClock.uptimeMillis() - lastScroll[0] > 700) dockShown = true }
+    }
+    fun menuEntries(): List<MenuEntry> = buildList {
+                // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
+                // links open empty in a browser. For those, hand the photo to the engine's own app instead.
+                val photoQ = query as? Query.Photo
+                val sessionOnly = photoQ != null // Bing's link also turns into a plain text search in a browser
+                // Order by use: open elsewhere · share · copy text · search again.
+                if (sessionOnly && photoQ != null) {
+                    // A link that works in any browser: Yandex's own results address, and for Google and Bing
+                    // a search by the public copy of the photo (the one Yandex hosts).
+                    fun withBrowserLink(action: (String) -> Unit) {
+                        val up = upload ?: return
+                        uiScope.launch {
+                            val link = runCatching {
+                                val u = up.get()
+                                when (engine) {
+                                    Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) u.sourcesUrl else u.resultsUrl
+                                    Engine.SOURCES -> u.sourcesUrl
+                                    else -> u.imageUrl?.let { engine.linkSearch(it) }
+                                }
+                            }.getOrNull()
+                            if (link != null) action(link)
+                            else Toast.makeText(ctx, "Couldn't make a link for this search", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
+                    add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
+                    add(MenuEntry("Share results", LineIcons.Share) {
+                        val items = native[engine].orEmpty()
+                        withBrowserLink { link -> shareResults(ctx, photoQ.preview, items, link, engine.title) }
+                    })
+                    add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
+                } else {
+                    add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
+                    add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
+                    add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
+                }
+                if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
+                add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
+    }
+    @Composable fun MoreButton() {
+        Box {
+            AppIconButton(onClick = { haptics.tap(); menu = true }) {
+                Icon(LineIcons.MoreH, "More options", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+            }
+            AppMenu(menu, { menu = false }, menuEntries())
+        }
+    }
+    @Composable fun SaveButton() {
+        val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
+        AppIconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
+            Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) "Saved" else "Save", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+        }
+    }
+    /** The main actions as icons (Thumb zone bar, Floating dock): Save, then the menu's first actions. */
+    @Composable fun ActionIcons() {
+        SaveButton()
+        menuEntries().filter { it.icon != null && it.text != "Search again" }.take(3).forEach { m ->
+            AppIconButton(onClick = { haptics.tap(); m.onClick() }) { Icon(m.icon!!, m.text, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
+        }
+        AppIconButton(onClick = { haptics.tap(); restart(engine) }) { Icon(LineIcons.Refresh, "Search again", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
+    }
+    @Composable fun EngineSwitchTabs() {
+        EngineTabs(
+            engines.map { it.title }, pager.currentPage,
+            { i -> if (i != pager.currentPage) haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } },
+            engines = engines,
+            loading = engines.indices.filter { engines[it] !in ready }.toSet(),
+        )
+    }
+    @Composable fun FloatingEngineSwitch() {
+        Row(
+            Modifier.clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
+                .border(1.dp, if (Palette.dark) Color(0xFF393939) else MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(4.dp),
+        ) {
+            engines.forEachIndexed { i, en ->
+                val on = i == pager.currentPage
+                Text(
+                    en.title, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent)
+                        .clickable { haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+    @Composable fun ProgressLine() {
+        val p = progress[engine] ?: 0
+        Box(Modifier.fillMaxWidth().height(2.dp)) {
+            if (p in 1..99 || engine !in ready) Box(
+                Modifier.fillMaxWidth(((if (p in 1..99) p else 8) / 100f).coerceIn(0.03f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.onSurface),
+            )
+        }
+    }
+    @Composable fun EnginePage(e: Engine, modifier: Modifier) {
+        Box(modifier) {
+        // While Trace's own list covers the page, the page is hidden and its videos paused: a playing video
+        // draws on its own layer, which showed through the list as a small flickering window.
+        val coverList = nativeOn && !fullPage
+        AndroidView(
+            factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
+            update = { h ->
+                h.visibility = if (coverList) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
+                if (rs == ResultsStyles.DOCK) views[e]?.setOnScrollChangeListener { _, _, _, _, _ ->
+                    lastScroll[0] = android.os.SystemClock.uptimeMillis(); if (dockShown) dockShown = false
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Hide only the upload step; the engine's page shows as soon as it starts drawing.
+        if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
+            if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
+            else ResultsSkeleton(e.title)
+        }
+        if (nativeOn && !fullPage) {
+            val ua = remember { browserUserAgent(ctx) }
+            NativeResultsView(
+                e, native[e], ua,
+                onOpenFull = { fullPage = true },
+                onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
+                sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
+                guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
+                onSection = { i ->
+                    val label = engineSections(e).getOrNull(i) ?: return@NativeResultsView
+                    section[e] = i
+                    native.remove(e) // shows "Reading…" until the section's results are in
+                    val wv = views[e]
+                    // Yandex and Google: open the section's own address (reliable). Bing: tap its tab on the page.
+                    val url = sectionUrl(e, currentUrl(wv), i)
+                    if (url != null) wv?.loadUrl(url) else wv?.evaluateJavascript(sectionClickJs(label), null)
+                    readNative(e, replace = true)
+                },
+            )
+        }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
+        if (rs == ResultsStyles.FULL) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
+                Text(engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
+                SaveButton(); MoreButton()
+            }
+        }
+        if (rs == ResultsStyles.THUMB) Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(LineIcons.Back, "Back", onClose)
+            (query as? Query.Photo)?.let { ph -> androidx.compose.foundation.Image(ph.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.padding(start = 12.dp).size(36.dp).clip(RoundedCornerShape(10.dp))) }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Results", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (region != null) "Circled part · ${engines.size} engines" else "${engines.size} engines", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+            MoreButton()
+        }
+        if (rs == ResultsStyles.COMPARE || rs == ResultsStyles.CARDS) ScreenBar(if (rs == ResultsStyles.COMPARE) "Compare" else "Results", onClose, height = 52.dp) {
+            if (rs == ResultsStyles.CARDS) Text(engines.indices.joinToString(" ") { if (it == pager.currentPage) "●" else "○" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+            SaveButton(); MoreButton()
+        }
+        if (rs != ResultsStyles.CLASSIC && rs != ResultsStyles.PHOTO && rs != ResultsStyles.DOCK) ProgressLine()
+        if (rs == ResultsStyles.CLASSIC || rs == ResultsStyles.PHOTO || rs == ResultsStyles.DOCK)
         Column(Modifier.background(if (Fam == Family.IOS) Glass else Bg)) {
             ScreenBar("Results", onClose, height = 52.dp) {
                 val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
@@ -314,45 +485,7 @@ fun ResultsScreen(
                     AppIconButton(onClick = { haptics.tap(); menu = true }) {
                         Icon(LineIcons.MoreH, "More options", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
                     }
-                    AppMenu(menu, { menu = false }, buildList {
-                        // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
-                        // links open empty in a browser. For those, hand the photo to the engine's own app instead.
-                        val photoQ = query as? Query.Photo
-                        val sessionOnly = photoQ != null // Bing's link also turns into a plain text search in a browser
-                        // Order by use: open elsewhere · share · copy text · search again.
-                        if (sessionOnly && photoQ != null) {
-                            // A link that works in any browser: Yandex's own results address, and for Google and Bing
-                            // a search by the public copy of the photo (the one Yandex hosts).
-                            fun withBrowserLink(action: (String) -> Unit) {
-                                val up = upload ?: return
-                                uiScope.launch {
-                                    val link = runCatching {
-                                        val u = up.get()
-                                        when (engine) {
-                                            Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) u.sourcesUrl else u.resultsUrl
-                                            Engine.SOURCES -> u.sourcesUrl
-                                            else -> u.imageUrl?.let { engine.linkSearch(it) }
-                                        }
-                                    }.getOrNull()
-                                    if (link != null) action(link)
-                                    else Toast.makeText(ctx, "Couldn't make a link for this search", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
-                            add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
-                            add(MenuEntry("Share results", LineIcons.Share) {
-                                val items = native[engine].orEmpty()
-                                withBrowserLink { link -> shareResults(ctx, photoQ.preview, items, link, engine.title) }
-                            })
-                            add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
-                        } else {
-                            add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
-                            add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
-                            add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
-                        }
-                        if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
-                        add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
-                    })
+                    AppMenu(menu, { menu = false }, menuEntries())
                 }
             }
 
@@ -385,56 +518,69 @@ fun ResultsScreen(
         }
 
 
+        if (rs == ResultsStyles.PHOTO) (query as? Query.Photo)?.let { ph ->
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClaudeRow)
+                    .clickable(onClickLabel = "Circle again") { haptics.tap(); onClose() }.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.foundation.Image(ph.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(if (region != null) "Searching this part" else "Searching this photo", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                    Text("Tap to circle again or crop", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+                Text("Edit", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, modifier = Modifier.clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp))
+            }
+        }
         if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
+        // Results page style (Settings → Appearance → Results page): Compare shows two engines stacked.
+        if (rs == ResultsStyles.COMPARE && engines.size > 1) {
+            Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0, 1).forEach { slot ->
+                    val idx = if (slot == 0) pager.currentPage else compareB.let { if (it == pager.currentPage) (it + 1) % engines.size else it }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        engines.forEachIndexed { i, en ->
+                            AppChip(selected = i == idx, onClick = {
+                                haptics.tick()
+                                if (slot == 0) uiScope.launch { pager.scrollToPage(i) } else compareB = i
+                            }, label = en.title)
+                        }
+                    }
+                    EnginePage(engines[idx], Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)))
+                }
+            }
+        } else {
         // Swipe left/right between engines. Every page is kept alive, so all engines load at once.
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = engines.size,
-            userScrollEnabled = Remote.config.feature("swipeTabs"),
+            userScrollEnabled = rs == ResultsStyles.CARDS || Remote.config.feature("swipeTabs"),
             key = { engines[it].name },
-            modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
+            contentPadding = if (rs == ResultsStyles.CARDS) PaddingValues(horizontal = 22.dp) else PaddingValues(0.dp),
+            pageSpacing = if (rs == ResultsStyles.CARDS) 10.dp else 0.dp,
+            modifier = Modifier.weight(1f).fillMaxWidth().then(if (rs == ResultsStyles.THUMB) Modifier else Modifier.navigationBarsPadding()),
         ) { page ->
             val e = engines[page]
-            Box(Modifier.fillMaxSize()) {
-                // While Trace's own list covers the page, the page is hidden and its videos paused: a playing video
-                // draws on its own layer, which showed through the list as a small flickering window.
-                val coverList = nativeOn && !fullPage
-                AndroidView(
-                    factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
-                    update = { h ->
-                        h.visibility = if (coverList) android.view.View.INVISIBLE else android.view.View.VISIBLE
-                        if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                // Hide only the upload step; the engine's page shows as soon as it starts drawing.
-                if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
-                    if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
-                    else ResultsSkeleton(e.title)
-                }
-                if (nativeOn && !fullPage) {
-                    val ua = remember { browserUserAgent(ctx) }
-                    NativeResultsView(
-                        e, native[e], ua,
-                        onOpenFull = { fullPage = true },
-                        onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
-                        sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
-                        guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
-                        onSection = { i ->
-                            val label = engineSections(e).getOrNull(i) ?: return@NativeResultsView
-                            section[e] = i
-                            native.remove(e) // shows "Reading…" until the section's results are in
-                            val wv = views[e]
-                            // Yandex and Google: open the section's own address (reliable). Bing: tap its tab on the page.
-                            val url = sectionUrl(e, currentUrl(wv), i)
-                            if (url != null) wv?.loadUrl(url) else wv?.evaluateJavascript(sectionClickJs(label), null)
-                            readNative(e, replace = true)
-                        },
-                    )
-                }
-            }
+            EnginePage(e, if (rs == ResultsStyles.CARDS) Modifier.fillMaxSize().padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)) else Modifier.fillMaxSize())
         }
+        }
+        if (rs == ResultsStyles.THUMB) Column(Modifier.background(Bg).navigationBarsPadding().padding(top = 6.dp, bottom = 6.dp)) {
+            EngineSwitchTabs()
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) { ActionIcons() }
+        }
+    }
+    // Floating parts (Full screen: engine switch; Floating dock: actions that hide while you scroll).
+    if (rs == ResultsStyles.FULL && engines.size > 1) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
+    if (rs == ResultsStyles.DOCK) androidx.compose.animation.AnimatedVisibility(
+        dockShown, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it }, exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it },
+    ) {
+        Row(
+            Modifier.clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
+                .border(1.dp, if (Palette.dark) Color(0xFF393939) else MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { ActionIcons() }
     }
     openItem?.let { item ->
         SavedPageScreen(
@@ -839,4 +985,10 @@ fun applySafeSearchCookies() {
     val adlt = when (level) { 0 -> "STRICT"; 1 -> "DEMOTE"; else -> "OFF" }
     cm.setCookie("https://www.bing.com", "SRCHHPGUSR=ADLT=$adlt; Domain=.bing.com; Path=/; Secure")
     cm.flush()
+}
+
+/** Results page styles to compare (Settings → Appearance → Results page). */
+object ResultsStyles {
+    const val CLASSIC = 0; const val FULL = 1; const val THUMB = 2; const val PHOTO = 3; const val COMPARE = 4; const val DOCK = 5; const val CARDS = 6
+    val names = listOf("Classic", "Full screen", "Thumb zone", "Photo on top", "Compare", "Floating dock", "Card switcher")
 }
