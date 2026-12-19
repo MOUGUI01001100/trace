@@ -326,3 +326,20 @@ fun ClaudePlusMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<M
         }
     }
 }
+
+/** Claude's segmented choice: a grey track with the chosen option on a lighter pill. */
+@Composable
+fun ClaudeSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    Row(modifier.clip(CircleShape).background(ClaudeFill).padding(4.dp)) {
+        options.forEachIndexed { i, l ->
+            val on = i == selected
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(CircleShape).background(if (on) (if (Palette.dark) Color(0xFF454545) else Color.White) else Color.Transparent)
+                    .clickable(onClickLabel = l) { if (!on) { haptics.tick(); onSelect(i) } },
+                contentAlignment = Alignment.Center,
+            ) { Text(l, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal) }
+        }
+    }
+}
