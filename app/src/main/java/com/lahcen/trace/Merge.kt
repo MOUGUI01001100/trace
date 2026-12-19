@@ -34,6 +34,6 @@ object Merge {
         }
         return order.entries
             .sortedWith(compareByDescending<Map.Entry<String, Pair<NativeItem, MutableList<String>>>> { it.value.second.size }.thenBy { firstSeen[it.key] })
-            .map { Merged(it.value.first, it.value.second.toList()) }
+            .map { e -> Merged(e.value.first, e.value.second.sortedBy { name -> lists.indexOfFirst { it.first == name } }) }
     }
 }
