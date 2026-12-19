@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.mutableIntStateOf
@@ -430,19 +431,22 @@ fun ResultsScreen(
     }
     @Composable fun EnginePage(e: Engine, modifier: Modifier) {
         Box(modifier) {
-        // While Trace's own list covers the page, the page is hidden and its videos paused: a playing video
-        // draws on its own layer, which showed through the list as a small flickering window.
+        // While Trace's own list covers the page, the engine page is moved far off screen (and its videos paused).
+        // Hiding it in place wasn't enough: the WebView can draw on its own layer above the app, so the full page
+        // suddenly covered the list while it was being read. Off screen, it keeps its size, so reading still works.
         val coverList = nativeOn && !fullPage
         AndroidView(
             factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
             update = { h ->
-                h.visibility = if (coverList) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                h.visibility = android.view.View.VISIBLE
+                h.translationX = if (coverList) 100_000f else 0f
+                (h.parent as? ViewGroup)?.clipChildren = true
                 if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
                 if (rs == ResultsStyles.DOCK) views[e]?.setOnScrollChangeListener { _, _, _, _, _ ->
                     lastScroll[0] = android.os.SystemClock.uptimeMillis(); if (dockShown) dockShown = false
                 }
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().clipToBounds(),
         )
         // Hide only the upload step; the engine's page shows as soon as it starts drawing.
         if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
