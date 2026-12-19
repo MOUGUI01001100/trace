@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import android.widget.Toast
 
@@ -146,29 +147,19 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
     ) {
         Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
-            if (Store.incognito) IncognitoBanner()
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
                 RoundIconButton(LineIcons.Menu, "Menu", { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
+                // The title fades out while the incognito pill is stretched across the bar.
+                val titleAlpha by androidx.compose.animation.core.animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
                 Text(
                     if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
                 if (Remote.config.feature("newSearchButton", false) && s.query != null) {
                     RoundIconButton(LineIcons.Plus, "New search", { act.clear() }, Modifier.padding(end = 8.dp))
                 }
-                // Incognito, as in Claude: the ghost turns it on; while on it's white and searches skip history.
-                val ctx2 = LocalContext.current
-                val on = Store.incognito
-                val hap = rememberHaptics()
-                if (!on) Box(
-                    Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(if (on) cs.onSurface else ClaudeFill)
-                        .clickable(onClickLabel = if (on) "Turn off incognito" else "Incognito") {
-                            hap.tick(); Prefs(ctx2).incognito = !on
-                            Toast.makeText(ctx2, if (!on) "Incognito on — searches won't be kept" else "Incognito off", Toast.LENGTH_SHORT).show()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(LineIcons.Incognito, null, tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(21.dp)) }
+                IncognitoPill()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
@@ -686,29 +677,37 @@ private fun SourceRow(icon: ImageVector, title: String, sub: String, highlight: 
 }
 
 /**
- * Incognito (concept A): an edge-to-edge strip at the top of home — how many searches weren't saved,
- * and a Turn off pill. The rest of the app is pure black while it's on.
+ * Incognito (concept 2): the round ghost button stretches sideways into "Incognito · not saved" with a
+ * springy grow, and shrinks back when tapped again. Nothing else on the screen moves, and no toast.
  */
 @Composable
-private fun IncognitoBanner() {
+private fun IncognitoPill() {
     val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
+    val on = Store.incognito
     val violet = Color(0xFFC9C0FF)
+    val width by androidx.compose.animation.core.animateDpAsState(
+        if (on) 196.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
+    )
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFF2C2550) else ClaudeFill, tween(260), label = "pillBg")
     val n = Store.incognitoCount
-    Row(
-        Modifier.fillMaxWidth().background(Color(0xFF1E1A2E)).padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        Modifier.padding(end = 8.dp).height(40.dp).width(width).clip(CircleShape).background(bg)
+            .clickable(onClickLabel = if (on) "Turn off incognito" else "Turn on incognito") { haptics.tick(); Prefs(ctx).incognito = !on },
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        Icon(LineIcons.Incognito, null, tint = violet, modifier = Modifier.size(18.dp))
-        Text(
-            when (n) { 0 -> "Incognito · searches aren't saved"; 1 -> "Incognito · 1 search not saved"; else -> "Incognito · $n searches not saved" },
-            color = violet, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp),
-        )
-        Box(
-            Modifier.height(32.dp).clip(CircleShape).background(Color(0xFF2E2747))
-                .clickable(onClickLabel = "Turn off incognito") { haptics.tick(); Prefs(ctx).incognito = false }
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text("Turn off", color = violet, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+        androidx.compose.animation.AnimatedVisibility(
+            on, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp, end = 40.dp),
+            enter = androidx.compose.animation.fadeIn(tween(200, delayMillis = 140)), exit = androidx.compose.animation.fadeOut(tween(120)),
+        ) {
+            Text(
+                if (n == 0) "Incognito · not saved" else "Incognito · $n not saved",
+                color = violet, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+            )
+        }
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(LineIcons.Incognito, null, tint = if (on) violet else cs.onSurface, modifier = Modifier.size(21.dp))
+        }
     }
 }
