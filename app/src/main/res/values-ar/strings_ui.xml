@@ -322,4 +322,10 @@
     <string name="exact_copy">نسخة مطابقة</string>
     <string name="your_photo">صورتك</string>
     <string name="video_mirrored">معكوس</string>
+    <string name="ad_label">إعلان</string>
+    <string name="no_ads_24h">بلا إعلانات لمدة 24 ساعة</string>
+    <string name="no_ads_24h_sub">شاهد فيديو قصيرًا</string>
+    <string name="ads_thanks">شكرًا! بلا إعلانات لمدة 24 ساعة</string>
+    <string name="ads_unavailable">لا يوجد فيديو الآن، حاول لاحقًا</string>
+    <string name="ads_privacy">يعرض Trace إعلانات من Google AdMob. في وضع التخفي، لا تكون الإعلانات مخصصة.</string>
 </resources>

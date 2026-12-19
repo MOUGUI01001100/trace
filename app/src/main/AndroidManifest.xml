@@ -16,6 +16,10 @@
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Trace">
+        <!-- AdMob app id. This is Google's public TEST app id: replace it with yours before publishing. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
         <!-- Ask Google Play to download the on-phone models when Trace is installed (text, labels, cut-out). -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

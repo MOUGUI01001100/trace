@@ -86,6 +86,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
     // "Plain background" in the editor: cuts the main object out, on the phone.
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    // Ads (AdMob) and the consent form needed in the EU/UK
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.1.0")
     // WebView profiles, for incognito's separate signed-out session
     implementation("androidx.webkit:webkit:1.12.1")
     // Pull-to-refresh around the results pages

@@ -47,6 +47,16 @@ object Flags {
     /** Yandex SafeSearch is also set through its family cookie. */
     val yandexFamilyCookie get() = f("yandexFamilyCookie", true)
 
+    // Ads (Google AdMob)
+    /** Every ad (false: no ads anywhere). */
+    val ads get() = f("ads", true)
+    /** Ad tiles inside result grids. */
+    val adsNative get() = f("adsNative", true)
+    /** The rare full-screen ad when leaving results. */
+    val adsInterstitial get() = f("adsInterstitial", true)
+    /** Settings offer: watch a video, no ads for 24 hours. */
+    val adsRewarded get() = f("adsRewarded", true)
+
     // Saved pages
     /** A saved page opens inside Trace (instead of the browser). */
     val favoritesInApp get() = f("favoritesInApp", true)
