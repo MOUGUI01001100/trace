@@ -80,7 +80,7 @@ import kotlin.math.min
 private enum class Grab { NONE, MOVE, TL, TR, BL, BR }
 
 /** Aspect ratios for the frame (null = free, 0 = the photo's own). */
-private val Ratios = listOf("Free" to null, "Square" to 1f, "4:3" to 4f / 3f, "3:4" to 3f / 4f, "16:9" to 16f / 9f, "Original" to 0f)
+private val Ratios get() = listOf(str(R.string.ratio_free) to null, str(R.string.ratio_square) to 1f, "4:3" to 4f / 3f, "3:4" to 3f / 4f, "16:9" to 16f / 9f, str(R.string.ratio_original) to 0f)
 
 private fun editIcon(name: String, d: String): ImageVector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
     addPath(
@@ -100,7 +100,7 @@ private val IconUndo by lazy { editIcon("undo", "M9 7L4.5 11.5 9 16M4.5 11.5H15a
  * enhance, snap the frame to an object the phone found, and a plain background (object cut out).
  */
 @Composable
-fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, actionLabel: String = "Search this part") {
+fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, actionLabel: String = str(R.string.search_this_part)) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -172,14 +172,14 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
     fun rotateSel(r: Rect) = Rect(1f - r.bottom, r.left, 1f - r.top, r.right)
 
     Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
-        ScreenBar("Edit", onCancel, height = 52.dp) {
+        ScreenBar(str(R.string.edit), onCancel, height = 52.dp) {
             AppIconButton(onClick = { haptics.tap(); undoLast() }, enabled = undo.isNotEmpty()) {
-                Icon(IconUndo, "Undo", tint = if (undo.isNotEmpty()) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f), modifier = Modifier.size(22.dp))
+                Icon(IconUndo, str(R.string.undo), tint = if (undo.isNotEmpty()) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f), modifier = Modifier.size(22.dp))
             }
             AppTextButton(onClick = {
                 haptics.tap(); snap(); turns = 0; flipH = false; flipV = false; enhance = false; plain = false; ratio = 0
                 sel = Rect(0.1f, 0.1f, 0.9f, 0.9f)
-            }) { Text("Reset", color = cs.onSurfaceVariant, fontSize = TextSize.Body) }
+            }) { Text(str(R.string.reset), color = cs.onSurfaceVariant, fontSize = TextSize.Body) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             var grab by remember { mutableStateOf(Grab.NONE) }
@@ -276,14 +276,14 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
         }
         // Tools.
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
-            EditTool(IconRotate, "Rotate", Modifier.weight(1f)) { haptics.tap(); snap(); turns = (turns + 1) % 4; sel = rotateSel(sel) }
-            EditTool(IconFlipH, "Flip", Modifier.weight(1f)) { haptics.tap(); snap(); flipH = !flipH; sel = Rect(1f - sel.right, sel.top, 1f - sel.left, sel.bottom) }
-            EditTool(IconFlipV, "Flip up", Modifier.weight(1f)) { haptics.tap(); snap(); flipV = !flipV; sel = Rect(sel.left, 1f - sel.bottom, sel.right, 1f - sel.top) }
-            EditTool(IconWand, "Enhance", Modifier.weight(1f), on = enhance) { haptics.tap(); snap(); enhance = !enhance }
+            EditTool(IconRotate, str(R.string.rotate), Modifier.weight(1f)) { haptics.tap(); snap(); turns = (turns + 1) % 4; sel = rotateSel(sel) }
+            EditTool(IconFlipH, str(R.string.flip), Modifier.weight(1f)) { haptics.tap(); snap(); flipH = !flipH; sel = Rect(1f - sel.right, sel.top, 1f - sel.left, sel.bottom) }
+            EditTool(IconFlipV, str(R.string.flip_up), Modifier.weight(1f)) { haptics.tap(); snap(); flipV = !flipV; sel = Rect(sel.left, 1f - sel.bottom, sel.right, 1f - sel.top) }
+            EditTool(IconWand, str(R.string.enhance), Modifier.weight(1f), on = enhance) { haptics.tap(); snap(); enhance = !enhance }
         }
         // Snap the frame to an object the phone found.
         if (found.isNotEmpty()) {
-            Text("Snap to an object", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp))
+            Text(str(R.string.snap_to_an_object), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 found.forEachIndexed { i, o ->
                     val thumb = remember(work, o) { runCatching { cropTo(work, o.box, 0.02f).asImageBitmap() }.getOrNull() }
@@ -299,14 +299,14 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
-                        Text(o.label ?: "Object ${i + 1}", color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 8.dp))
+                        Text(o.label ?: str(R.string.object_x, i + 1), color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
         }
         // Plain background: cut the object out onto white, which often makes search results sharper.
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 6.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Plain background", color = cs.onSurface, fontSize = TextSize.Body, modifier = Modifier.weight(1f))
+            Text(str(R.string.plain_background), color = cs.onSurface, fontSize = TextSize.Body, modifier = Modifier.weight(1f))
             Switch(
                 checked = plain,
                 onCheckedChange = { on ->
@@ -318,7 +318,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                         val r = cutOut(bitmap)
                         cutting = false
                         if (r != null) { cutout = r; plain = true }
-                        else Toast.makeText(ctx, "The cut-out tool is getting ready. Try again in a moment.", Toast.LENGTH_SHORT).show()
+                        else Toast.makeText(ctx, str(R.string.the_cut_out_tool_is_getting), Toast.LENGTH_SHORT).show()
                     }
                 },
                 colors = SwitchDefaults.colors(checkedTrackColor = cs.onSurface, checkedThumbColor = cs.surface),
@@ -337,7 +337,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                 },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(if (actionLabel.startsWith("Search")) LineIcons.Search else LineIcons.Check, null, tint = cs.surface, modifier = Modifier.size(20.dp))
+            Icon(if (actionLabel.startsWith(str(R.string.search))) LineIcons.Search else LineIcons.Check, null, tint = cs.surface, modifier = Modifier.size(20.dp))
             Text(actionLabel, color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
         }
     }

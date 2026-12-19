@@ -308,7 +308,7 @@ fun ResultsScreen(
 
     fun withPage(action: (String) -> Unit) {
         val url = currentUrl(views[engine])
-        if (url == null) Toast.makeText(ctx, "Wait for the results to load", Toast.LENGTH_SHORT).show()
+        if (url == null) Toast.makeText(ctx, str(R.string.wait_for_the_results_to_load), Toast.LENGTH_SHORT).show()
         else action(url)
     }
 
@@ -358,7 +358,7 @@ fun ResultsScreen(
         if (Engine.YANDEX in engines) switchSection(Engine.YANDEX, 2)
         val g = engines.indexOf(Engine.GOOGLE)
         if (g >= 0) { switchSection(Engine.GOOGLE, 1); uiScope.launch { pager.animateScrollToPage(g) } }
-        Toast.makeText(ctx, "Exact copies — the biggest and oldest is usually the original", Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, str(R.string.exact_copies_the_biggest_and_oldest), Toast.LENGTH_LONG).show()
     }
     fun menuEntries(): List<MenuEntry> = buildList {
                 // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
@@ -381,29 +381,29 @@ fun ResultsScreen(
                                 }
                             }.getOrNull()
                             if (link != null) action(link)
-                            else Toast.makeText(ctx, "Couldn't make a link for this search", Toast.LENGTH_SHORT).show()
+                            else Toast.makeText(ctx, str(R.string.couldn_t_make_a_link_for), Toast.LENGTH_SHORT).show()
                         }
                     }
-                    add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
-                    add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
-                    add(MenuEntry("Share results", LineIcons.Share) {
+                    add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
+                    add(MenuEntry(str(R.string.share_link), LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
+                    add(MenuEntry(str(R.string.share_results), LineIcons.Share) {
                         val items = native[engine].orEmpty()
                         withBrowserLink { link -> shareResults(ctx, photoQ.preview, items, link, engine.title) }
                     })
-                    add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
+                    add(MenuEntry(str(R.string.share_photo), LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
                 } else {
-                    add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
-                    add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
-                    add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
+                    add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
+                    add(MenuEntry(str(R.string.share_link), LineIcons.Share) { withPage { shareLink(ctx, it) } })
+                    add(MenuEntry(str(R.string.translate_page_x, prefs.translateLang.label), TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
                 }
-                if (photoQ != null) add(MenuEntry("Find the original", LineIcons.Search) { findOriginal() })
-                if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
-                add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
+                if (photoQ != null) add(MenuEntry(str(R.string.find_the_original), LineIcons.Search) { findOriginal() })
+                if (photoQ != null) add(MenuEntry(str(R.string.copy_text_from_photo), TraceIcons.Text) { onOcr(photoQ) })
+                add(MenuEntry(str(R.string.search_again), LineIcons.Refresh) { restart(engine) })
     }
     @Composable fun MoreButton() {
         Box {
             AppIconButton(onClick = { haptics.tap(); menu = true }) {
-                Icon(LineIcons.MoreH, "More options", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                Icon(LineIcons.MoreH, str(R.string.more_options), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
             }
             AppMenu(menu, { menu = false }, menuEntries())
         }
@@ -411,7 +411,7 @@ fun ResultsScreen(
     @Composable fun SaveButton() {
         val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
         AppIconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
-            Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) "Saved" else "Save", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+            Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) str(R.string.saved) else str(R.string.save), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
         }
     }
     @Composable fun FloatingEngineSwitch() {
@@ -442,7 +442,7 @@ fun ResultsScreen(
                     Box(
                         // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
                         Modifier.height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
-                            .clickable(onClickLabel = "Show ${en.title}") { haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } }
+                            .clickable(onClickLabel = str(R.string.show_x, en.title)) { haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } }
                             .semantics { selected = on }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
@@ -496,12 +496,12 @@ fun ResultsScreen(
             Modifier.fillMaxSize().background(Bg).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            EmptyState(err, if (engines.size > 1) "Try again, or look at another engine meanwhile." else "Check your connection and try again.", LineIcons.Refresh, fill = false)
+            EmptyState(err, if (engines.size > 1) str(R.string.try_again_or_look_at_another) else str(R.string.check_your_connection_and_try_again), LineIcons.Refresh, fill = false)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (engines.size > 1) ClaudeButton("Other engine", {
+                if (engines.size > 1) ClaudeButton(str(R.string.other_engine), {
                     haptics.tap(); uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) }
                 }, Modifier.weight(1f), true, null, false)
-                ClaudeButton("Try again", { haptics.tap(); restart(e) }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                ClaudeButton(str(R.string.try_again), { haptics.tap(); restart(e) }, Modifier.weight(1f), true, LineIcons.Refresh, true)
             }
         }
         }
@@ -512,7 +512,7 @@ fun ResultsScreen(
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
+                AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
                 Text(engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
                 SaveButton(); MoreButton()
             }
@@ -560,13 +560,13 @@ fun ResultsScreen(
         Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        EmptyState("You're offline", "Trace needs the internet to search Google, Bing and Yandex. Check Wi-Fi or mobile data.", LineIcons.Link, fill = false)
+        EmptyState(str(R.string.you_re_offline), str(R.string.trace_needs_the_internet_to_search), LineIcons.Link, fill = false)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ClaudeButton("Back", { haptics.tap(); onClose() }, Modifier.weight(1f), true, null, false)
-            ClaudeButton("Try again", {
+            ClaudeButton(str(R.string.back), { haptics.tap(); onClose() }, Modifier.weight(1f), true, null, false)
+            ClaudeButton(str(R.string.try_again), {
                 haptics.tap()
                 if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
-                else Toast.makeText(ctx, "Still offline", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(ctx, str(R.string.still_offline), Toast.LENGTH_SHORT).show()
             }, Modifier.weight(1f), true, LineIcons.Refresh, true)
         }
     }
@@ -583,8 +583,8 @@ fun ResultsScreen(
         val existing = remember { Store.collections() }
         AppDialog(
             onDismiss = { saveDialog = false },
-            title = "Save to favorites",
-            confirm = "Save",
+            title = str(R.string.save_to_favorites),
+            confirm = str(R.string.save),
             onConfirm = {
                 val wv = views[engine]
                 val url = currentUrl(wv)
@@ -597,7 +597,7 @@ fun ResultsScreen(
                         photo = query as? Query.Photo,
                     )
                     haptics.success()
-                    Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, str(R.string.saved), Toast.LENGTH_SHORT).show()
                 }
                 saveDialog = false
             },
@@ -612,7 +612,7 @@ fun ResultsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                AppTextField(name, { name = it }, placeholder = "Collection", label = "Collection")
+                AppTextField(name, { name = it }, placeholder = str(R.string.collection), label = str(R.string.collection))
             }
         }
     }
@@ -658,7 +658,7 @@ private fun SummaryCard(
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("Looks like", color = Muted, fontSize = TextSize.Caption)
+            Text(str(R.string.looks_like), color = Muted, fontSize = TextSize.Caption)
             if (l == null) {
                 Shimmer(Modifier.padding(top = 6.dp).width(160.dp).height(22.dp))
             } else {
@@ -672,7 +672,7 @@ private fun SummaryCard(
                 }
             }
         }
-        AppIconButton(onClick = { hidden = true }) { Icon(LineIcons.Close, "Hide", tint = Muted) }
+        AppIconButton(onClick = { hidden = true }) { Icon(LineIcons.Close, str(R.string.hide), tint = Muted) }
     }
 }
 
@@ -680,7 +680,7 @@ private fun SummaryCard(
 @Composable
 private fun ResultsSkeleton(title: String) {
     Column(Modifier.fillMaxSize().background(Bg).padding(16.dp)) {
-        Text("Searching $title…", color = Muted, fontSize = TextSize.Footnote)
+        Text(str(R.string.searching_x, title), color = Muted, fontSize = TextSize.Footnote)
         Spacer(Modifier.height(14.dp))
         Shimmer(Modifier.fillMaxWidth().height(160.dp), RoundedCornerShape(20.dp))
         Spacer(Modifier.height(14.dp))

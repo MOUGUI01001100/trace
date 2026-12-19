@@ -84,4 +84,4 @@ fun timeAgo(t: Long): String =
     DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
 fun itemTitle(item: HistoryItem): String = item.label?.takeIf { it != "-" } ?:
-    item.link?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() ?: "Image link" } ?: "Photo"
+    item.link?.let { runCatching { Uri.parse(it).host?.removePrefix("www.") }.getOrNull() ?: str(R.string.image_link) } ?: str(R.string.photo)

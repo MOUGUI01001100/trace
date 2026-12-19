@@ -66,7 +66,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
         try {
             text = recognizeText(photo.bitmap)
         } catch (e: Exception) {
-            error = e.message ?: "Couldn't read text"
+            error = e.message ?: str(R.string.couldn_t_read_text)
         }
     }
 
@@ -75,7 +75,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
     val cardBg = Tok.raised
     val cardLine = Tok.raisedLine
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
-        ScreenBar("Copy text", onBack)
+        ScreenBar(str(R.string.copy_text), onBack)
         // The photo it came from, small, with a short summary next to it.
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.Image(
@@ -83,10 +83,10 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
                 modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
             )
             Column(Modifier.padding(start = 14.dp)) {
-                Text("Text in this photo", color = Ink, fontSize = TextSize.Callout)
+                Text(str(R.string.text_in_this_photo), color = Ink, fontSize = TextSize.Callout)
                 val t = text
                 Text(
-                    when { error != null -> "Couldn't read it"; t == null -> "Reading on your phone…"; t.isBlank() -> "Nothing found"; else -> "${t.lines().count { it.isNotBlank() }} lines · select any part" },
+                    when { error != null -> str(R.string.couldn_t_read_it); t == null -> str(R.string.reading_on_your_phone); t.isBlank() -> str(R.string.nothing_found); else -> str(R.string.x_lines_select_any_part, t.lines().count { it.isNotBlank() }) },
                     color = Muted, fontSize = TextSize.Footnote,
                 )
             }
@@ -98,9 +98,9 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
         ) {
             val t = text
             when {
-                error != null -> EmptyState("Couldn't read the text", error.orEmpty(), LineIcons.Text)
+                error != null -> EmptyState(str(R.string.couldn_t_read_the_text), error.orEmpty(), LineIcons.Text)
                 t == null -> AppSpinner(modifier = Modifier.align(Alignment.Center))
-                t.isBlank() -> EmptyState("No text found", "Try circling the part with the words, or a sharper photo.", LineIcons.Text)
+                t.isBlank() -> EmptyState(str(R.string.no_text_found), str(R.string.try_circling_the_part_with_the), LineIcons.Text)
                 else -> SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                     Text(t, color = Ink, fontSize = TextSize.Callout, lineHeight = 24.sp, modifier = Modifier.padding(20.dp))
                 }
@@ -111,17 +111,17 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ClaudeButton("Copy", { haptics.success(); copyText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, true)
-            ClaudeButton("Translate", { haptics.tap(); openInBrowser(ctx, translateTextUrl(text.orEmpty(), prefs.translateLang)) }, Modifier.weight(1f), ready, null, false)
-            ClaudeButton("Share", { haptics.tap(); shareText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, false)
+            ClaudeButton(str(R.string.copy), { haptics.success(); copyText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, true)
+            ClaudeButton(str(R.string.translate), { haptics.tap(); openInBrowser(ctx, translateTextUrl(text.orEmpty(), prefs.translateLang)) }, Modifier.weight(1f), ready, null, false)
+            ClaudeButton(str(R.string.share), { haptics.tap(); shareText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, false)
         }
     }
 }
 
 private fun copyText(ctx: Context, text: String) {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
-    cm.setPrimaryClip(ClipData.newPlainText("Text from photo", text))
-    Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+    cm.setPrimaryClip(ClipData.newPlainText(str(R.string.text_from_photo), text))
+    Toast.makeText(ctx, str(R.string.copied), Toast.LENGTH_SHORT).show()
 }
 
 private fun shareText(ctx: Context, text: String) {

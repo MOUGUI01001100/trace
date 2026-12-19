@@ -57,22 +57,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private enum class SettingsPage(val title: String) { MAIN("Settings"), APPEARANCE("Appearance"), SEARCHING("Searching"), ENGINES("Search engines"), PRIVACY("Privacy"), APP("App") }
+private enum class SettingsPage(private val res: Int) {
+    MAIN(R.string.settings), APPEARANCE(R.string.appearance), SEARCHING(R.string.searching), ENGINES(R.string.search_engines), PRIVACY(R.string.privacy), APP(R.string.app);
+    val title: String get() = str(res)
+}
 
 /** What "Search settings" can find: the setting's name, its page, and other words people may type. */
-private val SettingsIndex = listOf(
-    Triple("Color mode", SettingsPage.APPEARANCE, listOf("theme", "dark", "light", "system", "night")),
-    Triple("Translate pages into", SettingsPage.APPEARANCE, listOf("language", "arabic", "french", "english", "translate")),
-    Triple("Clear engine data", SettingsPage.PRIVACY, listOf("cookies", "cache", "sign out", "google account", "clear")),
-    Triple("SafeSearch", SettingsPage.SEARCHING, listOf("explicit", "adult", "filter", "strict", "nsfw", "safe")),
-    Triple("Start uploading right away", SettingsPage.SEARCHING, listOf("upload", "faster", "instant")),
-    Triple("Opens first", SettingsPage.ENGINES, listOf("default engine", "first tab", "google", "bing", "yandex")),
-    Triple("Engines on/off and order", SettingsPage.ENGINES, listOf("hide", "show", "order", "reorder", "google", "bing", "yandex")),
-    Triple("App lock", SettingsPage.PRIVACY, listOf("lock", "fingerprint", "face", "pin", "password", "biometric")),
-    Triple("Incognito", SettingsPage.PRIVACY, listOf("private", "history off", "ghost")),
-    Triple("Photo privacy", SettingsPage.PRIVACY, listOf("location", "exif", "metadata")),
-    Triple("Haptic feedback", SettingsPage.APP, listOf("vibration", "vibrate", "haptics")),
-    Triple("Show welcome screens again", SettingsPage.APP, listOf("onboarding", "intro", "tutorial")),
+private val SettingsIndex get() = listOf(
+    Triple(str(R.string.color_mode), SettingsPage.APPEARANCE, listOf("theme", "dark", "light", "system", "night")),
+    Triple(str(R.string.translate_pages_into), SettingsPage.APPEARANCE, listOf("language", "arabic", "french", "english", "translate")),
+    Triple(str(R.string.clear_engine_data), SettingsPage.PRIVACY, listOf("cookies", "cache", "sign out", "google account", "clear")),
+    Triple(str(R.string.safesearch), SettingsPage.SEARCHING, listOf("explicit", "adult", "filter", "strict", "nsfw", "safe")),
+    Triple(str(R.string.start_uploading_right_away), SettingsPage.SEARCHING, listOf("upload", "faster", "instant")),
+    Triple(str(R.string.opens_first), SettingsPage.ENGINES, listOf("default engine", "first tab", "google", "bing", "yandex")),
+    Triple(str(R.string.engines_on_off_and_order), SettingsPage.ENGINES, listOf("hide", "show", "order", "reorder", "google", "bing", "yandex")),
+    Triple(str(R.string.app_lock), SettingsPage.PRIVACY, listOf("lock", "fingerprint", "face", "pin", "password", "biometric")),
+    Triple(str(R.string.incognito), SettingsPage.PRIVACY, listOf("private", "history off", "ghost")),
+    Triple(str(R.string.photo_privacy), SettingsPage.PRIVACY, listOf("location", "exif", "metadata")),
+    Triple(str(R.string.language), SettingsPage.APP, listOf("language", "arabic", "french", "english", "langue", "اللغة")),
+    Triple(str(R.string.haptic_feedback), SettingsPage.APP, listOf("vibration", "vibrate", "haptics")),
+    Triple(str(R.string.show_welcome_screens_again), SettingsPage.APP, listOf("onboarding", "intro", "tutorial")),
 )
 
 /**
@@ -113,7 +117,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
         // Top bar: round button, and the page title once the big one has scrolled away (main page).
         val bigGone = page != SettingsPage.MAIN || scroll.value > 60
         Row(Modifier.statusBarsPadding().fillMaxWidth().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(LineIcons.Back, "Back", back)
+            RoundIconButton(LineIcons.Back, str(R.string.back), back)
             androidx.compose.animation.AnimatedVisibility(bigGone, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
                 Text(page.title, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
             }
@@ -126,41 +130,41 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             Column(Modifier.fillMaxSize().verticalScroll(if (p == SettingsPage.MAIN) scroll else rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
                 when (p) {
                     SettingsPage.MAIN -> {
-                        Text("Settings", color = cs.onSurface, fontSize = TextSize.LargeTitle, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
+                        Text(str(R.string.settings), color = cs.onSurface, fontSize = TextSize.LargeTitle, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
                         // Search settings, like Claude's: type and jump straight to the right page.
-                        ListSearch(find, { find = it }, "Search settings")
+                        ListSearch(find, { find = it }, str(R.string.search_settings))
                         Spacer(Modifier.height(10.dp))
                         if (find.isNotBlank()) {
                             val q = find.trim().lowercase()
                             val hits = SettingsIndex.filter { (title, _, words) -> title.lowercase().contains(q) || words.any { it.contains(q) } }
-                            if (hits.isEmpty()) Text("No settings match \u201c${find.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.padding(8.dp))
+                            if (hits.isEmpty()) Text(str(R.string.no_settings_match_x, find.trim()), color = cs.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.padding(8.dp))
                             else Group { hits.forEach { (title, target, _) -> NavRow(null, title, target.title) { find = ""; page = target } } }
                             return@Column
                         }
                         Group {
-                            NavRow(LineIcons.Palette, "Appearance", Palette.mode.label) { page = SettingsPage.APPEARANCE }
-                            NavRow(LineIcons.Search, "Searching", null) { page = SettingsPage.SEARCHING }
-                            NavRow(LineIcons.Lens, "Search engines", "${shownEngines.count { it !in hidden }} of ${shownEngines.size}") { page = SettingsPage.ENGINES }
+                            NavRow(LineIcons.Palette, str(R.string.appearance), Palette.mode.label) { page = SettingsPage.APPEARANCE }
+                            NavRow(LineIcons.Search, str(R.string.searching), null) { page = SettingsPage.SEARCHING }
+                            NavRow(LineIcons.Lens, str(R.string.search_engines), str(R.string.x_of_x, shownEngines.count { it !in hidden }, shownEngines.size)) { page = SettingsPage.ENGINES }
                         }
                         Gap()
                         Group {
-                            NavRow(LineIcons.Shield, "Privacy", if (appLock) "Locked" else if (Store.incognito) "Incognito" else null) { page = SettingsPage.PRIVACY }
-                            NavRow(LineIcons.Phone, "App", null) { page = SettingsPage.APP }
+                            NavRow(LineIcons.Shield, str(R.string.privacy), if (appLock) str(R.string.locked) else if (Store.incognito) str(R.string.incognito) else null) { page = SettingsPage.PRIVACY }
+                            NavRow(LineIcons.Phone, str(R.string.app), null) { page = SettingsPage.APP }
                         }
                         Gap()
                         val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
                         Group {
-                            NavRow(LineIcons.Share, "Share Trace", null) { shareLink(ctx, "https://github.com/MOUGUI01001100/trace/releases/latest") }
-                            NavRow(LineIcons.Info, "Version", version, chevron = false) {}
+                            NavRow(LineIcons.Share, str(R.string.share_trace), null) { shareLink(ctx, "https://github.com/MOUGUI01001100/trace/releases/latest") }
+                            NavRow(LineIcons.Info, str(R.string.version), version, chevron = false) {}
                         }
                     }
                     SettingsPage.APPEARANCE -> {
                         Group {
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Color mode", color = cs.onSurface, fontSize = TextSize.Headline, modifier = Modifier.weight(1f))
+                                Text(str(R.string.color_mode), color = cs.onSurface, fontSize = TextSize.Headline, modifier = Modifier.weight(1f))
                                 ThemeMode.entries.forEach { m -> ModeTile(m, Palette.mode == m) { Palette.mode = m; prefs.themeMode = m } }
                             }
-                            ChoiceRow("Translate pages into", TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang)) { i ->
+                            ChoiceRow(str(R.string.translate_pages_into), TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang)) { i ->
                                 val l = TranslateLang.entries[i]; lang = l; prefs.translateLang = l
                             }
                         }
@@ -168,28 +172,28 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                     SettingsPage.SEARCHING -> {
                         Group {
                             Column(Modifier.fillMaxWidth().background(ClaudeRow).padding(16.dp)) {
-                                Text("SafeSearch", color = cs.onSurface, fontSize = TextSize.Headline)
-                                Text("Hide explicit results on Google, Bing and Yandex", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
-                                ClaudeSegmented(listOf("Strict", "Moderate", "Off"), Palette.safeSearch, { i -> prefs.safeSearch = i }, Modifier.fillMaxWidth())
+                                Text(str(R.string.safesearch), color = cs.onSurface, fontSize = TextSize.Headline)
+                                Text(str(R.string.hide_explicit_results_on_google_bing), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                                ClaudeSegmented(listOf(str(R.string.strict), str(R.string.moderate), str(R.string.off)), Palette.safeSearch, { i -> prefs.safeSearch = i }, Modifier.fillMaxWidth())
                             }
                         }
                         Hint(
-                            if (Palette.safeSearch == 2) "Bing may keep Strict in some countries — Google and Yandex follow this. Takes effect on your next search."
-                            else "Each engine decides what counts as explicit. Takes effect on your next search.",
+                            if (Palette.safeSearch == 2) str(R.string.bing_may_keep_strict_in_some)
+                            else str(R.string.each_engine_decides_what_counts_as),
                         )
                         Gap()
                         Group {
-                            SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> instant = on; prefs.instantUpload = on }
+                            SwitchRow(str(R.string.start_uploading_right_away), str(R.string.results_appear_faster_after_you_pick), instant) { on -> instant = on; prefs.instantUpload = on }
                         }
-                        Hint("Results show in Trace's own list. \"Open full page\" shows an engine's own page any time.")
+                        Hint(str(R.string.results_show_in_trace_s_own))
                     }
                     SettingsPage.ENGINES -> {
                         Group {
-                            ChoiceRow("Opens first", shownEngines.map { it.title }, shownEngines.indexOf(first).coerceAtLeast(0)) { i ->
+                            ChoiceRow(str(R.string.opens_first), shownEngines.map { it.title }, shownEngines.indexOf(first).coerceAtLeast(0)) { i ->
                                 first = shownEngines[i]; prefs.defaultEngine = first
                             }
                         }
-                        Hint("The tab you see first on the results page.")
+                        Hint(str(R.string.the_tab_you_see_first_on))
                         Gap()
                         Group {
                             shownEngines.forEachIndexed { i, e ->
@@ -197,10 +201,10 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                     Box(Modifier.size(10.dp).clip(CircleShape).background(engineTint(e)))
                                     Text(e.title, color = cs.onSurface, fontSize = TextSize.Headline, modifier = Modifier.weight(1f).padding(start = 14.dp))
                                     AppIconButton(onClick = { move(e, -1) }, enabled = i > 0) {
-                                        Icon(LineIcons.ChevronUp, "Move up", tint = if (i > 0) cs.onSurfaceVariant else cs.outlineVariant, modifier = Modifier.size(18.dp))
+                                        Icon(LineIcons.ChevronUp, str(R.string.move_up), tint = if (i > 0) cs.onSurfaceVariant else cs.outlineVariant, modifier = Modifier.size(18.dp))
                                     }
                                     AppIconButton(onClick = { move(e, 1) }, enabled = i < shownEngines.lastIndex) {
-                                        Icon(LineIcons.ChevronDown, "Move down", tint = if (i < shownEngines.lastIndex) cs.onSurfaceVariant else cs.outlineVariant, modifier = Modifier.size(18.dp))
+                                        Icon(LineIcons.ChevronDown, str(R.string.move_down), tint = if (i < shownEngines.lastIndex) cs.onSurfaceVariant else cs.outlineVariant, modifier = Modifier.size(18.dp))
                                     }
                                     Spacer(Modifier.width(6.dp))
                                     ClaudeSwitch(e !in hidden) { show ->
@@ -211,50 +215,59 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 }
                             }
                         }
-                        Hint("Switch engines on or off; the arrows set the order of the tabs.")
+                        Hint(str(R.string.switch_engines_on_or_off_the))
                     }
                     SettingsPage.PRIVACY -> {
                         Group {
-                            SwitchRow("App lock", "Protect your searches by requiring device unlock to open Trace", appLock) { on ->
-                                if (on && !canLock(ctx)) Toast.makeText(ctx, "Set up a screen lock on your phone first", Toast.LENGTH_SHORT).show()
+                            SwitchRow(str(R.string.app_lock), str(R.string.protect_your_searches_by_requiring_device), appLock) { on ->
+                                if (on && !canLock(ctx)) Toast.makeText(ctx, str(R.string.set_up_a_screen_lock_on), Toast.LENGTH_SHORT).show()
                                 else { appLock = on; prefs.appLock = on; (ctx as? android.app.Activity)?.setRecentsScreenshotEnabled(!on) }
                             }
-                            SwitchRow("Incognito", "Searches aren't kept in history. Also the ghost at the top of home.", Store.incognito) { on -> prefs.incognito = on }
-                            NavRow(LineIcons.Trash, "Clear engine data", null, chevron = false) { confirmClear = true }
+                            SwitchRow(str(R.string.incognito), str(R.string.searches_aren_t_kept_in_history), Store.incognito) { on -> prefs.incognito = on }
+                            NavRow(LineIcons.Trash, str(R.string.clear_engine_data), null, chevron = false) { confirmClear = true }
                         }
-                        Hint("Clear engine data signs Trace out of Google, Bing and Yandex and removes their cookies and cache. History and saved pages stay.")
+                        Hint(str(R.string.clear_engine_data_signs_trace_out))
                         if (confirmClear) AppDialog(
-                            onDismiss = { confirmClear = false }, title = "Clear engine data?",
-                            message = "You'll be signed out of Google, Bing and Yandex inside Trace, and their cookies, cache and stored data are removed.",
-                            confirm = "Clear", destructive = true,
+                            onDismiss = { confirmClear = false }, title = str(R.string.clear_engine_data_2),
+                            message = str(R.string.you_ll_be_signed_out_of),
+                            confirm = str(R.string.clear), destructive = true,
                             onConfirm = {
                                 confirmClear = false
-                                clearEngineData(ctx) { Toast.makeText(ctx, "Engine data cleared", Toast.LENGTH_SHORT).show() }
+                                clearEngineData(ctx) { Toast.makeText(ctx, str(R.string.engine_data_cleared), Toast.LENGTH_SHORT).show() }
                             },
                         )
                         Gap()
                         Group {
                             Text(
-                                "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
-                                    "date and all other hidden file details are left behind, so only the pixels are sent.",
+                                str(R.string.before_any_upload_trace_redraws_your) +
+                                    str(R.string.date_and_all_other_hidden_file),
                                 color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(16.dp),
                             )
                         }
                         Gap()
                         Group {
-                            Text("Where your photo goes", color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+                            Text(str(R.string.where_your_photo_goes), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
                             Text(
-                                "Google gets its own upload. When Bing or Yandex is on, the photo is uploaded once to Yandex, " +
-                                    "and Bing searches that copy by its link, so Yandex receives every photo search even if you only look at Bing. " +
-                                    "Switch Bing and Yandex off in Engines to send photos to Google only.",
+                                str(R.string.google_gets_its_own_upload_when) +
+                                    str(R.string.and_bing_searches_that_copy_by) +
+                                    str(R.string.switch_bing_and_yandex_off_in),
                                 color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                             )
                         }
                     }
                     SettingsPage.APP -> {
                         Group {
-                            SwitchRow("Haptic feedback", "Small vibrations when you tap and choose", haptic) { on -> haptic = on; prefs.haptics = on }
-                            NavRow(null, "Show welcome screens again", null) { prefs.onboarded = false; onShowWelcome() }
+                            // Trace's own language (English, Français, العربية), chosen in Android's per-app language page.
+                            NavRow(null, str(R.string.language), java.util.Locale.getDefault().displayLanguage.replaceFirstChar { it.uppercase() }) {
+                                runCatching {
+                                    ctx.startActivity(
+                                        android.content.Intent(android.provider.Settings.ACTION_APP_LOCALE_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            }
+                            SwitchRow(str(R.string.haptic_feedback), str(R.string.small_vibrations_when_you_tap_and), haptic) { on -> haptic = on; prefs.haptics = on }
+                            NavRow(null, str(R.string.show_welcome_screens_again), null) { prefs.onboarded = false; onShowWelcome() }
                         }
                     }
                 }
@@ -373,7 +386,7 @@ fun LockScreen(onUnlock: () -> Unit) {
         Modifier.fillMaxSize().background(cs.surface).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        EmptyState("Trace is locked", "Unlock with your fingerprint, face or screen lock.", LineIcons.Lock, fill = false)
-        ClaudeButton("Unlock", { haptics.tap(); onUnlock() }, Modifier.fillMaxWidth(0.6f), true, LineIcons.Lock, true)
+        EmptyState(str(R.string.trace_is_locked), str(R.string.unlock_with_your_fingerprint_face_or), LineIcons.Lock, fill = false)
+        ClaudeButton(str(R.string.unlock), { haptics.tap(); onUnlock() }, Modifier.fillMaxWidth(0.6f), true, LineIcons.Lock, true)
     }
 }

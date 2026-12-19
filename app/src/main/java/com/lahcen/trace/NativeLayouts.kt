@@ -91,18 +91,18 @@ fun NativeResultsView(
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when {
-                    shown == null -> "Reading ${engine.title} results…"
-                    shown.isEmpty() && filter.isNotBlank() -> "Nothing matches \"$filter\""
-                    shown.isEmpty() -> "No results from ${engine.title} yet"
-                    else -> "${shown.size} result${if (shown.size == 1) "" else "s"} from ${engine.title}"
+                    shown == null -> str(R.string.reading_x_results, engine.title)
+                    shown.isEmpty() && filter.isNotBlank() -> str(R.string.nothing_matches_x, filter)
+                    shown.isEmpty() -> str(R.string.no_results_from_x_yet, engine.title)
+                    else -> plural(R.plurals.results_from, shown.size, engine.title)
                 },
                 color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f),
             )
             Box(
                 Modifier.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
-                    .clickable(onClickLabel = "Open full page") { haptics.tap(); onOpenFull() }.padding(horizontal = 14.dp),
+                    .clickable(onClickLabel = str(R.string.open_full_page)) { haptics.tap(); onOpenFull() }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("Open full page", color = cs.onSurface, fontSize = TextSize.Subhead) }
+            ) { Text(str(R.string.open_full_page), color = cs.onSurface, fontSize = TextSize.Subhead) }
         }
         if (sections.isNotEmpty()) Row(
             Modifier.padding(top = 10.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -113,11 +113,11 @@ fun NativeResultsView(
             }
         }
         if ((all?.size ?: 0) >= 12) AppTextField(
-            filter, { filter = it }, "Filter by site or word", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            filter, { filter = it }, str(R.string.filter_by_site_or_word), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             leading = LineIcons.Search,
         )
         // First-time tip, then the results. Long-press any result for a quick preview.
-        if (!shown.isNullOrEmpty()) Tip("preview", "Long-press a result to preview it", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (!shown.isNullOrEmpty()) Tip("preview", str(R.string.long_press_a_result_to_preview), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         var preview by remember { mutableStateOf<NativeItem?>(null) }
         preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -129,15 +129,15 @@ fun NativeResultsView(
                 Modifier.fillMaxSize().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Text("No results to show here yet", color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
+                Text(str(R.string.no_results_to_show_here_yet), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
                 Text(
-                    "${engine.title} may still be loading, or its page looks different today.",
+                    str(R.string.x_may_still_be_loading_or, engine.title),
                     color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ClaudeButton("Open full page", { haptics.tap(); onOpenFull() }, Modifier.weight(1f), true, null, false)
-                    ClaudeButton("Try again", { haptics.tap(); onRetry() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                    ClaudeButton(str(R.string.open_full_page), { haptics.tap(); onOpenFull() }, Modifier.weight(1f), true, null, false)
+                    ClaudeButton(str(R.string.try_again), { haptics.tap(); onRetry() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
                 }
             }
         }
@@ -179,7 +179,7 @@ private fun SiteLine(it: NativeItem, withPrice: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (it.site.isNotBlank()) { SiteDot(it.site); Spacer(Modifier.width(6.dp)) }
-        Text(it.site.ifBlank { "Image" }, color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(it.site.ifBlank { str(R.string.image) }, color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (withPrice && it.price.isNotBlank()) Text(" · ${it.price}", color = cs.onSurface, fontSize = TextSize.Caption, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
@@ -193,8 +193,8 @@ private fun Title(it: NativeItem, lines: Int = 2, size: Int = 14) {
 }
 
 private fun copyLink(ctx: android.content.Context, url: String) {
-    ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Link", url))
-    Toast.makeText(ctx, "Link copied", Toast.LENGTH_SHORT).show()
+    ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(str(R.string.link), url))
+    Toast.makeText(ctx, str(R.string.link_copied), Toast.LENGTH_SHORT).show()
 }
 
 // ---- 1 · Masonry ----
@@ -235,8 +235,8 @@ private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit):
     val haptics = rememberHaptics()
     val pv = LocalItemPreview.current
     return this.combinedClickable(
-        onClickLabel = "Open ${item.site}", onClick = { haptics.tap(); open(item) },
-        onLongClickLabel = "Preview", onLongClick = { haptics.longPress(); Tips.done("preview"); pv(item) },
+        onClickLabel = str(R.string.open_x, item.site), onClick = { haptics.tap(); open(item) },
+        onLongClickLabel = str(R.string.preview), onLongClick = { haptics.longPress(); Tips.done("preview"); pv(item) },
     )
 }
 
@@ -258,10 +258,10 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
                 Title(it, lines = 3, size = 17); Spacer(Modifier.height(4.dp)); SiteLine(it, withPrice = true)
             }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ClaudeButton("Copy link", { haptics.tap(); copyLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
-                ClaudeButton("Share", { haptics.tap(); shareLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
+                ClaudeButton(str(R.string.copy_link), { haptics.tap(); copyLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
+                ClaudeButton(str(R.string.share), { haptics.tap(); shareLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
             }
-            ClaudeButton("Open", { haptics.tap(); onDismiss(); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
+            ClaudeButton(str(R.string.open), { haptics.tap(); onDismiss(); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
         }
     }
 }

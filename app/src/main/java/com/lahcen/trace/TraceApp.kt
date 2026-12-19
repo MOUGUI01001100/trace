@@ -130,10 +130,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     /** Search a past entry again (from History or a recent thumbnail on home). */
     fun openHistoryItem(item: HistoryItem, engine: Engine? = null) {
         val q = Store.queryOf(item)
-        if (q == null) toast("That search is no longer available")
+        if (q == null) toast(str(R.string.that_search_is_no_longer_available))
         else {
             Batch.clear(); query = q
-            SearchSession.engines = engine?.let { listOf(it) } // "Search on…" one engine only
+            SearchSession.engines = engine?.let { listOf(it) } // str(R.string.search_on) one engine only
             val s = Screen.Results(q)
             if (stack.last() is Screen.Results) stack[stack.lastIndex] = s else push(s)
         }
@@ -152,7 +152,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     After.NOTHING -> Unit
                 }
             } catch (e: Exception) {
-                if (!quiet) toast("Couldn't open that image")
+                if (!quiet) toast(str(R.string.couldn_t_open_that_image))
             } finally {
                 busy = false
             }
@@ -211,7 +211,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
 
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
-        if (url == null) { toast("That isn't an image link"); return }
+        if (url == null) { toast(str(R.string.that_isn_t_an_image_link)); return }
         val q = Query.Link(url)
         query = q
         openResults(q)
@@ -272,7 +272,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         scope.launch {
             val photos = uris.mapNotNull { u -> runCatching { loadPhoto(ctx, u) }.getOrNull() }
             busy = false
-            if (photos.isEmpty()) { toast("Couldn't open those photos"); return@launch }
+            if (photos.isEmpty()) { toast(str(R.string.couldn_t_open_those_photos)); return@launch }
             if (!append) {
                 Batch.clear()
                 // A lone current photo joins the strip when adding more.
@@ -309,7 +309,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 ACTION_OPEN_CAMERA -> push(Screen.Camera)
                 ACTION_LAST_SEARCH -> {
                     val q = Store.lastQuery()
-                    if (q == null) toast("No searches yet") else { query = q; push(Screen.Results(q)) }
+                    if (q == null) toast(str(R.string.no_searches_yet)) else { query = q; push(Screen.Results(q)) }
                 }
                 else -> {
                     cropAfterPick = s.name == ACTION_SEARCH_SCREENSHOT
@@ -400,7 +400,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
             is Screen.Crop -> CropScreen(
                 bitmap = screen.bitmap,
-                actionLabel = if (screen.thenSearch) "Search this part" else "Done",
+                actionLabel = if (screen.thenSearch) str(R.string.search_this_part) else str(R.string.done),
                 onCancel = { pop() },
                 onDone = { bmp ->
                     if (screen.thenSearch) {
@@ -438,10 +438,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     if (report != null) {
         AppDialog(
             onDismiss = { CrashReports.clear(ctx); crash = null },
-            title = "Trace closed unexpectedly",
-            message = "Send a short error report so the problem can be fixed? It opens as a public GitHub issue you can read before sending. Links and search details are removed, and it contains no photos.",
-            confirm = "Send report", onConfirm = { CrashReports.send(ctx, report); crash = null },
-            dismiss = "Not now",
+            title = str(R.string.trace_closed_unexpectedly),
+            message = str(R.string.send_a_short_error_report_so),
+            confirm = str(R.string.send_report), onConfirm = { CrashReports.send(ctx, report); crash = null },
+            dismiss = str(R.string.not_now),
         )
     }
 }

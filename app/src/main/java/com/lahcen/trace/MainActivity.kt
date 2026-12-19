@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         CrashReports.install(this)
         publishShareShortcut(this)
         Store.init(this)
+        Strings.res = resources
         Remote.load(this)
         Prefs(this).applyNewDefaults()
         Store.incognito = Prefs(this).incognito
@@ -158,7 +159,7 @@ class MainActivity : ComponentActivity() {
             android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
         runCatching {
             android.hardware.biometrics.BiometricPrompt.Builder(this)
-                .setTitle("Unlock Trace").setAllowedAuthenticators(auth).build()
+                .setTitle(str(R.string.unlock_trace)).setAllowedAuthenticators(auth).build()
                 .authenticate(android.os.CancellationSignal(), mainExecutor, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) { asking = false; locked.value = false }
                     override fun onAuthenticationError(code: Int, msg: CharSequence) { asking = false }
@@ -272,8 +273,8 @@ fun publishShareShortcut(ctx: Context) {
     runCatching {
         val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
         val info = android.content.pm.ShortcutInfo.Builder(ctx, "share_search")
-            .setShortLabel("Search with Trace")
-            .setLongLabel("Search this picture with Trace")
+            .setShortLabel(str(R.string.search_with_trace))
+            .setLongLabel(str(R.string.search_this_picture_with_trace))
             .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_sc_gallery))
             .setCategories(setOf("com.lahcen.trace.SHARE_TARGET"))
             .setLongLived(true)

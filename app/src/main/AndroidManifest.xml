@@ -13,6 +13,8 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Trace"
+        android:localeConfig="@xml/locales_config"
+        android:supportsRtl="true"
         android:theme="@style/Theme.Trace">
         <!-- Ask Google Play to download the on-phone models when Trace is installed (text, labels, cut-out). -->
         <meta-data

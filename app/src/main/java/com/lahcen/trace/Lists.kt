@@ -85,7 +85,7 @@ private fun CoroutineScope.undoable(
     onGone: () -> Unit,
 ) = launch {
     snackbar.currentSnackbarData?.dismiss()
-    val r = snackbar.showSnackbar(message, actionLabel = "Undo", withDismissAction = false, duration = SnackbarDuration.Short)
+    val r = snackbar.showSnackbar(message, actionLabel = str(R.string.undo), withDismissAction = false, duration = SnackbarDuration.Short)
     if (r == SnackbarResult.ActionPerformed) onUndo() else onGone()
 }
 
@@ -99,10 +99,10 @@ fun HistoryMenu(item: HistoryItem, expanded: Boolean, onDismiss: () -> Unit, onD
     var pickEngine by remember { mutableStateOf(false) }
     val nav = LocalAppNav.current
     ClaudeMenu(expanded, onDismiss, listOf(
-        MenuEntry("Search again", LineIcons.Refresh) { nav.openHistory(item, null) },
-        MenuEntry("Search on…", LineIcons.Search) { pickEngine = true },
-        MenuEntry("Share", LineIcons.Share) { shareHistory(ctx, item) },
-        MenuEntry("Delete", LineIcons.Trash, destructive = true) { onDelete(item) },
+        MenuEntry(str(R.string.search_again), LineIcons.Refresh) { nav.openHistory(item, null) },
+        MenuEntry(str(R.string.search_on), LineIcons.Search) { pickEngine = true },
+        MenuEntry(str(R.string.share), LineIcons.Share) { shareHistory(ctx, item) },
+        MenuEntry(str(R.string.delete), LineIcons.Trash, destructive = true) { onDelete(item) },
     ))
     ClaudeMenu(pickEngine, { pickEngine = false }, prefs.visibleEngines().map { e ->
         MenuEntry(e.title) { nav.openHistory(item, e) }
@@ -113,10 +113,10 @@ fun HistoryMenu(item: HistoryItem, expanded: Boolean, onDismiss: () -> Unit, onD
 internal fun dayGroup(t: Long): String {
     val day = 24 * 60 * 60 * 1000L
     return when {
-        DateUtils.isToday(t) -> "Today"
-        DateUtils.isToday(t + day) -> "Yesterday"
-        System.currentTimeMillis() - t < 7 * day -> "This week"
-        else -> "Earlier"
+        DateUtils.isToday(t) -> str(R.string.today)
+        DateUtils.isToday(t + day) -> str(R.string.yesterday)
+        System.currentTimeMillis() - t < 7 * day -> str(R.string.this_week)
+        else -> str(R.string.earlier)
     }
 }
 
@@ -136,7 +136,7 @@ internal fun ListRow(title: String, sub: String, onClick: () -> Unit, onLongClic
                 .combinedClickable(
                     onClick = { haptics.tap(); onClick() },
                     onLongClick = { haptics.longPress(); onLongClick() },
-                    onLongClickLabel = "More options",
+                    onLongClickLabel = str(R.string.more_options),
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -191,7 +191,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
     fun delete(item: HistoryItem) {
         val taken = Store.takeHistory(item.id) ?: return
         haptics.tap()
-        scope.undoable(snackbar, "Search deleted", onUndo = { Store.putBackHistory(taken.first, taken.second) }) {
+        scope.undoable(snackbar, str(R.string.search_deleted), onUndo = { Store.putBackHistory(taken.first, taken.second) }) {
             Store.dropFile(taken.second.photoPath)
         }
     }
@@ -200,22 +200,22 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
         containerColor = Bg,
         snackbarHost = { SnackbarHost(snackbar) { AppSnackbar(it) } },
         topBar = {
-            ScreenBar("History", onBack) {
-                if (Store.history.isNotEmpty()) AppTextButton(onClick = { haptics.tap(); confirmClear = true }) { Text("Clear all", color = Muted) }
+            ScreenBar(str(R.string.history), onBack) {
+                if (Store.history.isNotEmpty()) AppTextButton(onClick = { haptics.tap(); confirmClear = true }) { Text(str(R.string.clear_all), color = Muted) }
             }
         },
     ) { pad ->
         if (Store.history.isEmpty()) {
-            EmptyState("No searches yet", "Photos and links you search will show up here.", LineIcons.History, Modifier.padding(pad))
+            EmptyState(str(R.string.no_searches_yet), str(R.string.photos_and_links_you_search_will), LineIcons.History, Modifier.padding(pad))
             return@Scaffold
         }
         val items = Store.history.filter { q.isBlank() || itemTitle(it).contains(q, ignoreCase = true) }
         val groups = items.groupBy { dayGroup(it.time) }
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
-            item(key = "search") { ListSearch(q, { q = it }, "Search history") }
-            item(key = "tip") { Tip("historyMenu", "Swipe a search left to delete it, or long-press it for more", Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-            if (items.isEmpty()) item(key = "none") { Text("No matches", color = Muted, fontSize = TextSize.Body, modifier = Modifier.padding(24.dp)) }
-            listOf("Today", "Yesterday", "This week", "Earlier").forEach { g ->
+            item(key = "search") { ListSearch(q, { q = it }, str(R.string.search_history)) }
+            item(key = "tip") { Tip("historyMenu", str(R.string.swipe_a_search_left_to_delete), Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            if (items.isEmpty()) item(key = "none") { Text(str(R.string.no_matches), color = Muted, fontSize = TextSize.Body, modifier = Modifier.padding(24.dp)) }
+            listOf(str(R.string.today), str(R.string.yesterday), str(R.string.this_week), str(R.string.earlier)).forEach { g ->
                 val list = groups[g].orEmpty()
                 if (list.isEmpty()) return@forEach
                 item(key = "h_$g") { ListLabel(g) }
@@ -233,8 +233,8 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
         }
     }
     if (confirmClear) ClaudeDialog(
-        onDismiss = { confirmClear = false }, title = "Clear all history?", confirm = "Clear", onConfirm = { Store.clearHistory(); confirmClear = false },
-        dismiss = "Cancel", onDismissClick = { confirmClear = false }, message = "Every past search on this phone will be removed.",
+        onDismiss = { confirmClear = false }, title = str(R.string.clear_all_history), confirm = str(R.string.clear), onConfirm = { Store.clearHistory(); confirmClear = false },
+        dismiss = str(R.string.cancel), onDismissClick = { confirmClear = false }, message = str(R.string.every_past_search_on_this_phone),
         destructive = true, confirmEnabled = true, content = null,
     )
 }
@@ -251,7 +251,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
     fun delete(fav: Favorite) {
         val taken = Store.takeFavorite(fav.id) ?: return
         haptics.tap()
-        scope.undoable(snackbar, "Removed from saved pages", onUndo = { Store.putBackFavorite(taken.first, taken.second) }) {
+        scope.undoable(snackbar, str(R.string.removed_from_saved_pages), onUndo = { Store.putBackFavorite(taken.first, taken.second) }) {
             taken.second.thumbPath?.let { File(it).delete() }
         }
     }
@@ -263,10 +263,10 @@ fun FavoritesScreen(onBack: () -> Unit) {
     Scaffold(
         containerColor = Bg,
         snackbarHost = { SnackbarHost(snackbar) { AppSnackbar(it) } },
-        topBar = { ScreenBar("Saved pages", onBack) },
+        topBar = { ScreenBar(str(R.string.saved_pages), onBack) },
     ) { pad ->
         if (Store.favorites.isEmpty()) {
-            EmptyState("Nothing saved yet", "Tap the bookmark on a results page to keep it here.", LineIcons.Bookmark, Modifier.padding(pad))
+            EmptyState(str(R.string.nothing_saved_yet), str(R.string.tap_the_bookmark_on_a_results), LineIcons.Bookmark, Modifier.padding(pad))
             return@Scaffold
         }
         val groups = Store.favorites.groupBy { it.collection }
@@ -276,14 +276,14 @@ fun FavoritesScreen(onBack: () -> Unit) {
                 item(key = "h_$collection") {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 6.dp).clip(RoundedCornerShape(14.dp))
-                            .combinedClickable(onClick = {}, onLongClick = { haptics.longPress(); renaming = collection }, onLongClickLabel = "Rename collection")
+                            .combinedClickable(onClick = {}, onLongClick = { haptics.longPress(); renaming = collection }, onLongClickLabel = str(R.string.rename_collection))
                             .padding(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Thumb(favs.firstOrNull { it.thumbPath != null }?.thumbPath, LineIcons.Bookmark)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(collection, color = Ink, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
-                            Text("${favs.size} page${if (favs.size == 1) "" else "s"} · hold to rename", color = Muted, fontSize = TextSize.Caption)
+                            Text(plural(R.plurals.pages_count, favs.size), color = Muted, fontSize = TextSize.Caption)
                         }
                     }
                 }
@@ -295,11 +295,11 @@ fun FavoritesScreen(onBack: () -> Unit) {
                             thumb = { Thumb(fav.thumbPath, LineIcons.Bookmark) },
                             menu = {
                                 ClaudeMenu(menu, { menu = false }, listOf(
-                                    MenuEntry("Open", LineIcons.Link) { openFavorite(ctx, fav, nav) },
-                                    MenuEntry("Move to…", LineIcons.Bookmark) { moving = fav },
-                                    MenuEntry("Open in browser", LineIcons.Lens) { openInBrowser(ctx, fav.url) },
-                                    MenuEntry("Share link", LineIcons.Share) { shareLink(ctx, fav.url) },
-                                    MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(fav) },
+                                    MenuEntry(str(R.string.open), LineIcons.Link) { openFavorite(ctx, fav, nav) },
+                                    MenuEntry(str(R.string.move_to), LineIcons.Bookmark) { moving = fav },
+                                    MenuEntry(str(R.string.open_in_browser), LineIcons.Lens) { openInBrowser(ctx, fav.url) },
+                                    MenuEntry(str(R.string.share_link), LineIcons.Share) { shareLink(ctx, fav.url) },
+                                    MenuEntry(str(R.string.delete), LineIcons.Trash, destructive = true) { delete(fav) },
                                 ))
                             },
                         )
@@ -312,11 +312,11 @@ fun FavoritesScreen(onBack: () -> Unit) {
     moving?.takeIf { !askNew }?.let { fav ->
         val others = Store.collections().filter { it != fav.collection }
         ClaudeDialog(
-            onDismiss = { moving = null }, title = "Move to", confirm = "New collection", onConfirm = { newName = ""; askNew = true },
-            dismiss = "Cancel", onDismissClick = { moving = null }, message = null, destructive = false, confirmEnabled = true,
+            onDismiss = { moving = null }, title = str(R.string.move_to_2), confirm = str(R.string.new_collection), onConfirm = { newName = ""; askNew = true },
+            dismiss = str(R.string.cancel), onDismissClick = { moving = null }, message = null, destructive = false, confirmEnabled = true,
             content = {
                 Column {
-                    if (others.isEmpty()) Text("No other collections yet.", color = Muted, fontSize = TextSize.Body)
+                    if (others.isEmpty()) Text(str(R.string.no_other_collections_yet), color = Muted, fontSize = TextSize.Body)
                     others.forEach { c ->
                         Text(c, color = Ink, fontSize = TextSize.Headline, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .clickable { haptics.tap(); Store.moveFavorite(fav.id, c); moving = null }.padding(horizontal = 8.dp, vertical = 12.dp))
@@ -326,22 +326,22 @@ fun FavoritesScreen(onBack: () -> Unit) {
         )
     }
     if (askNew) ClaudeDialog(
-        onDismiss = { askNew = false }, title = "New collection", confirm = "Create",
+        onDismiss = { askNew = false }, title = str(R.string.new_collection), confirm = str(R.string.create),
         onConfirm = { moving?.let { Store.moveFavorite(it.id, newName) }; askNew = false; moving = null },
-        dismiss = "Cancel", onDismissClick = { askNew = false }, message = null, destructive = false, confirmEnabled = newName.isNotBlank(),
+        dismiss = str(R.string.cancel), onDismissClick = { askNew = false }, message = null, destructive = false, confirmEnabled = newName.isNotBlank(),
         content = {
-            ClaudeField(newName, { newName = it }, "e.g. Gifts", Modifier, null,
+            ClaudeField(newName, { newName = it }, str(R.string.e_g_gifts), Modifier, null,
                 androidx.compose.foundation.text.KeyboardOptions.Default, androidx.compose.foundation.text.KeyboardActions.Default, null)
         },
     )
     renaming?.let { old ->
         LaunchedEffect(old) { newName = old }
         ClaudeDialog(
-            onDismiss = { renaming = null }, title = "Rename collection", confirm = "Rename",
+            onDismiss = { renaming = null }, title = str(R.string.rename_collection), confirm = str(R.string.rename),
             onConfirm = { Store.renameCollection(old, newName); renaming = null },
-            dismiss = "Cancel", onDismissClick = { renaming = null }, message = null, destructive = false, confirmEnabled = newName.isNotBlank(),
+            dismiss = str(R.string.cancel), onDismissClick = { renaming = null }, message = null, destructive = false, confirmEnabled = newName.isNotBlank(),
             content = {
-                ClaudeField(newName, { newName = it }, "Name", Modifier, null,
+                ClaudeField(newName, { newName = it }, str(R.string.name), Modifier, null,
                     androidx.compose.foundation.text.KeyboardOptions.Default, androidx.compose.foundation.text.KeyboardActions.Default, null)
             },
         )
@@ -410,7 +410,7 @@ private fun SwipeToDelete(modifier: Modifier, onDelete: () -> Unit, content: @Co
             Box(
                 Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(16.dp)).background(Tok.danger).padding(end = 22.dp),
                 contentAlignment = Alignment.CenterEnd,
-            ) { Icon(LineIcons.Trash, "Delete", tint = androidx.compose.ui.graphics.Color.White) }
+            ) { Icon(LineIcons.Trash, str(R.string.delete), tint = androidx.compose.ui.graphics.Color.White) }
         },
     ) { Box(Modifier.background(Bg)) { content() } }
 }

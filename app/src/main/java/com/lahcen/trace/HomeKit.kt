@@ -84,7 +84,7 @@ fun PhotoPanel(
             .heightIn(min = minHeight)
             .clip(shape)
             .background(background)
-            .clickable(enabled = s.query == null && !s.busy, onClickLabel = "Choose a photo") { haptics.tap(); act.gallery() },
+            .clickable(enabled = s.query == null && !s.busy, onClickLabel = str(R.string.choose_a_photo)) { haptics.tap(); act.gallery() },
         contentAlignment = Alignment.Center,
     ) {
         val photo = s.photo
@@ -108,16 +108,16 @@ fun PhotoPanel(
                     Icon(LineIcons.Plus, null, tint = Accent)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(rc.text("chooseTitle", "Choose a photo"), color = Ink, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium, fontFamily = HeadFont)
+                Text(tx("chooseTitle", str(R.string.choose_a_photo)), color = Ink, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium, fontFamily = HeadFont)
                 Spacer(Modifier.height(4.dp))
-                Text(rc.text("chooseSubtitle", "or share one to Trace from any app"), color = Muted, fontSize = TextSize.Footnote, textAlign = TextAlign.Center)
+                Text(tx("chooseSubtitle", str(R.string.or_share_one_to_trace_from)), color = Muted, fontSize = TextSize.Footnote, textAlign = TextAlign.Center)
             }
         }
         if (s.query != null && !s.busy) {
             AppIconButton(
                 onClick = { haptics.tap(); act.clear() },
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(Tok.scrim),
-            ) { Icon(LineIcons.Close, "Remove photo", tint = Color.White) }
+            ) { Icon(LineIcons.Close, str(R.string.remove_photo), tint = Color.White) }
         }
     }
 }
@@ -138,10 +138,10 @@ fun HomeNotices(s: HomeState, act: HomeActions, modifier: Modifier = Modifier, s
     if (!showUpdate && !showBanner && (s.clip == null || !showClip)) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (showUpdate && updateUrl != null) {
-            NoticeCard("A new version of Trace is ready", "Update") { haptics.tap(); openInBrowser(ctx, updateUrl) }
+            NoticeCard(str(R.string.a_new_version_of_trace_is), str(R.string.update)) { haptics.tap(); openInBrowser(ctx, updateUrl) }
         }
         if (showBanner && banner != null) {
-            NoticeCard(banner.text, if (banner.url != null) "Open" else null, onDismiss = { dismissed = banner.id; prefs.dismissedBanner = banner.id }) {
+            NoticeCard(banner.text, if (banner.url != null) str(R.string.open) else null, onDismiss = { dismissed = banner.id; prefs.dismissedBanner = banner.id }) {
                 banner.url?.let { openInBrowser(ctx, it) }
             }
         }
@@ -156,7 +156,7 @@ fun HistoryThumb(item: HistoryItem, modifier: Modifier = Modifier, shape: Shape 
     LaunchedEffect(item.photoPath) { item.photoPath?.let { img = decodeThumb(it) } }
     Box(modifier.clip(shape).background(CardSolid), contentAlignment = Alignment.Center) {
         val i = img
-        if (i != null) Image(i, "Past search", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (i != null) Image(i, str(R.string.past_search), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Icon(if (item.link != null) TraceIcons.Link else TraceIcons.Gallery, null, tint = Muted)
     }
 }
@@ -166,7 +166,7 @@ fun HistoryThumb(item: HistoryItem, modifier: Modifier = Modifier, shape: Shape 
 fun LinkDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
     var link by remember { mutableStateOf("") }
     AppDialog(
-        onDismiss = onDismiss, title = "Search an image link", confirm = "Search",
+        onDismiss = onDismiss, title = str(R.string.search_an_image_link), confirm = str(R.string.search),
         onConfirm = { if (link.isNotBlank()) onSearch(link) }, confirmEnabled = link.isNotBlank(),
         message = null,
     ) {

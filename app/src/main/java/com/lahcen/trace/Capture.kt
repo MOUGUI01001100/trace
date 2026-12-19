@@ -111,15 +111,15 @@ fun VideoFrameScreen(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
-        ScreenBar("Pick a frame", onCancel)
+        ScreenBar(str(R.string.pick_a_frame), onCancel)
         Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
             val f = frame
             when {
-                failed -> Text("Couldn't open this video", color = Muted)
+                failed -> Text(str(R.string.couldn_t_open_this_video), color = Muted)
                 f == null -> AppSpinner()
                 else -> Image(
                     bitmap = f.asImageBitmap(),
-                    contentDescription = "Video frame",
+                    contentDescription = str(R.string.video_frame),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -135,7 +135,7 @@ fun VideoFrameScreen(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             PrimaryButton(
-                "Search this frame",
+                str(R.string.search_this_frame),
                 onClick = { frame?.let(onDone) },
                 enabled = frame != null,
                 modifier = Modifier.fillMaxWidth(),
@@ -169,7 +169,7 @@ fun CameraScreen(
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
-        if (!ok) Toast.makeText(ctx, "Camera permission is needed for the viewfinder", Toast.LENGTH_SHORT).show()
+        if (!ok) Toast.makeText(ctx, str(R.string.camera_permission_is_needed_for_the), Toast.LENGTH_SHORT).show()
     }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
 
@@ -216,7 +216,7 @@ fun CameraScreen(
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
             }.onFailure {
-                Toast.makeText(ctx, "Couldn't start the camera", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, str(R.string.couldn_t_start_the_camera), Toast.LENGTH_SHORT).show()
             }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose { runCatching { future.get().unbindAll() } }
@@ -250,7 +250,7 @@ fun CameraScreen(
                 override fun onError(exception: ImageCaptureException) {
                     busy = false
                     haptics.reject()
-                    Toast.makeText(ctx, "Capture failed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, str(R.string.capture_failed), Toast.LENGTH_SHORT).show()
                 }
             },
         )
@@ -276,7 +276,7 @@ fun CameraScreen(
                             }
                         }
                     }
-                    .semantics { contentDescription = "Camera view. Tap a dot to search that object." },
+                    .semantics { contentDescription = str(R.string.camera_view_tap_a_dot_to) },
             ) {
                 found.forEach { f ->
                     val c = toScreen(f.box.centerX(), f.box.centerY())
@@ -287,7 +287,7 @@ fun CameraScreen(
             }
         } else {
             Text(
-                "Allow camera access to use the viewfinder",
+                str(R.string.allow_camera_access_to_use_the),
                 color = Color.White.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.Center).padding(24.dp),
             )
         }
@@ -295,14 +295,14 @@ fun CameraScreen(
         AppIconButton(
             onClick = { haptics.tap(); onCancel() },
             modifier = Modifier.statusBarsPadding().padding(8.dp).background(Color(0x66000000), CircleShape),
-        ) { Icon(LineIcons.Back, "Back", tint = Color.White) }
+        ) { Icon(LineIcons.Back, str(R.string.back), tint = Color.White) }
         Column(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                if (found.isNotEmpty()) "Tap a dot to search that object" else "Tap to search",
+                if (found.isNotEmpty()) str(R.string.tap_a_dot_to_search_that) else str(R.string.tap_to_search),
                 color = Color.White.copy(alpha = 0.85f), fontSize = TextSize.Footnote,
                 modifier = Modifier.background(Color(0x55000000), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),
             )
@@ -314,7 +314,7 @@ fun CameraScreen(
                     .padding(8.dp)
                     .clip(CircleShape)
                     .background(if (busy) Color.Gray else Color.White)
-                    .semantics { contentDescription = "Shutter: search the whole view" }
+                    .semantics { contentDescription = str(R.string.shutter_search_the_whole_view) }
                     .clickable(enabled = granted && !busy) { shoot(null) },
             )
         }

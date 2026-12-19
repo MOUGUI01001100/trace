@@ -108,9 +108,9 @@ internal class PageEvents(
 /** Turn a technical failure into words people understand. */
 internal fun friendly(e: Engine, msg: String): String = when {
     msg.contains("Unable to resolve host", true) || msg.contains("ERR_INTERNET", true) ||
-        msg.contains("ERR_NAME_NOT_RESOLVED", true) -> "You seem to be offline"
-    msg.contains("timeout", true) || msg.contains("TIMED_OUT", true) -> "${e.title} is taking too long"
-    else -> "${e.title} couldn't search this photo"
+        msg.contains("ERR_NAME_NOT_RESOLVED", true) -> str(R.string.you_seem_to_be_offline)
+    msg.contains("timeout", true) || msg.contains("TIMED_OUT", true) -> str(R.string.x_is_taking_too_long, e.title)
+    else -> str(R.string.x_couldn_t_search_this_photo, e.title)
 }
 
 /** Engines whose page failed, with the friendly reason; the results screen shows its own card for them. */

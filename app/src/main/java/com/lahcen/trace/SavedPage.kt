@@ -97,10 +97,10 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null; if (url != null) shownUrl = url }
                 override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (request.isForMainFrame) failed = "Check your connection and try again."
+                    if (request.isForMainFrame) failed = str(R.string.check_your_connection_and_try_again)
                 }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
-                    if (request.isForMainFrame && response.statusCode >= 400) failed = "The site answered with an error (${response.statusCode})."
+                    if (request.isForMainFrame && response.statusCode >= 400) failed = str(R.string.the_site_answered_with_an_error, response.statusCode)
                 }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -120,8 +120,8 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() }
     Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
         ScreenBar(fav.title, onBack) {
-            if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, "Search again", { onSearchAgain() }, Modifier.padding(end = 8.dp))
-            RoundIconButton(LineIcons.Link, "Open in browser", { openInBrowser(ctx, web?.url ?: fav.url) })
+            if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, str(R.string.search_again), { onSearchAgain() }, Modifier.padding(end = 8.dp))
+            RoundIconButton(LineIcons.Link, str(R.string.open_in_browser), { openInBrowser(ctx, web?.url ?: fav.url) })
         }
         AddressLine(shownUrl)
         // Thin white line while loading, like the results page.
@@ -140,10 +140,10 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                     Modifier.fillMaxSize().background(cs.surface).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    EmptyState("This page didn't open", why, LineIcons.Link, fill = false)
+                    EmptyState(str(R.string.this_page_didn_t_open), why, LineIcons.Link, fill = false)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ClaudeButton("Open in browser", { haptics.tap(); openInBrowser(ctx, web?.url ?: fav.url) }, Modifier.weight(1f), true, null, false)
-                        ClaudeButton("Try again", { haptics.tap(); failed = null; drawing = false; web?.reload() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                        ClaudeButton(str(R.string.open_in_browser), { haptics.tap(); openInBrowser(ctx, web?.url ?: fav.url) }, Modifier.weight(1f), true, null, false)
+                        ClaudeButton(str(R.string.try_again), { haptics.tap(); failed = null; drawing = false; web?.reload() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
                     }
                 }
             }
@@ -153,11 +153,11 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                     .border(1.dp, Tok.popupLine, RoundedCornerShape(24.dp))
                     .padding(20.dp),
             ) {
-                Text("This search has expired", color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
-                Text("${fav.engine} no longer keeps this page. Run the same photo again to get fresh results.", color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                Text(str(R.string.this_search_has_expired), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
+                Text(str(R.string.x_no_longer_keeps_this_page, fav.engine), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ClaudeButton("Not now", { haptics.tap(); looksEmpty = false }, Modifier.weight(1f), true, null, false)
-                    ClaudeButton("Search again", { haptics.success(); onSearchAgain() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                    ClaudeButton(str(R.string.not_now), { haptics.tap(); looksEmpty = false }, Modifier.weight(1f), true, null, false)
+                    ClaudeButton(str(R.string.search_again), { haptics.success(); onSearchAgain() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
                 }
             }
         }
@@ -174,12 +174,12 @@ private fun AddressLine(url: String) {
     val rest = (u?.encodedPath.orEmpty() + (u?.encodedQuery?.let { "?$it" } ?: "")).take(200)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            if (secure) LineIcons.Lock else LineIcons.Info, if (secure) "Secure connection" else "Not secure",
+            if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
             tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.size(14.dp),
         )
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
-                if (!secure) append("Not secure · ")
+                if (!secure) append(str(R.string.not_secure_2))
                 pushStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurface)); append(host); pop()
                 append(rest)
             },

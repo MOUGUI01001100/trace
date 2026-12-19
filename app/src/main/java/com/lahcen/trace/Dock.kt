@@ -80,9 +80,9 @@ fun TraceDock(
             Modifier.fillMaxWidth().height(68.dp).padding(7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilledCircle(LineIcons.Camera, "Camera", onCamera)
-            WhitePill("Choose a photo", onPhotos, Modifier.weight(1f), height = 54.dp)
-            FilledCircle(LineIcons.Plus, if (open) "Close" else "More ways to search", onMore, rotate = turn)
+            FilledCircle(LineIcons.Camera, str(R.string.camera), onCamera)
+            WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = 54.dp)
+            FilledCircle(LineIcons.Plus, if (open) str(R.string.close) else str(R.string.more_ways_to_search), onMore, rotate = turn)
         }
     }
 }

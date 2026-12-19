@@ -67,8 +67,10 @@ import kotlinx.coroutines.withContext
 /** A corner radius in dp. */
 fun rr(dp: Int): androidx.compose.ui.unit.Dp = dp.dp
 
-/** A label that can be changed over the air (texts in config/remote.json). */
-fun tx(key: String, fallback: String): String = Remote.config.text(key, fallback)
+/** A label that can be changed over the air (texts in config/remote.json), in English. */
+fun tx(key: String, fallback: String): String =
+    // Remote labels are written in English: in French or Arabic the translated built-in text is used.
+    if (java.util.Locale.getDefault().language == "en") Remote.config.text(key, fallback) else fallback
 
 
 /** A soft light sweeping across (on the main button), like a gentle "ready" hint. */

@@ -292,7 +292,7 @@ fun ClaudeSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val track = androidx.compose.ui.graphics.lerp(if (Palette.dark) Color(0xFF3A3A3A) else Color(0xFFD5D3CC), ClaudeBlue, x)
     Box(
         Modifier.size(width = 44.dp, height = 26.dp).clip(CircleShape).background(track)
-            .clickable(onClickLabel = if (checked) "Turn off" else "Turn on") { haptics.tick(); onChange(!checked) }
+            .clickable(onClickLabel = if (checked) str(R.string.turn_off) else str(R.string.turn_on)) { haptics.tick(); onChange(!checked) }
             .padding(3.dp),
     ) {
         Box(
@@ -379,7 +379,7 @@ fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
         ) {
             Icon(LineIcons.Info, null, tint = ClaudeBlue, modifier = Modifier.size(18.dp))
             Text(text, color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp))
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close tip") { Tips.done(key) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_tip)) { Tips.done(key) }, contentAlignment = Alignment.Center) {
                 Icon(LineIcons.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
@@ -416,7 +416,7 @@ fun AppMenu(expanded: Boolean, onDismiss: () -> Unit, entries: List<MenuEntry>, 
 @Composable
 fun AppDialog(
     onDismiss: () -> Unit, title: String, confirm: String, onConfirm: () -> Unit,
-    dismiss: String? = "Cancel", onDismissClick: () -> Unit = onDismiss, message: String? = null,
+    dismiss: String? = str(R.string.cancel), onDismissClick: () -> Unit = onDismiss, message: String? = null,
     destructive: Boolean = false, confirmEnabled: Boolean = true, content: (@Composable () -> Unit)? = null,
 ) = ClaudeDialog(onDismiss, title, confirm, onConfirm, dismiss, onDismissClick, message, destructive, confirmEnabled, content)
 

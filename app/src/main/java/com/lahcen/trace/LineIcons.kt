@@ -10,8 +10,11 @@ import androidx.compose.ui.unit.dp
 
 /** Thin, rounded line icons used everywhere (Claude-app feel). Gear outline adapted from Lucide (ISC licence). */
 object LineIcons {
+    /** Arrows that point "back" or "forward" flip in right-to-left languages (Arabic). */
+    private val mirrored = setOf("back", "chev_l", "chev_r")
+
     private fun line(name: String, vararg paths: String): ImageVector {
-        val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        val b = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = name in mirrored)
         paths.forEach { d ->
             b.addPath(
                 pathData = PathParser().parsePathString(d).toNodes(),
