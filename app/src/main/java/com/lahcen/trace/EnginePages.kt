@@ -232,10 +232,21 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
         private fun wholeOnce(url: String): String? {
             if (!Flags.googleWholePhoto) return null
             val id = LensWhole.searchId(url) ?: return null
+            LensWhole.describe(url)?.let { lensAddr.value = it }
             if (id in wholeDone) return null
-            val whole = LensWhole.rewrite(url)
+            val whole = LensWhole.rewrite(url) ?: return null
             wholeDone += id
+            lensAddr.value = (lensAddr.value ?: "") + " → sent whole"
             return whole
+        }
+
+        // Lens often loads with the whole photo in the address, then picks a part by itself in the page and
+        // changes the address without a new page load. Catch that change and load the whole-photo address once.
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            super.doUpdateVisitedHistory(view, url, isReload)
+            if (url == null) return
+            val whole = wholeOnce(url) ?: return
+            view.post { view.loadUrl(withSafeSearch(whole) ?: whole) }
         }
         private fun safeOnce(url: String): String? {
             // Google Lens: search the whole photo, not the part it picked (see LensWhole).
@@ -502,6 +513,8 @@ private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspe
 
 /** The last thing the Lens widening did (shown above the list while texts.lensDebug is "on"). */
 val lensNote = androidx.compose.runtime.mutableStateOf<String?>(null)
+/** Test note: the area Lens's address asked for, and whether Trace sent the whole photo instead. */
+val lensAddr = androidx.compose.runtime.mutableStateOf<String?>(null)
 
 internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -> Unit) {
     val debug = Remote.config.text("lensDebug", "off") == "on"
