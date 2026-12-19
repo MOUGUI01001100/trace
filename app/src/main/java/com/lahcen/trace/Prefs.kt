@@ -25,10 +25,13 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putString("order", value.joinToString(",") { it.name }).apply()
 
     var hidden: Set<Engine>
-        get() = if (!sp.contains("hidden")) Remote.config.hiddenEngines
+        get() = (if (!sp.contains("hidden")) Remote.config.hiddenEngines
         else sp.getStringSet("hidden", emptySet()).orEmpty()
-            .mapNotNull { name -> Engine.entries.firstOrNull { it.name == name } }.toSet()
-        set(value) = sp.edit().putStringSet("hidden", value.map { it.name }.toSet()).apply()
+            .mapNotNull { name -> Engine.entries.firstOrNull { it.name == name } }.toSet()) +
+            // TinEye is new: off until it's switched on in Settings → Search engines.
+            (if (sp.getBoolean("tineyeOn", false)) emptySet() else setOf(Engine.TINEYE))
+        set(value) = sp.edit().putStringSet("hidden", (value - Engine.TINEYE).map { it.name }.toSet())
+            .putBoolean("tineyeOn", Engine.TINEYE !in value).apply()
 
     var defaultEngine: Engine
         get() = Engine.entries.firstOrNull { it.name == sp.getString("default", null) } ?: Engine.GOOGLE
@@ -103,7 +106,9 @@ class Prefs(ctx: Context) {
     /** Engines shown as tabs, in the user's order. Never empty. */
     // Sources is the same Yandex search on its "Sites" view; Yandex now opens there, so Sources is merged in
     // (features.mergeSources = false brings the separate tab back).
-    fun visibleEngines(): List<Engine> = order.filter { it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Flags.mergeSources) }
+    fun visibleEngines(): List<Engine> = order.filter {
+        it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Flags.mergeSources) && !(it == Engine.TINEYE && !Flags.tineye)
+    }
         .ifEmpty { listOf(Engine.GOOGLE) }
 
     /** The tab to open first: the chosen default if visible, otherwise the first visible one. */

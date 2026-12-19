@@ -304,4 +304,20 @@
         <item quantity="other">%1$d صفحة · اضغط مطولًا لإعادة التسمية</item>
     </plurals>
     <string name="incognito_private_desc">لا تُحفظ عمليات البحث في السجل، وتحصل محركات البحث على جلسة منفصلة غير مسجَّل الدخول فيها تُمحى عند إيقاف وضع التخفي.</string>
+    <string name="widget_search_image">ابحث عن صورة</string>
+    <string name="widget_recent_desc">ابحث عن صورة، أو انقر على إحدى عمليات بحثك الأخيرة</string>
+    <string name="widget_recent_label">عمليات بحث Trace الأخيرة</string>
+    <string name="all_engines">الكل</string>
+    <string name="reading_all_engines">جارٍ قراءة كل المحركات…</string>
+    <plurals name="merged_results">
+        <item quantity="zero">لا نتائج من المحركات</item>
+        <item quantity="one">نتيجة واحدة من كل المحركات</item>
+        <item quantity="two">نتيجتان من كل المحركات</item>
+        <item quantity="few">%1$d نتائج من كل المحركات</item>
+        <item quantity="many">%1$d نتيجة من كل المحركات</item>
+        <item quantity="other">%1$d نتيجة من كل المحركات</item>
+    </plurals>
+    <string name="share_collection">مشاركة المجموعة</string>
+    <string name="found_with_trace">عُثر عليها باستخدام Trace</string>
+    <string name="exact_copy">نسخة مطابقة</string>
 </resources>

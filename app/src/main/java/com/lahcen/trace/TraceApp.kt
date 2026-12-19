@@ -97,7 +97,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         highlight = if (Batch.photos.getOrNull(Batch.index) === query) Batch.marks[Batch.index] else null
         val p = query as? Query.Photo ?: return@LaunchedEffect
         // Only engines that use the Yandex upload (Yandex itself, and Bing through its copy) need it.
-        val needsYandex = listOf(Engine.YANDEX, Engine.BING).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
+        val needsYandex = listOf(Engine.YANDEX, Engine.BING, Engine.TINEYE).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
         if (prefs.instantUpload && needsYandex) Uploads.prefetch(p, browserUserAgent(ctx))
         if (!Flags.objectDots) return@LaunchedEffect
         found = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5)
@@ -305,6 +305,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         when (s) {
             is SharedInput.Image -> usePhoto(s.uri, After.SEARCH)
             is SharedInput.Text -> useLink(s.text)
+            is SharedInput.History -> Store.history.firstOrNull { it.id == s.id }?.let { openHistoryItem(it) }
+                ?: toast(str(R.string.that_search_is_no_longer_available))
             is SharedInput.Action -> when (s.name) {
                 ACTION_OPEN_CAMERA -> push(Screen.Camera)
                 ACTION_LAST_SEARCH -> {

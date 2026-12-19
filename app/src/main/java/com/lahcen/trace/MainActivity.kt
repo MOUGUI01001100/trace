@@ -54,6 +54,8 @@ sealed interface SharedInput {
     class Text(val text: String) : SharedInput
     /** Opened from the widget or the Quick Settings tile. */
     class Action(val name: String) : SharedInput
+    /** A recent search tapped on the home screen widget. */
+    class History(val id: String) : SharedInput
 }
 
 /** The app's screens. The last one in the stack is the one showing. */
@@ -259,6 +261,7 @@ class MainActivity : ComponentActivity() {
                     else -> null
                 }
             }
+            ACTION_OPEN_HISTORY -> i.getStringExtra(EXTRA_HISTORY_ID)?.let { shared.value = SharedInput.History(it) }
             ACTION_PICK_PHOTO, ACTION_SEARCH_SCREENSHOT, ACTION_OPEN_CAMERA, ACTION_LAST_SEARCH ->
                 shared.value = SharedInput.Action(i.action!!)
         }

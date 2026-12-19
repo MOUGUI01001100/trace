@@ -38,6 +38,12 @@ object Flags {
     val pauseHidden get() = f("pauseHidden", true)
     /** Yandex opens on "Sites" and the separate Sources engine is hidden. */
     val mergeSources get() = f("mergeSources", true)
+    /** TinEye can be switched on in Settings → Search engines (false hides it everywhere). */
+    val tineye get() = f("tineye", true)
+    /** The "All" pill: one list merged from every engine. */
+    val mergedList get() = f("mergedList", true)
+    /** "Find the original" also compares the pictures on the phone and marks the closest copy. */
+    val originalOnPhone get() = f("originalOnPhone", true)
     /** Yandex SafeSearch is also set through its family cookie. */
     val yandexFamilyCookie get() = f("yandexFamilyCookie", true)
 

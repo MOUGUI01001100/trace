@@ -296,4 +296,16 @@
         <item quantity="other">%1$d pages · hold to rename</item>
     </plurals>
     <string name="incognito_private_desc">Searches aren\'t kept in history, and search engines get a separate, signed-out session that is erased when you turn incognito off.</string>
+    <string name="widget_search_image">Search an image</string>
+    <string name="widget_recent_desc">Search an image, or tap one of your last searches</string>
+    <string name="widget_recent_label">Trace recent searches</string>
+    <string name="all_engines">All</string>
+    <string name="reading_all_engines">Reading every engine…</string>
+    <plurals name="merged_results">
+        <item quantity="one">%1$d result from all engines</item>
+        <item quantity="other">%1$d results from all engines</item>
+    </plurals>
+    <string name="share_collection">Share collection</string>
+    <string name="found_with_trace">Found with Trace</string>
+    <string name="exact_copy">Exact copy</string>
 </resources>

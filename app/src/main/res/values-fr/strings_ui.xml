@@ -296,4 +296,16 @@
         <item quantity="other">%1$d pages · maintenir pour renommer</item>
     </plurals>
     <string name="incognito_private_desc">Les recherches ne sont pas gardées dans l\'historique, et les moteurs reçoivent une session séparée, déconnectée, effacée quand vous désactivez la navigation privée.</string>
+    <string name="widget_search_image">Rechercher une image</string>
+    <string name="widget_recent_desc">Rechercher une image, ou toucher une recherche récente</string>
+    <string name="widget_recent_label">Recherches récentes Trace</string>
+    <string name="all_engines">Tous</string>
+    <string name="reading_all_engines">Lecture de tous les moteurs…</string>
+    <plurals name="merged_results">
+        <item quantity="one">%1$d résultat de tous les moteurs</item>
+        <item quantity="other">%1$d résultats de tous les moteurs</item>
+    </plurals>
+    <string name="share_collection">Partager la collection</string>
+    <string name="found_with_trace">Trouvé avec Trace</string>
+    <string name="exact_copy">Copie exacte</string>
 </resources>

@@ -329,7 +329,7 @@ internal class SwipeWatcher(ctx: Context, private val wv: WebView, private val o
 /** True on an engine's own pages (Google, Bing, Yandex), false on sites opened from the results. */
 fun isEngineResultsUrl(url: String?): Boolean {
     val host = runCatching { android.net.Uri.parse(url ?: return false).host }.getOrNull()?.lowercase() ?: return false
-    return listOf("google.", "bing.com", "yandex.", "ya.ru").any { host.contains(it) }
+    return listOf("google.", "bing.com", "yandex.", "ya.ru", "tineye.com").any { host.contains(it) }
 }
 
 internal const val PAUSE_MEDIA_JS = "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();m.muted=true}catch(e){}})"

@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.semantics.selected
@@ -202,6 +203,25 @@ fun ResultsScreen(
     // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
     val fullPage = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Boolean>() }
     fun isFull(e: Engine) = fullPage[e] == true
+    // Find the original, on the phone: each result's picture is compared with your photo; exact copies get a badge
+    // and move to the top of their list. img address → bits that differ from your photo.
+    var findingOriginal by remember(query) { mutableStateOf(false) }
+    val sameness = remember(query) { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    LaunchedEffect(findingOriginal, native.values.sumOf { it.size }) {
+        val photo = query as? Query.Photo
+        if (!findingOriginal || photo == null) return@LaunchedEffect
+        val ua = browserUserAgent(ctx)
+        val mine = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() } ?: return@LaunchedEffect
+        native.values.flatten().map { it.img }.distinct().filter { it !in sameness }.forEach { img ->
+            val bmp = loadThumb(img, ua) ?: return@forEach
+            val d = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.distance(mine, ImageHash.of(bmp.asAndroidBitmap())) }.getOrNull() }
+            if (d != null) sameness[img] = d
+        }
+    }
+
+    // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
+    val mergedOn = engines.size > 1 && Flags.mergedList
+    var showAll by remember(query) { mutableStateOf(false) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
     // No internet: one calm card over everything instead of three error pages.
@@ -355,6 +375,7 @@ fun ResultsScreen(
     }
     /** Find the original: exact copies of the picture (Google Exact matches, Yandex Sites with sizes and dates). */
     fun findOriginal() {
+        if (Flags.originalOnPhone && query is Query.Photo) findingOriginal = true
         if (Engine.YANDEX in engines) switchSection(Engine.YANDEX, 2)
         val g = engines.indexOf(Engine.GOOGLE)
         if (g >= 0) { switchSection(Engine.GOOGLE, 1); uiScope.launch { pager.animateScrollToPage(g) } }
@@ -416,9 +437,11 @@ fun ResultsScreen(
     }
     @Composable fun FloatingEngineSwitch() {
         // A white highlight slides under the chosen engine with a spring (and follows a swipe between pages).
+        // With the merged list on, the first pill is "All".
         val cs = MaterialTheme.colorScheme
         val widths = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
-        val target = pager.currentPage
+        val lead = if (mergedOn) 1 else 0
+        val target = if (showAll) 0 else pager.currentPage + lead
         val x by androidx.compose.animation.core.animateIntAsState(
             (0 until target).sumOf { widths[it] ?: 0 },
             androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlX",
@@ -436,17 +459,22 @@ fun ResultsScreen(
                     .clip(CircleShape).background(cs.onSurface),
             )
             Row {
-                engines.forEachIndexed { i, en ->
+                val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { it.title }
+                labels.forEachIndexed { i, label ->
                     val on = i == target
                     val color by androidx.compose.animation.animateColorAsState(if (on) cs.surface else cs.onSurfaceVariant, label = "engineText")
                     Box(
                         // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
                         Modifier.height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
-                            .clickable(onClickLabel = str(R.string.show_x, en.title)) { haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } }
+                            .clickable(onClickLabel = str(R.string.show_x, label)) {
+                                haptics.tick()
+                                if (i < lead) showAll = true
+                                else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
+                            }
                             .semantics { selected = on }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(en.title, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium) }
+                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium) }
                 }
             }
         }
@@ -488,6 +516,7 @@ fun ResultsScreen(
                 sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
                 guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
                 onSection = { i -> switchSection(e, i) },
+                sameness = if (findingOriginal) sameness else null,
             )
         }
         // An engine that failed shows Trace's own card (over its plain error page) with Try again.
@@ -513,23 +542,33 @@ fun ResultsScreen(
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
-                Text(engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
+                Text(if (showAll) str(R.string.all_engines) else engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
                 SaveButton(); MoreButton()
             }
         }
         ProgressLine()
         if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         // Swipe left/right between engines. Every page is kept alive, so all engines load at once.
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = engines.size,
             userScrollEnabled = Flags.swipeTabs,
             key = { engines[it].name },
-            modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         ) { page ->
             val e = engines[page]
             EnginePage(e, Modifier.fillMaxSize())
+        }
+        if (showAll) {
+            val ua = remember { browserUserAgent(ctx) }
+            val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
+            Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                MergedResultsView(merged, engines.any { native[it] == null }, ua) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
+            }
+            BackHandler { showAll = false }
+        }
         }
     }
     // The engine switch floats at the bottom.

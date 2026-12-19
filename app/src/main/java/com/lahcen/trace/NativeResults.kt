@@ -64,7 +64,7 @@ class NativeItem(val href: String, val img: String, val title: String, val site:
  */
 private val DEFAULT_JS = """
 (function(){
-  var se=['google.','gstatic.','bing.','microsoft.','msn.','yandex.','yastatic.','ya.ru'];
+  var se=['google.','gstatic.','bing.','microsoft.','msn.','yandex.','yastatic.','ya.ru','tineye.'];
   function isEngine(h){for(var i=0;i<se.length;i++){if(h.indexOf(se[i])>=0)return true;}return false;}
   function unwrap(h){
     try{var u=new URL(h,location.href);

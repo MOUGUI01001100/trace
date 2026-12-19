@@ -111,7 +111,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     androidx.activity.compose.BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
     val back = { if (page == SettingsPage.MAIN) onBack() else page = SettingsPage.MAIN }
     val scroll = rememberScrollState()
-    val shownEngines = order.filter { it !in Remote.config.hiddenEngines }
+    val shownEngines = order.filter { it !in Remote.config.hiddenEngines && !(it == Engine.TINEYE && !Flags.tineye) }
 
     Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
         // Top bar: round button, and the page title once the big one has scrolled away (main page).

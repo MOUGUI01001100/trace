@@ -72,8 +72,11 @@ object Store {
     val history = mutableStateListOf<HistoryItem>()
     val favorites = mutableStateListOf<Favorite>()
 
+    private var appCtx: Context? = null
+
     fun init(ctx: Context) {
         if (::dir.isInitialized) return
+        appCtx = ctx.applicationContext
         dir = File(ctx.filesDir, "store").apply { mkdirs() }
         history.clear(); history.addAll(readHistory())
         favorites.clear(); favorites.addAll(readFavorites())
@@ -257,6 +260,8 @@ object Store {
             arr.put(JSONObject().put("id", h.id).put("time", h.time).put("photo", h.photoPath ?: "").put("link", h.link ?: "").put("label", h.label ?: "").put("hash", h.hash ?: ""))
         }
         writeSafely(historyFile, arr.toString())
+        // The recent-searches widget redraws after the save (same background thread, so the photo is on disk).
+        appCtx?.let { c -> io.execute { runCatching { RecentWidget.refresh(c) } } }
     }
 
     private fun readHistory(): List<HistoryItem> = readSafely(historyFile) { text ->

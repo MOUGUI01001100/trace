@@ -74,6 +74,8 @@ import kotlinx.coroutines.launch
 fun NativeResultsView(
     engine: Engine, list: List<NativeItem>?, ua: String, onOpenFull: () -> Unit, onOpenItem: (NativeItem) -> Unit,
     onRetry: () -> Unit = {},
+    /** Find the original: how far each result's picture is from your photo (img → differing bits). */
+    sameness: Map<String, Int>? = null,
     sections: List<String> = emptyList(), section: Int = 0, onSection: (Int) -> Unit = {},
     guess: String? = null,
 ) {
@@ -85,7 +87,9 @@ fun NativeResultsView(
     var filter by remember(engine) { mutableStateOf("") }
     val all = list?.filter { failed[it.img] != true }
     // Long lists get a small filter field: type a site or a word from the titles.
-    val shown = all?.let { l -> if (filter.isBlank()) l else l.filter { r -> r.site.contains(filter, true) || r.title.contains(filter, true) || r.href.contains(filter, true) } }
+    val filtered = all?.let { l -> if (filter.isBlank()) l else l.filter { r -> r.site.contains(filter, true) || r.title.contains(filter, true) || r.href.contains(filter, true) } }
+    // Exact copies of your photo first (stable: the engine's order is kept otherwise).
+    val shown = if (sameness == null) filtered else filtered?.sortedBy { r -> if ((sameness[r.img] ?: 99) <= ImageHash.SAME) 0 else 1 }
     val onFail: (NativeItem) -> Unit = { failed[it.img] = true }
     Column(Modifier.fillMaxSize().background(cs.surface)) {
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -122,7 +126,9 @@ fun NativeResultsView(
         preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
-            if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail)
+            if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail) { r ->
+                if (sameness != null && (sameness[r.img] ?: 99) <= ImageHash.SAME) str(R.string.exact_copy) else null
+            }
             }
             // Nothing could be read: say what to do instead of a dead end.
             if (all != null && all.isEmpty()) Column(
@@ -199,7 +205,7 @@ private fun copyLink(ctx: android.content.Context, url: String) {
 
 // ---- 1 · Masonry ----
 @Composable
-private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> Unit, onFail: (NativeItem) -> Unit) {
+private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> Unit, onFail: (NativeItem) -> Unit, badge: (NativeItem) -> String? = { null }) {
     val appeared = remember { mutableSetOf<String>() }
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
@@ -218,7 +224,15 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             }
             Column(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
-                Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true)
+                Box {
+                    Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true)
+                    badge(it)?.let { b ->
+                        Text(
+                            b, color = Color.White, fontSize = TextSize.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(CircleShape).background(Color(0xCC1A1A1A)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
                 Column(Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)) { Title(it); Spacer(Modifier.height(3.dp)); SiteLine(it) }
             }
         }
@@ -262,6 +276,32 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
                 ClaudeButton(str(R.string.share), { haptics.tap(); shareLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
             }
             ClaudeButton(str(R.string.open), { haptics.tap(); onDismiss(); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
+        }
+    }
+}
+
+
+/** The "All" list: every engine's results in one grid, each page once; a badge shows which engines found it. */
+@Composable
+fun MergedResultsView(merged: List<Merged>, stillReading: Boolean, ua: String, onOpenItem: (NativeItem) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val failed = remember(merged) { mutableStateMapOf<String, Boolean>() }
+    val shown = merged.filter { failed[it.item.img] != true }
+    val byItem = remember(merged) { merged.associateBy({ it.item }, { it.engines }) }
+    var preview by remember { mutableStateOf<NativeItem?>(null) }
+    preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
+    Column(Modifier.fillMaxSize().background(cs.surface)) {
+        Text(
+            if (shown.isEmpty() && stillReading) str(R.string.reading_all_engines)
+            else plural(R.plurals.merged_results, shown.size),
+            color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
+                if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, onOpenItem, { failed[it.img] = true }) { item ->
+                    byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
+                }
+            }
         }
     }
 }

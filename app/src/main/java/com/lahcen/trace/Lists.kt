@@ -285,6 +285,9 @@ fun FavoritesScreen(onBack: () -> Unit) {
                             Text(collection, color = Ink, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
                             Text(plural(R.plurals.pages_count, favs.size), color = Muted, fontSize = TextSize.Caption)
                         }
+                        RoundIconButton(LineIcons.Share, str(R.string.share_collection), {
+                            haptics.tap(); scope.launch { shareCollection(ctx, collection, favs) }
+                        })
                     }
                 }
                 items(favs, key = { it.id }) { fav ->
@@ -347,6 +350,47 @@ fun FavoritesScreen(onBack: () -> Unit) {
         )
     }
 
+}
+
+/**
+ * Shares a collection: one picture (a grid of its pages' photos, with the name) plus the list of links,
+ * so it reads well in any chat app, with or without Trace.
+ */
+internal suspend fun shareCollection(ctx: Context, name: String, favs: List<Favorite>) {
+    val uri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val pics = favs.mapNotNull { f -> f.thumbPath?.let { p ->
+                runCatching { android.graphics.BitmapFactory.decodeFile(p, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull()
+            } }.take(6)
+            val cols = if (pics.size <= 1) 1 else 2
+            val rows = ((pics.size + cols - 1) / cols).coerceAtLeast(1)
+            val cell = 540; val head = 120
+            val out = android.graphics.Bitmap.createBitmap(cell * cols, head + cell * rows, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(out)
+            c.drawColor(0xFF1A1A1A.toInt())
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF2F2F2.toInt(); textSize = 52f; typeface = android.graphics.Typeface.SERIF }
+            c.drawText(name.take(40), 32f, 80f, paint)
+            pics.forEachIndexed { i, b ->
+                val x = (i % cols) * cell; val y = head + (i / cols) * cell
+                val s = maxOf(cell.toFloat() / b.width, cell.toFloat() / b.height)
+                val w = (cell / s).toInt(); val h = (cell / s).toInt()
+                val src = android.graphics.Rect((b.width - w) / 2, (b.height - h) / 2, (b.width + w) / 2, (b.height + h) / 2)
+                c.drawBitmap(b, src, android.graphics.Rect(x + 6, y + 6, x + cell - 6, y + cell - 6), null)
+            }
+            val f = File(ctx.filesDir, "store/share_collection.jpg")
+            java.io.FileOutputStream(f).use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+            FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        }.getOrNull()
+    }
+    val text = buildString {
+        appendLine(name); appendLine()
+        favs.forEachIndexed { i, f -> appendLine("${i + 1}. ${f.title}"); appendLine(f.url) }
+        appendLine(); append(str(R.string.found_with_trace))
+    }
+    val send = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, name)
+    if (uri != null) send.setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    else send.setType("text/plain")
+    runCatching { ctx.startActivity(Intent.createChooser(send, str(R.string.share_collection)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 internal fun shareHistory(ctx: Context, item: HistoryItem) {
