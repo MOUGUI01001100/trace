@@ -516,9 +516,19 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
         note("photo ${first.info}, handles ${if (first.bottomRight != null) "found" else "guessed"}")
         // Pull one corner to the photo's corner: touch the handle itself if it was found, else a point just inside
         // the box's corner (several tries). After each pull, look again: stop once that side reached the photo.
+        // After a touch Lens may redraw or search again, so the box can vanish for a moment: keep looking.
+        suspend fun readSoon(): LensRects? {
+            repeat(5) { i ->
+                val r = readLens(wv)
+                if (r?.box != null) return r
+                if (i == 0) note("box gone, waiting")
+                kotlinx.coroutines.delay(900)
+            }
+            return null
+        }
         suspend fun pull(bottomRight: Boolean): Boolean {
             for (attempt in 0 until 4) {
-                val now = readLens(wv) ?: return false
+                val now = readSoon() ?: run { note("box lost"); return false }
                 val b = now.box ?: return false
                 val reached = if (bottomRight) b.right >= photo.right - 6 * k && b.bottom >= photo.bottom - 6 * k
                     else b.left <= photo.left + 6 * k && b.top <= photo.top + 6 * k
@@ -534,7 +544,7 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
                 val ty = if (bottomRight) photo.bottom else photo.top
                 drag(wv, sx, sy, sx + (tx - (if (bottomRight) b.right else b.left)), sy + (ty - (if (bottomRight) b.bottom else b.top)))
                 kotlinx.coroutines.delay(700)
-                val after = readLens(wv)?.box ?: return false
+                val after = readSoon()?.box ?: run { note("box lost"); return false }
                 val moved = kotlin.math.abs(after.width() - b.width()) < 3 * k && kotlin.math.abs(after.height() - b.height()) < 3 * k &&
                     (kotlin.math.abs(after.left - b.left) > 3 * k || kotlin.math.abs(after.top - b.top) > 3 * k)
                 note("${if (bottomRight) "BR" else "TL"}${attempt + 1} ${if (moved) "moved" else if (after.width() > b.width() + 3 * k || after.height() > b.height() + 3 * k) "grew" else "no change"}")
@@ -548,7 +558,7 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
         }
         val br = pull(bottomRight = true)
         val tl = pull(bottomRight = false)
-        val end = readLens(wv)?.box
+        val end = readSoon()?.box
         note(if (end != null && whole(end)) "whole photo" else "partly (BR ${if (br) "ok" else "no"}, TL ${if (tl) "ok" else "no"})")
         done(br || tl)
     }
