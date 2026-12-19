@@ -65,7 +65,7 @@ class PictureLinkTest {
 class AdBlockTest {
     @Test fun blocksAdServersNotSites() {
         org.junit.Assert.assertTrue(AdBlock.blocks("securepubads.g.doubleclick.net"))
-        org.junit.Assert.assertTrue(AdBlock.blocks("www.googletagmanager.com"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("www.googletagmanager.com")) // sites load their own features through it
         org.junit.Assert.assertTrue(AdBlock.blocks("cdn.taboola.com"))
         org.junit.Assert.assertFalse(AdBlock.blocks("www.jumia.ma"))
         org.junit.Assert.assertFalse(AdBlock.blocks("fonts.googleapis.com"))
