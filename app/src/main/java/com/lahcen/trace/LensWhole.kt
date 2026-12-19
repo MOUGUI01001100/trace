@@ -6,13 +6,79 @@ import java.net.URLEncoder
 import java.util.Base64
 
 /**
- * Google Lens keeps the part of the photo it searches in the results address: `vsint` is a small protobuf
- * (base64url) whose field 7.1 holds the region as centre x, centre y, width, height (fractions of the photo).
- * Lens picks a part by itself; setting that region to 0.5, 0.5, 1, 1 makes it search the whole photo
- * on the first load, with no touches on the page.
+ * Google Lens: search the whole photo, not the part Lens picks by itself.
+ *
+ * What was found on a phone (Chrome DevTools, Dec 2026):
+ * - The results address carries `vsint` (base64url protobuf; field 7.1 = region centre x, centre y, width, height)
+ *   and `vsrid` (field 2 = step of the search, 2 on the first results page; field 4 = a request id).
+ * - The first address already says 0.5, 0.5, 1, 1, yet Lens searches only the part it picked: an exactly
+ *   whole region means "not chosen, pick one". Editing the address and loading it again changes nothing either:
+ *   the searched part belongs to the `vsrid`, kept by Google.
+ * - Lens's own box drag calls `lens.google.com/processimage` with step + 1, a new request id and the new region,
+ *   then shows the results of step + 2. Doing the same from the page with a region of 0.999 (not exactly whole)
+ *   searches the whole photo, in about half a second, with no touches. [JS] does that.
  */
 object LensWhole {
     private const val EPS = 0.01f
+
+    /**
+     * Run in the first Lens results page (step 2): asks Lens for the whole photo like its box drag does, then
+     * opens those results (the page's address changes to step 4). Answers at once ("asked" or why not);
+     * when the request fails it logs to the console and leaves the page as it is.
+     */
+    const val JS = """(function(){try{
+var u=new URL(location.href),p=u.searchParams;
+var vsrid=p.get('vsrid'),vsint=p.get('vsint'),lsid=p.get('lsessionid');
+if(!vsrid||!vsint||!lsid)return 'not a Lens page';
+function dec(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)});}
+function enc(b){var s='';for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function read(b){var out=[],i=0;
+ function vi(){var r=0n,s=0n,c;do{c=b[i++];r|=BigInt(c&127)<<s;s+=7n;}while(c&128);return r;}
+ while(i<b.length){var st=i,k=Number(vi()),n=k>>3,w=k&7,v=null,body=null;
+  if(w===0)v=vi();else if(w===1){body=b.slice(i,i+8);i+=8;}else if(w===5){body=b.slice(i,i+4);i+=4;}
+  else if(w===2){var l=Number(vi());body=b.slice(i,i+l);i+=l;}else throw new Error('wire '+w);
+  out.push({n:n,w:w,v:v,body:body,raw:Array.from(b.slice(st,i))});}
+ return out;}
+function varint(x){x=BigInt.asUintN(64,BigInt(x));var o=[];do{var c=Number(x&127n);x>>=7n;if(x)c|=128;o.push(c);}while(x);return o;}
+function key(n,w){return varint((n<<3)|w);}
+function lenf(n,bytes){return key(n,2).concat(varint(bytes.length),bytes);}
+function f32(n,f){return key(n,5).concat(Array.from(new Uint8Array(new Float32Array([f]).buffer)));}
+var rid=read(dec(vsrid)),stepF=rid.find(function(f){return f.n===2});
+if(!stepF||stepF.v!==2n)return 'not the first results page';
+var id=Array.from(new TextEncoder().encode(crypto.randomUUID().toUpperCase()));
+function ridAt(s){return enc(rid.flatMap(function(f){return f.n===2?key(2,0).concat(varint(s)):f.n===4?lenf(4,id):f.raw;}));}
+var whole=enc(read(dec(vsint)).flatMap(function(f){
+ if(f.n!==7)return f.raw;
+ return lenf(7,read(f.body).flatMap(function(g){
+  if(g.n!==1)return g.raw;
+  var rest=read(g.body).filter(function(h){return !(h.n<=4&&h.w===5)}).flatMap(function(h){return h.raw});
+  return lenf(1,f32(1,.5).concat(f32(2,.5),f32(3,.999),f32(4,.999),rest));}));}));
+var pi='https://lens.google.com/processimage?vsrid='+ridAt(3n)+'&gsessionid='+encodeURIComponent(lsid)+'&vsint='+whole+'&s=26';
+var ac=new AbortController();setTimeout(function(){ac.abort()},4000);
+fetch(pi,{credentials:'include',signal:ac.signal}).then(function(r){
+ if(!r.ok){console.log('TraceLens processimage '+r.status);return;}
+ p.set('vsrid',ridAt(4n));p.set('vsint',whole);location.replace(u.toString());
+}).catch(function(e){console.log('TraceLens processimage '+e);});
+return 'asked';
+}catch(e){return 'error '+(e&&e.message);}})()"""
+
+    /** The step of a Lens search in its results address (`vsrid` field 2: 2 on the first results page), or null. */
+    fun step(url: String): Long? = vsridField(url, 2)?.let { if (it.wire == 0) readVarint(it.body) else null }
+
+    /** Which photo search a Lens results address belongs to, the same for every step of it (`vsrid` field 1). */
+    fun searchKey(url: String): String? = vsridField(url, 1)?.body?.joinToString("") { "%02x".format(it) }
+
+    private fun vsridField(url: String, num: Int): Field? {
+        if (vsint(url) == null) return null
+        val raw = param(url, "vsrid") ?: return null
+        return runCatching { fields(Base64.getUrlDecoder().decode(raw.trimEnd('='))).firstOrNull { it.num == num } }.getOrNull()
+    }
+
+    private fun readVarint(b: ByteArray): Long {
+        var v = 0L; var s = 0
+        for (c in b) { v = v or ((c.toLong() and 0x7f) shl s); s += 7; if (c.toInt() and 0x80 == 0) break }
+        return v
+    }
 
     /** True for a Lens results address with a region that is already the whole photo. */
     fun isWhole(url: String): Boolean {

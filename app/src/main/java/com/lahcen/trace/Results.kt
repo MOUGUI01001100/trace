@@ -332,8 +332,10 @@ fun ResultsScreen(
                         val wv = views[e] ?: return@launch
                         val u = currentUrl(wv)
                         if (!isEngineResultsUrl(u)) return@launch
-                        // Normally the address already asks for the whole photo (LensWhole), and this only checks the box
-                        // ("already whole"); the touches below are a fallback if Google ignored the address.
+                        // Normally Lens was already asked for the whole photo by request (LensWhole.JS): its box is then
+                        // only a picture, and dragging it would search a part again. The touches are a fallback for when
+                        // that request didn't work.
+                        if (wv in lensWholeAsked) { lensNote.value = null; return@launch }
                         expandLensBox(wv, uiScope) { ok -> if (ok && !isFull(e)) { delay2Reread(e) } }
                     }
                 }

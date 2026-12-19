@@ -226,32 +226,70 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
         /** Pages already reopened with SafeSearch (engine page → when). If the engine drops the setting again
          *  (e.g. a country that forces Strict), the page is let through instead of reloading forever. */
         private val safeTried = HashMap<String, Long>()
-        /** Lens searches it already sent to the whole photo (by vsrid): a later change of area (the person
-         *  moving the box on the full page) is theirs and is let through. */
+        /** Lens searches already asked for the whole photo (by LensWhole.searchKey): once each, so a later change
+         *  of area (the person moving the box on the full page) is theirs. */
         private val wholeDone = HashSet<String>()
-        private fun wholeOnce(url: String): String? {
-            if (!Flags.googleWholePhoto) return null
-            val id = LensWhole.searchId(url) ?: return null
-            LensWhole.describe(url)?.let { lensAddr.value = it }
-            if (Flags.webDebug) android.util.Log.i("TraceLens", "address ${LensWhole.describe(url)} $url")
-            if (id in wholeDone) return null
-            val whole = LensWhole.rewrite(url) ?: return null
-            wholeDone += id
-            lensAddr.value = (lensAddr.value ?: "") + " → sent whole"
-            return whole
-        }
+        /** The search whose first results page waits for the whole-photo results (that page isn't read). */
+        private var wholePending: String? = null
+        /** The script is running in the page and hasn't answered yet. */
+        private var asking = false
+        /** The current page has finished loading. */
+        private var finished = false
+        /** The search already asked a second time (the first script ran before the Lens page was there). */
+        private var retried: String? = null
 
-        // Lens often loads with the whole photo in the address, then picks a part by itself in the page and
-        // changes the address without a new page load. Catch that change and load the whole-photo address once.
-        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-            super.doUpdateVisitedHistory(view, url, isReload)
-            if (url == null) return
-            val whole = wholeOnce(url) ?: return
-            view.post { view.loadUrl(withSafeSearch(whole) ?: whole) }
+        /**
+         * Google Lens: on its first results page, ask Lens for the whole photo from inside the page (LensWhole.JS);
+         * the page then moves on to the whole-photo results by itself. Called when the page starts (after the
+         * SafeSearch check, so that page isn't reopened under the request) and again when it finishes (in case the
+         * script ran too early). True while this page's results shouldn't be read: the whole-photo ones are coming.
+         */
+        private fun askWhole(view: WebView, url: String): Boolean {
+            if (!Flags.googleWholePhoto) return false
+            val key = LensWhole.searchKey(url) ?: return false
+            val step = LensWhole.step(url)
+            LensWhole.describe(url)?.let { if (key != wholePending || step != 2L) lensAddr.value = "$it, step $step" }
+            if (Flags.webDebug) android.util.Log.i("TraceLens", "address ${LensWhole.describe(url)} step $step $url")
+            if (key == wholePending) return step == 2L
+            if (key in wholeDone || step != 2L) return false
+            if (asking) return true
+            asking = true
+            view.evaluateJavascript(LensWhole.JS) { raw ->
+                asking = false
+                val r = raw?.trim('"') ?: "no answer"
+                if (Flags.webDebug) android.util.Log.i("TraceLens", "whole photo: $r")
+                when {
+                    r == "asked" -> {
+                        wholeDone += key; wholePending = key; lensWholeAsked += view
+                        lensAddr.value = (lensAddr.value ?: "") + " → asked whole"
+                        // The request failed or is slow: show this page's results after all (the box fallback may run).
+                        view.postDelayed({
+                            val now = view.url
+                            if (wholePending == key && now != null && LensWhole.searchKey(now) == key && LensWhole.step(now) == 2L) giveUpWhole(view, key)
+                        }, 5000)
+                    }
+                    // Ran before the Lens page was there: ask once more when it finishes (now, if it already has).
+                    r == "not a Lens page" && retried != key -> {
+                        retried = key
+                        if (finished && !askWhole(view, view.url ?: "")) events.onReady()
+                    }
+                    else -> {
+                        wholeDone += key
+                        lensAddr.value = (lensAddr.value ?: "") + " → whole: $r"
+                        if (finished) events.onReady()
+                    }
+                }
+            }
+            return true
+        }
+        private fun giveUpWhole(view: WebView, key: String) {
+            if (wholePending != key) return
+            wholePending = null
+            lensWholeAsked -= view
+            lensAddr.value = (lensAddr.value ?: "") + " → kept Lens's part"
+            events.onReady()
         }
         private fun safeOnce(url: String): String? {
-            // Google Lens: search the whole photo, not the part it picked (see LensWhole).
-            wholeOnce(url)?.let { w -> return withSafeSearch(w) ?: w }
             val safe = withSafeSearch(url) ?: return null
             // The same rewritten address asked for again means the engine stripped the setting: let it be.
             val now = System.currentTimeMillis()
@@ -292,13 +330,17 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            finished = false
             // Pages reached by an upload (a POST) or a redirect: reopen them with the SafeSearch setting.
             val safe = url?.let { safeOnce(it) }
-            if (safe != null) { view.stopLoading(); view.loadUrl(safe) }
+            if (safe != null) { view.stopLoading(); view.loadUrl(safe) } else if (url != null) askWhole(view, url)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
             if (url != null && url.contains(Engine.ERROR_PATH)) { events.onReady(); return }
+            finished = true
+            // Lens's first results (only the part it picked) while the whole-photo results are on their way: don't read them.
+            if (url != null && askWhole(view, url)) return
             if (!isStub(url)) {
                 if (!cleared) { view.clearHistory(); cleared = true }
                 events.onReady()
@@ -516,6 +558,9 @@ private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspe
 val lensNote = androidx.compose.runtime.mutableStateOf<String?>(null)
 /** Test note: the area Lens's address asked for, and whether Trace sent the whole photo instead. */
 val lensAddr = androidx.compose.runtime.mutableStateOf<String?>(null)
+/** Pages where Lens was asked for the whole photo by request (LensWhole.JS). Lens still draws its own box there
+ *  after the reload, but only as a picture: dragging it would search a part again, so the touches are skipped. */
+internal val lensWholeAsked: MutableSet<WebView> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
 
 internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -> Unit) {
     val debug = Remote.config.text("lensDebug", "off") == "on"
