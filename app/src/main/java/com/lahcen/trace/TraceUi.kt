@@ -162,11 +162,13 @@ fun ClaudeField(
     value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier,
     leading: ImageVector?, keyboardOptions: KeyboardOptions, keyboardActions: KeyboardActions,
     trailing: (@Composable () -> Unit)?,
+    /** Dialog fields take the keyboard at once; fields on a page (filters) wait for a tap. */
+    autoFocus: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (autoFocus) runCatching { focus.requestFocus() } }
     Row(
         modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(22.dp))
             .border(if (focused) 2.dp else 1.dp, if (focused) FocusBlue else cs.outline.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
@@ -440,7 +442,8 @@ fun AppTextField(
     @Suppress("UNUSED_PARAMETER") label: String? = null, leading: ImageVector? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailing: (@Composable () -> Unit)? = null,
-) = ClaudeField(value, onValueChange, placeholder, modifier, leading, keyboardOptions, keyboardActions, trailing)
+    autoFocus: Boolean = true,
+) = ClaudeField(value, onValueChange, placeholder, modifier, leading, keyboardOptions, keyboardActions, trailing, autoFocus)
 
 @Composable
 fun AppSnackbar(data: SnackbarData) = ClaudeSnackbar(data)

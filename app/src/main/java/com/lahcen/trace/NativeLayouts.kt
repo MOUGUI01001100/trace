@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,6 +82,7 @@ fun NativeResultsView(
     guess: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val haptics = rememberHaptics()
     val line = Tok.line
     // Results whose picture can't be loaded are left out, so there are no empty grey tiles.
@@ -118,7 +121,9 @@ fun NativeResultsView(
         }
         if ((all?.size ?: 0) >= 12) AppTextField(
             filter, { filter = it }, str(R.string.filter_by_site_or_word), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            leading = LineIcons.Search,
+            leading = LineIcons.Search, autoFocus = false,
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
         )
         // First-time tip, then the results. Long-press any result for a quick preview.
         if (!shown.isNullOrEmpty()) Tip("preview", str(R.string.long_press_a_result_to_preview), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -126,6 +131,7 @@ fun NativeResultsView(
         preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
+            if (list == null) ReadingSkeleton()
             if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail) { r ->
                 if (sameness != null && (sameness[r.img] ?: 99) <= ImageHash.SAME) str(R.string.exact_copy) else null
             }
@@ -301,6 +307,21 @@ fun MergedResultsView(merged: List<Merged>, stillReading: Boolean, ua: String, o
                 if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, onOpenItem, { failed[it.img] = true }) { item ->
                     byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
                 }
+            }
+        }
+    }
+}
+
+
+/** While an engine's results are being read: the grid's shape, shimmering, instead of an empty screen. */
+@Composable
+private fun ReadingSkeleton() {
+    val heights = listOf(150, 210, 190, 140, 170, 220)
+    Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (col in 0..1) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            heights.filterIndexed { i, _ -> i % 2 == col }.forEach { h ->
+                Shimmer(Modifier.fillMaxWidth().height(h.dp), RoundedCornerShape(14.dp))
+                Shimmer(Modifier.fillMaxWidth(0.7f).height(10.dp), RoundedCornerShape(5.dp))
             }
         }
     }

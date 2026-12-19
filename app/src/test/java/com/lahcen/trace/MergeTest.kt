@@ -25,3 +25,11 @@ class MergeTest {
         assertEquals(listOf("g1.com", "b1.com", "g2.com"), out.map { Merge.key(it.item.href) })
     }
 }
+
+class KeepOrderTest {
+    private fun r(h: String) = NativeItem(h, "i$h", "", "")
+    @Test fun shownResultsKeepTheirPlace() {
+        val out = keepOrder(listOf(r("a"), r("b")), listOf(r("c"), r("b"), r("a"), r("d")))
+        assertEquals(listOf("a", "b", "c", "d"), out.map { it.href })
+    }
+}

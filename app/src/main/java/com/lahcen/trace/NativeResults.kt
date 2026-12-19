@@ -81,8 +81,8 @@ private val DEFAULT_JS = """
     return s;
   }
   // Nudge lazy pictures to load: run to the bottom once, then back to the top.
-  if(!window.__traceScrolled){window.__traceScrolled=1;var y=0,H=document.documentElement.scrollHeight;
-    var t=setInterval(function(){y+=window.innerHeight;window.scrollTo(0,y);if(y>=H||y>12000){clearInterval(t);setTimeout(function(){window.scrollTo(0,0)},400);}},120);}
+  if(!window.__traceScrolled&&!window.__traceStop){window.__traceScrolled=1;var y=0,H=document.documentElement.scrollHeight;
+    var t=setInterval(function(){if(window.__traceStop){clearInterval(t);return;}y+=window.innerHeight;window.scrollTo(0,y);if(y>=H||y>12000){clearInterval(t);setTimeout(function(){if(!window.__traceStop)window.scrollTo(0,0)},400);}},120);}
   var out=[],seen={},imgs=document.querySelectorAll('img');
   for(var i=0;i<imgs.length&&out.length<60;i++){
     var img=imgs[i];var w=img.naturalWidth||parseInt(img.getAttribute('width')||'0')||img.getBoundingClientRect().width;
@@ -254,3 +254,10 @@ fun defaultSection(e: Engine): Int = when (e) {
     Engine.YANDEX -> if (Flags.mergeSources) 2 else 1
     else -> 0
 }
+
+
+/** Opening the full page: stop the reader's lazy-loading scroll at once and show the page from its top. */
+const val STOP_READER_JS = "window.__traceStop=1;window.scrollTo(0,0);"
+
+/** Back on Trace's list: the reader may scroll the (hidden) page again. */
+const val RESUME_READER_JS = "window.__traceStop=0;"

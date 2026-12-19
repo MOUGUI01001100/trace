@@ -1,4 +1,7 @@
 package com.lahcen.trace
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.aspectRatio
@@ -222,6 +225,8 @@ fun ResultsScreen(
     // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
     val mergedOn = engines.size > 1 && Flags.mergedList
     var showAll by remember(query) { mutableStateOf(false) }
+    // Where the photo thumbnail sits in the top pill (the photo flies into it).
+    var thumbBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
     // No internet: one calm card over everything instead of three error pages.
@@ -237,8 +242,8 @@ fun ResultsScreen(
             if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
                 delay(wait)
                 val wv = views[e] ?: return@launch
-                if (!isEngineResultsUrl(currentUrl(wv))) return@launch
-                extractNative(wv) { list -> if (list.isNotEmpty()) native[e] = list }
+                if (isFull(e) || !isEngineResultsUrl(currentUrl(wv))) return@launch
+                extractNative(wv) { list -> if (list.isNotEmpty() && !isFull(e)) native[e] = list }
             }
             if (replace) {
                 // Still nothing (slow page): keep "Reading…" a little longer, then say so.
@@ -247,9 +252,12 @@ fun ResultsScreen(
                 return@launch
             }
             // Read once the page is up, then again only if the page actually changed since (more pictures loaded in).
+            var prevCount = -1 // results found by the previous read (to spot a small list that has settled)
             for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
+                // The full page was opened meanwhile: never read (or scroll) the page you're looking at.
+                if (isFull(e)) return@launch
                 // Only read the engine's own results page — never a site opened from it (that replaced the
                 // results with the site's products and scrolled the site up and down).
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
@@ -257,11 +265,20 @@ fun ResultsScreen(
                 val sig = kotlinx.coroutines.CompletableDeferred<String?>()
                 wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
                 val now = sig.await()
-                if (now != null && now == lastSig[e] && !(last && native[e] == null)) continue // nothing new on the page
+                // Nothing new on the page: skip the read, unless nothing is shown yet (then an unchanged page means the list is complete).
+                if (now != null && now == lastSig[e] && native[e] != null) continue
                 lastSig[e] = now
                 // Never show "Couldn't read" while reads are still coming: an empty read only counts on the last try.
                 extractNative(wv) { list ->
-                    if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0) && (list.isNotEmpty() || last)) native[e] = list
+                    if (isFull(e) || !isEngineResultsUrl(currentUrl(wv))) return@extractNative
+                    val old = native[e]
+                    // A first read that caught only a few results (the page still loading) isn't shown: the list
+                    // stays "Reading…" until there's a real batch, two reads agree (a small list that's complete),
+                    // or this is the last try.
+                    val settled = list.isNotEmpty() && list.size == prevCount
+                    prevCount = list.size
+                    if (old == null && list.size < 12 && !settled && !last) return@extractNative
+                    if (list.size >= (old?.size ?: 0) && (list.isNotEmpty() || last)) native[e] = keepOrder(old, list)
                 }
             }
         }
@@ -348,6 +365,7 @@ fun ResultsScreen(
         if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() // a site opened from the page: back to the results
         else {
             fullPage[engine] = false
+            views[engine]?.evaluateJavascript(RESUME_READER_JS, null)
             if (engine in ready && native[engine].isNullOrEmpty()) { lastSig.remove(engine); readNative(engine) }
         }
     }
@@ -462,7 +480,13 @@ fun ResultsScreen(
                 val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { it.title }
                 labels.forEachIndexed { i, label ->
                     val on = i == target
-                    val color by androidx.compose.animation.animateColorAsState(if (on) cs.surface else cs.onSurfaceVariant, label = "engineText")
+                    // The text turns dark only as far as the white highlight actually sits under it, so a name is
+                    // never dark-on-dark while the highlight is still sliding towards it.
+                    val start = (0 until i).sumOf { widths[it] ?: 0 }
+                    val mine = widths[i] ?: 0
+                    val overlap = if (mine == 0) (if (on) 1f else 0f)
+                        else ((minOf(x + w, start + mine) - maxOf(x, start)).coerceAtLeast(0) / mine.toFloat()).coerceIn(0f, 1f)
+                    val color = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.surface, overlap)
                     Box(
                         // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
                         Modifier.height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
@@ -510,7 +534,7 @@ fun ResultsScreen(
             val ua = remember { browserUserAgent(ctx) }
             NativeResultsView(
                 e, native[e], ua,
-                onOpenFull = { fullPage[e] = true },
+                onOpenFull = { views[e]?.evaluateJavascript(STOP_READER_JS, null); fullPage[e] = true },
                 onRetry = { native.remove(e); lastSig.remove(e); views[e]?.onResume(); readNative(e, replace = true) },
                 onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
                 sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
@@ -536,12 +560,24 @@ fun ResultsScreen(
         }
     }
 
+    // On an engine's full page the switch sits in its own row under the page, so it never covers the
+    // engine's own bottom bar (Google Lens has one); over Trace's list it floats.
+    val docked = engines.size > 1 && isFull(engine) && !showAll
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
+                // What you searched: a small thumbnail of the photo (or circled part); tap it to circle again.
+                (query as? Query.Photo)?.let { p ->
+                    androidx.compose.foundation.Image(
+                        p.preview, str(R.string.your_photo), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
+                            .onGloballyPositioned { thumbBounds = it.boundsInRoot() }
+                            .clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onClose() },
+                    )
+                }
                 Text(if (showAll) str(R.string.all_engines) else engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
                 SaveButton(); MoreButton()
             }
@@ -556,7 +592,7 @@ fun ResultsScreen(
             beyondViewportPageCount = engines.size,
             userScrollEnabled = Flags.swipeTabs,
             key = { engines[it].name },
-            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().then(if (docked) Modifier else Modifier.navigationBarsPadding()),
         ) { page ->
             val e = engines[page]
             EnginePage(e, Modifier.fillMaxSize())
@@ -570,30 +606,42 @@ fun ResultsScreen(
             BackHandler { showAll = false }
         }
         }
+        if (docked) Box(Modifier.fillMaxWidth().background(Bg).navigationBarsPadding().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+            FloatingEngineSwitch()
+        }
     }
     // The engine switch floats at the bottom.
-    if (engines.size > 1) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
-    // A new photo search: the photo shrinks up into the top pill while the results open.
+    if (engines.size > 1 && !docked) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
+    // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
     val fly = remember(query) { androidx.compose.animation.core.Animatable(0f) }
     var flown by remember(query) { mutableStateOf(!fresh) }
     LaunchedEffect(query) {
-        if (!flown) { fly.animateTo(1f, androidx.compose.animation.core.tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing)); flown = true }
+        if (flown) return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(400) { while (thumbBounds == null) delay(16) } // wait for the pill to be placed
+        fly.animateTo(1f, androidx.compose.animation.core.tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        flown = true
     }
     if (!flown) (query as? Query.Photo)?.let { p ->
-        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp.toPx() }
-        androidx.compose.foundation.Image(
-            p.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.82f)
-                .aspectRatio(p.preview.width.toFloat() / p.preview.height.coerceAtLeast(1))
-                .graphicsLayer {
-                    val t = fly.value
-                    scaleX = 1f - 0.86f * t; scaleY = 1f - 0.86f * t
-                    translationY = -lift * t
-                    alpha = 1f - t * t
-                    shape = RoundedCornerShape(20.dp); clip = true
-                },
-        )
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            val boxW = constraints.maxWidth.toFloat(); val boxH = constraints.maxHeight.toFloat()
+            val ratio = p.preview.width.toFloat() / p.preview.height.coerceAtLeast(1)
+            var sw = boxW * 0.82f; var sh = sw / ratio
+            if (sh > boxH * 0.6f) { sh = boxH * 0.6f; sw = sh * ratio }
+            val startL = (boxW - sw) / 2; val startT = (boxH - sh) / 2
+            val end = thumbBounds ?: with(d) { androidx.compose.ui.geometry.Rect(boxW / 2 - 14.dp.toPx(), 60.dp.toPx(), boxW / 2 + 14.dp.toPx(), 88.dp.toPx()) }
+            val t = fly.value
+            fun mix(a: Float, b: Float) = a + (b - a) * t
+            val w = mix(sw, end.width); val h = mix(sh, end.height)
+            androidx.compose.foundation.Image(
+                p.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .absoluteOffset { androidx.compose.ui.unit.IntOffset(mix(startL, end.left).toInt(), mix(startT, end.top).toInt()) }
+                    .size(with(d) { w.toDp() }, with(d) { h.toDp() })
+                    .clip(RoundedCornerShape(mix(20f, 8f).dp)),
+            )
+        }
     }
     if (offline) Column(
         Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
@@ -741,3 +789,13 @@ fun translatePageUrl(url: String, lang: TranslateLang): String =
 
 fun translateTextUrl(text: String, lang: TranslateLang): String =
     "https://translate.google.com/?sl=auto&tl=${lang.code}&op=translate&text=" + URLEncoder.encode(text.take(4000), "UTF-8")
+
+
+/** A newer read of the same page: results already shown keep their place, new ones are added after them. */
+internal fun keepOrder(old: List<NativeItem>?, new: List<NativeItem>): List<NativeItem> {
+    if (old.isNullOrEmpty()) return new
+    val fresh = new.associateBy { it.href + it.img }
+    val kept = old.mapNotNull { fresh[it.href + it.img] }
+    val keys = kept.map { it.href + it.img }.toHashSet()
+    return kept + new.filter { (it.href + it.img) !in keys }
+}
