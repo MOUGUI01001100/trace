@@ -194,6 +194,8 @@ fun ResultsScreen(
     var fullPage by remember { mutableStateOf(false) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
+    // No internet: one calm card over everything instead of three error pages.
+    var offline by remember { mutableStateOf(!isOnline(ctx)) }
     // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
     val section = cached.section
     fun readNative(e: Engine, replace: Boolean = false) {
@@ -256,7 +258,7 @@ fun ResultsScreen(
                 if (!celebrated && e == engines[pager.currentPage]) { celebrated = true; haptics.success() }
             },
             onRetry = { restart(e) },
-            onFailed = { msg -> if (e !in ready) ready.add(e); views[e]?.let { showError(it, e, msg) } },
+            onFailed = { msg -> if (e !in ready) ready.add(e); if (!isOnline(ctx)) offline = true; views[e]?.let { showError(it, e, msg) } },
         )
     // Pages kept from before now report to this screen.
     remember(query) { cached.events.forEach { (e, ev) -> val n = eventsFor(e); ev.onProgress = n.onProgress; ev.onReady = n.onReady; ev.onRetry = n.onRetry; ev.onFailed = n.onFailed }; 0 }
@@ -308,6 +310,24 @@ fun ResultsScreen(
         else fullPage = false
     }
 
+    /** Show the engine's section [i] (Exact matches, Similar images…), in Trace's list and on the page. */
+    fun switchSection(e: Engine, i: Int) {
+        val label = engineSections(e).getOrNull(i) ?: return
+        section[e] = i
+        native.remove(e) // shows "Reading…" until the section's results are in
+        val wv = views[e]
+        // Yandex and Google: open the section's own address (reliable). Bing: tap its tab on the page.
+        val url = sectionUrl(e, currentUrl(wv), i)
+        if (url != null) wv?.loadUrl(url) else wv?.evaluateJavascript(sectionClickJs(label), null)
+        readNative(e, replace = true)
+    }
+    /** Find the original: exact copies of the picture (Google Exact matches, Yandex Sites with sizes and dates). */
+    fun findOriginal() {
+        if (Engine.YANDEX in engines) switchSection(Engine.YANDEX, 2)
+        val g = engines.indexOf(Engine.GOOGLE)
+        if (g >= 0) { switchSection(Engine.GOOGLE, 1); uiScope.launch { pager.animateScrollToPage(g) } }
+        Toast.makeText(ctx, "Exact copies — the biggest and oldest is usually the original", Toast.LENGTH_LONG).show()
+    }
     val rs = Palette.resultsStyle
     var compareB by remember { mutableIntStateOf(if (engines.size > 1) 1 else 0) }
     var dockShown by remember { mutableStateOf(true) }
@@ -351,6 +371,7 @@ fun ResultsScreen(
                     add(MenuEntry("Share link", LineIcons.Share) { withPage { shareLink(ctx, it) } })
                     add(MenuEntry("Translate page (${prefs.translateLang.label})", TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
                 }
+                if (photoQ != null) add(MenuEntry("Find the original", LineIcons.Search) { findOriginal() })
                 if (photoQ != null) add(MenuEntry("Copy text from photo", TraceIcons.Text) { onOcr(photoQ) })
                 add(MenuEntry("Search again", LineIcons.Refresh) { restart(engine) })
     }
@@ -436,16 +457,7 @@ fun ResultsScreen(
                 onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
                 sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
                 guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
-                onSection = { i ->
-                    val label = engineSections(e).getOrNull(i) ?: return@NativeResultsView
-                    section[e] = i
-                    native.remove(e) // shows "Reading…" until the section's results are in
-                    val wv = views[e]
-                    // Yandex and Google: open the section's own address (reliable). Bing: tap its tab on the page.
-                    val url = sectionUrl(e, currentUrl(wv), i)
-                    if (url != null) wv?.loadUrl(url) else wv?.evaluateJavascript(sectionClickJs(label), null)
-                    readNative(e, replace = true)
-                },
+                onSection = { i -> switchSection(e, i) },
             )
         }
         }
@@ -581,6 +593,20 @@ fun ResultsScreen(
                 .border(1.dp, if (Palette.dark) Color(0xFF393939) else MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { ActionIcons() }
+    }
+    if (offline) Column(
+        Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        EmptyState("You're offline", "Trace needs the internet to search Google, Bing and Yandex. Check Wi-Fi or mobile data.", LineIcons.Link, fill = false)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ClaudeButton("Back", { haptics.tap(); onClose() }, Modifier.weight(1f), true, null, false)
+            ClaudeButton("Try again", {
+                haptics.tap()
+                if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
+                else Toast.makeText(ctx, "Still offline", Toast.LENGTH_SHORT).show()
+            }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+        }
     }
     openItem?.let { item ->
         SavedPageScreen(
@@ -992,3 +1018,10 @@ object ResultsStyles {
     const val CLASSIC = 0; const val FULL = 1; const val THUMB = 2; const val PHOTO = 3; const val COMPARE = 4; const val DOCK = 5; const val CARDS = 6
     val names = listOf("Classic", "Full screen", "Thumb zone", "Photo on top", "Compare", "Floating dock", "Card switcher")
 }
+
+/** True when the phone has a working internet connection. */
+fun isOnline(ctx: Context): Boolean = runCatching {
+    val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}.getOrDefault(true)

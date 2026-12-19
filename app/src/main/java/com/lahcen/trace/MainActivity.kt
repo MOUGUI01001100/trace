@@ -2,6 +2,7 @@ package com.lahcen.trace
 
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.net.Uri
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashReports.install(this)
+        publishShareShortcut(this)
         Store.init(this)
         Remote.load(this)
         Prefs(this).applyNewDefaults()
@@ -519,8 +521,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         transitionSpec = {
             val forward = targetState.second >= initialState.second
             val dir = if (forward) 1 else -1
-            (slideInHorizontally(tween(320)) { w -> dir * w / 4 } + fadeIn(tween(260)) + scaleIn(tween(320), initialScale = 0.985f))
-                .togetherWith(slideOutHorizontally(tween(320)) { w -> -dir * w / 6 } + fadeOut(tween(200)))
+            // Claude-like: a short slide with a soft ease, the new screen fading in over the old one fading out.
+            val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            (slideInHorizontally(tween(300, easing = ease)) { w -> dir * w / 10 } + fadeIn(tween(220, delayMillis = 40, easing = ease)))
+                .togetherWith(slideOutHorizontally(tween(300, easing = ease)) { w -> -dir * w / 16 } + fadeOut(tween(150)))
         },
         contentKey = { it.first },
         label = "screens",
@@ -626,5 +630,24 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             confirm = "Send report", onConfirm = { CrashReports.send(ctx, report); crash = null },
             dismiss = "Not now",
         )
+    }
+}
+
+/**
+ * Puts "Search with Trace" in the top row of Android's share menu: a long-lived shortcut in the share-target
+ * category declared in res/xml/shortcuts.xml. Shares through it arrive as a normal ACTION_SEND.
+ */
+fun publishShareShortcut(ctx: Context) {
+    runCatching {
+        val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+        val info = android.content.pm.ShortcutInfo.Builder(ctx, "share_search")
+            .setShortLabel("Search with Trace")
+            .setLongLabel("Search this picture with Trace")
+            .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_sc_gallery))
+            .setCategories(setOf("com.lahcen.trace.SHARE_TARGET"))
+            .setLongLived(true)
+            .setIntent(Intent(Intent.ACTION_VIEW).setClass(ctx, MainActivity::class.java))
+            .build()
+        sm.pushDynamicShortcut(info)
     }
 }

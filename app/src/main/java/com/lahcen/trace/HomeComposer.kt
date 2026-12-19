@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
@@ -179,6 +180,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
             // the old content fades out first, the new one fades in once the size has settled.
             val mode = when { active -> 2; Finder.open -> 1; else -> 0 }
+            if (mode == 0 && s.query == null) Tip("plus", "Tap + to search a screenshot, a video frame or an image link", Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp))
             androidx.compose.animation.AnimatedContent(
                 mode, contentAlignment = Alignment.BottomCenter, label = "dock",
                 transitionSpec = {
@@ -194,7 +196,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // One home bar for everyone (the picker in Settings was removed).
                 else TraceDock(
                     onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
-                    onMore = { haptics.tap(); sheet = !sheet },
+                    onMore = { haptics.tap(); Tips.done("plus"); sheet = !sheet },
                     open = sheet,
                     unfold = plusEntries.takeIf { Palette.plusStyle == PlusStyles.UNFOLD },
                     tiles = plusEntries.takeIf { Palette.plusStyle == PlusStyles.SWAP },
@@ -438,6 +440,20 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
         HomeNotices(s, act, showClip = false)
         Box {
             PhotoPanel(s, act, shape = RoundedCornerShape(28.dp), minHeight = 360.dp, background = cs.surfaceContainer)
+            // Soft shadows at the top and bottom of the photo, so the ✕ and the hint stay readable on bright pictures.
+            if (s.photo != null) {
+                Box(
+                    Modifier.matchParentSize().clip(RoundedCornerShape(28.dp)).drawBehind {
+                        val h = size.height
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.38f), (72.dp.toPx() / h).coerceAtMost(0.4f) to androidx.compose.ui.graphics.Color.Transparent,
+                        ))
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            (1f - (80.dp.toPx() / h).coerceAtMost(0.4f)) to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f),
+                        ))
+                    },
+                )
+            }
             // The photo panel has its own ✕ (top right), so no second one here.
             if (s.photo != null && !s.busy) Row(
                 Modifier.align(Alignment.BottomStart).padding(12.dp).height(32.dp).clip(CircleShape)
