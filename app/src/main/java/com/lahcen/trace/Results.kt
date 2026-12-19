@@ -234,6 +234,7 @@ fun ResultsScreen(
     // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
     val section = cached.section
     val lastSig = remember(query) { HashMap<Engine, String?>() }
+    val autoRetried = remember(query) { HashSet<Engine>() }
     fun readNative(e: Engine, replace: Boolean = false) {
         // Never read (or scroll) a page you're looking at: on the full page the reader made it shake.
         if (isFull(e)) return
@@ -278,6 +279,12 @@ fun ResultsScreen(
                     val settled = list.isNotEmpty() && list.size == prevCount
                     prevCount = list.size
                     if (old == null && list.size < 12 && !settled && !last) return@extractNative
+                    if (list.isEmpty() && last && e !in autoRetried) {
+                        // Nothing found on the last read: the page may just be slow. Read once more by itself.
+                        autoRetried += e
+                        uiScope.launch { delay(3500); if (native[e].isNullOrEmpty()) { lastSig.remove(e); views[e]?.evaluateJavascript("window.__traceScrolled=0;", null); readNative(e, replace = true) } }
+                        return@extractNative
+                    }
                     if (list.size >= (old?.size ?: 0) && (list.isNotEmpty() || last)) native[e] = keepOrder(old, list)
                 }
             }
