@@ -140,6 +140,17 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(false) }
+    // What the "+" menu offers, shared by every style. Each one closes the menu first.
+    val plusEntries = run {
+        val clip = s.clip
+        fun go(a: () -> Unit): () -> Unit = { sheet = false; a() }
+        listOfNotNull(
+            clip?.let { MenuEntry(if (it is ClipOffer.Image) "Copied image" else "Copied image link", LineIcons.Photo, onClick = go(act.clipSearch)) },
+            MenuEntry("Screenshot", LineIcons.Screenshot, onClick = go(act.screenshot)),
+            MenuEntry("Frame from a video", LineIcons.Video, onClick = go(act.video)),
+            MenuEntry("Image link", LineIcons.Link, onClick = go(ui.askLink)),
+        )
+    }
     val active = s.query != null || s.busy
 
     ModalNavigationDrawer(
@@ -170,12 +181,107 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // One home bar for everyone (the picker in Settings was removed).
                 else TraceDock(
                     onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
-                    onMore = { haptics.tap(); sheet = true },
+                    onMore = { haptics.tap(); sheet = !sheet },
+                    open = sheet,
+                    unfold = plusEntries.takeIf { Palette.plusStyle == PlusStyles.UNFOLD },
+                    tiles = plusEntries.takeIf { Palette.plusStyle == PlusStyles.SWAP },
                 )
             }
         }
     }
-    if (sheet) ComposerMoreSheet(s, act, ui) { sheet = false }
+    // The "+" menu, in the style picked in Settings → Appearance (Unfold and Swap live inside the bar above).
+    if (sheet) when (Palette.plusStyle) {
+        PlusStyles.SHEET -> ComposerMoreSheet(s, act, ui) { sheet = false }
+        PlusStyles.GROW -> ClaudePlusMenu(true, { sheet = false }, listOf(plusEntries.take(plusEntries.size - 1), plusEntries.takeLast(1)), fromEnd = true, lift = 84.dp)
+        PlusStyles.PILLS -> PlusPills(plusEntries) { sheet = false }
+        PlusStyles.FLOAT -> PlusFloatingRows(plusEntries) { sheet = false }
+        else -> Unit
+    }
+    androidx.activity.compose.BackHandler(enabled = sheet) { sheet = false }
+}
+
+/** The ways to open the "+" menu, to try side by side (Settings → Appearance → "+ menu"). */
+object PlusStyles {
+    const val SHEET = 0; const val GROW = 1; const val UNFOLD = 2; const val PILLS = 3; const val SWAP = 4; const val FLOAT = 5
+    val names = listOf("Springy sheet", "Grows from +", "Bar unfolds", "Pill stack", "Swap in the bar", "Floating rows")
+}
+
+/** Pill stack: the options shoot up from + as pills, one above the other. */
+@Composable
+private fun PlusPills(entries: List<MenuEntry>, onDismiss: () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.BottomEnd, offset = with(d) { androidx.compose.ui.unit.IntOffset(-16.dp.roundToPx(), -96.dp.roundToPx()) },
+        onDismissRequest = onDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+    ) {
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            entries.reversed().forEachIndexed { i, e -> PillOut(entries.size - 1 - i) { PlusPill(e, onDismiss) } }
+        }
+    }
+}
+
+@Composable
+private fun PillOut(index: Int, content: @Composable () -> Unit) {
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(index * 50L)
+        p.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 420f))
+    }
+    Box(Modifier.graphicsLayer {
+        alpha = p.value.coerceIn(0f, 1f); val k = 0.4f + 0.6f * p.value
+        scaleX = k; scaleY = k; translationY = (1f - p.value) * (60 + index * 50).dp.toPx()
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
+    }) { content() }
+}
+
+@Composable
+private fun PlusPill(e: MenuEntry, onDismiss: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    Row(
+        Modifier.height(48.dp).clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
+            .border(1.dp, if (Palette.dark) Color(0xFF363636) else cs.outlineVariant, CircleShape)
+            .clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }.padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (e.icon != null) Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
+        Text(e.text, color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+/** Floating rows: the screen dims and big rounded rows bounce up one by one above the bar. */
+@Composable
+private fun PlusFloatingRows(entries: List<MenuEntry>, onDismiss: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val dim = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { dim.animateTo(1f, tween(220)) }
+    androidx.compose.ui.window.Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f * dim.value))
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onDismiss() },
+        ) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                entries.forEachIndexed { i, e ->
+                    PillOut(i) {
+                        Row(
+                            Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(22.dp))
+                                .background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
+                                .border(1.dp, if (Palette.dark) Color(0xFF363636) else cs.outlineVariant, RoundedCornerShape(22.dp))
+                                .clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }.padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (e.icon != null) Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(21.dp))
+                            Text(e.text, color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.padding(start = 16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Concept 3: the camera opens inside the bottom bar instead of full screen (features.inlineCamera = false for the old way). */
@@ -648,9 +754,9 @@ private fun ComposerMoreSheet(s: HomeState, act: HomeActions, ui: HomeUi, onDism
             val clip = s.clip
             if (clip != null) SourceRow(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link,
                 if (clip is ClipOffer.Image) "Copied image" else "Copied image link", "On your clipboard now", highlight = true) { go(act.clipSearch) }
-            SourceRow(LineIcons.Screenshot, "Screenshot", "Opens your newest screenshots") { go(act.screenshot) }
-            SourceRow(LineIcons.Video, "Frame from a video", "Pick the exact moment") { go(act.video) }
-            SourceRow(LineIcons.Link, "Image link", "Paste the address of a picture") { go(ui.askLink) }
+            StaggerIn(0) { SourceRow(LineIcons.Screenshot, "Screenshot", "Opens your newest screenshots") { go(act.screenshot) } }
+            StaggerIn(1) { SourceRow(LineIcons.Video, "Frame from a video", "Pick the exact moment") { go(act.video) } }
+            StaggerIn(2) { SourceRow(LineIcons.Link, "Image link", "Paste the address of a picture") { go(ui.askLink) } }
         }
     }
 }
