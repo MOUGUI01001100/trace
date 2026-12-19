@@ -74,8 +74,8 @@ import androidx.compose.ui.window.PopupProperties
 object Tok {
     private val dark get() = Palette.dark
     /** A card raised on the page (lists, sheets). */
-    val raised: Color get() = Tok.raised
-    val raisedLine: Color get() = Tok.raisedLine
+    val raised: Color get() = if (dark) Color(0xFF1C1C1C) else Card
+    val raisedLine: Color get() = if (dark) Color(0xFF2E2E2E) else Line
     /** Floating surfaces: menus, pills, banners, cards over content. */
     val popup: Color get() = if (dark) Color(0xFF2B2B2B) else DialogBg
     val popupLine: Color get() = if (dark) Color(0xFF393939) else Palette.colors.line
@@ -89,8 +89,8 @@ object Tok {
     val violet: Color get() = Color(0xFFC9C0FF)
     val violetBg: Color get() = Color(0xFF2C2550)
     /** Loading placeholders. */
-    val skeleton: Color get() = Tok.skeleton
-    val skeletonShine: Color get() = Tok.skeletonShine
+    val skeleton: Color get() = if (dark) Color(0xFF1F1F1F) else Color(0xFFECEAE4)
+    val skeletonShine: Color get() = if (dark) Color(0xFF2E2E2E) else Color(0xFFF7F6F2)
 }
 
 /** The text scale: every text size in the app is one of these. */
