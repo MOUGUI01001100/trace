@@ -69,7 +69,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Installs the baseline profile (app/src/main/baseline-prof.txt + the libraries' own) on first launch.
-    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     // In-app camera viewfinder
     val camerax = "1.3.4"
