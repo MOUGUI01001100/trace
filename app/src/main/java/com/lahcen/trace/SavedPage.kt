@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import kotlinx.coroutines.launch
@@ -74,6 +75,10 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     // Ads blocked on this page (only on sites, never on the engines' own result pages).
     var blocked by remember { mutableStateOf(0) }
     val blockAds = remember(fav.url) { Flags.adBlockSites && !isEngineResultsUrl(fav.url) }
+    // The site on screen (read on the network thread, so kept here rather than asked from the WebView there).
+    val pageSite = remember { java.util.concurrent.atomic.AtomicReference(AdBlock.siteOf(fav.url)) }
+    var blockerOff by remember { mutableStateOf(AdBlock.siteOf(fav.url) in AdBlock.paused) }
+    val retried = remember { HashSet<String>() }
     LaunchedEffect(Unit) {
         androidx.compose.runtime.withFrameNanos { }
         kotlinx.coroutines.delay(16)
@@ -98,13 +103,16 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             webViewClient = object : WebViewClient() {
                 // Ad blocker for opened sites: ad and tracking servers get an empty answer (counted for the top bar).
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
-                    if (!blockAds || request.isForMainFrame || !AdBlock.blocks(request.url.host)) return null
+                    if (!blockAds || request.isForMainFrame || pageSite.get() in AdBlock.paused || !AdBlock.blocks(request.url.host)) return null
                     view.post { blocked++ }
                     return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null; if (url != null) shownUrl = url }
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    drawing = false; failed = null
+                    if (url != null) { shownUrl = url; val site = AdBlock.siteOf(url); if (site != pageSite.get()) { pageSite.set(site); blocked = 0 }; blockerOff = site in AdBlock.paused }
+                }
                 override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) failed = str(R.string.check_your_connection_and_try_again)
@@ -117,7 +125,21 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                     drawing = true
                     // Cookie walls that freeze the page: say no where the site offers it, and let the page scroll.
                     if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(UNLOCK_PAGE_JS, null)
-                    if (blockAds) view.evaluateJavascript(AdBlock.HIDE_JS, null)
+                    val site = AdBlock.siteOf(url)
+                    if (blockAds && site !in AdBlock.paused) {
+                        view.evaluateJavascript(AdBlock.HIDE_JS, null)
+                        // The page came back (almost) empty with ads blocked: the site hides its content until its
+                        // ad or consent script runs. Switch the blocker off for this site and load it again, once.
+                        scope.launch {
+                            kotlinx.coroutines.delay(3500)
+                            view.evaluateJavascript(AdBlock.TEXT_JS) { raw ->
+                                val n = raw?.trim('"')?.toIntOrNull() ?: return@evaluateJavascript
+                                if (n < 200 && blocked > 0 && site !in retried) {
+                                    retried += site; AdBlock.paused += site; blockerOff = true; blocked = 0; view.reload()
+                                }
+                            }
+                        }
+                    }
                     scope.launch {
                         kotlinx.coroutines.delay(2500)
                         view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
@@ -136,7 +158,12 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, str(R.string.search_again), { onSearchAgain() }, Modifier.padding(end = 8.dp))
             RoundIconButton(LineIcons.Link, str(R.string.open_in_browser), { openInBrowser(ctx, web?.url ?: fav.url) })
         }
-        AddressLine(shownUrl, blocked)
+        AddressLine(shownUrl, blocked, if (blockAds) blockerOff else null) {
+            // Tap the blocker note: switch it off (or on again) for this site and reload.
+            val site = pageSite.get()
+            if (site in AdBlock.paused) AdBlock.paused -= site else AdBlock.paused += site
+            blockerOff = site in AdBlock.paused; blocked = 0; web?.reload()
+        }
         // Thin white line while loading, like the results page.
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (progress in 0..99 && failed == null) Box(
@@ -179,7 +206,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
 
 /** The full address under the title: a lock for https, the site name in full colour and the rest dimmed. */
 @Composable
-private fun AddressLine(url: String, blocked: Int = 0) {
+private fun AddressLine(url: String, blocked: Int = 0, blockerOff: Boolean? = null, onBlocker: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
     val secure = u?.scheme == "https"
@@ -200,9 +227,16 @@ private fun AddressLine(url: String, blocked: Int = 0) {
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
         )
         // How many ads and trackers the blocker stopped on this page.
-        if (blocked > 0) Text(
-            plural(R.plurals.ads_blocked, blocked), color = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF6CCB94) else androidx.compose.ui.graphics.Color(0xFF2E7D4F), fontSize = TextSize.Caption, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-            maxLines = 1, modifier = Modifier.padding(start = 10.dp),
+        val green = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF6CCB94) else androidx.compose.ui.graphics.Color(0xFF2E7D4F)
+        val note = when {
+            blockerOff == true -> str(R.string.ad_blocker_off_here)
+            blocked > 0 -> plural(R.plurals.ads_blocked, blocked)
+            else -> null
+        }
+        if (note != null) Text(
+            note, color = if (blockerOff == true) cs.onSurfaceVariant else green, fontSize = TextSize.Caption, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            maxLines = 1, modifier = Modifier.padding(start = 6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = str(R.string.ad_blocker)) { onBlocker() }.padding(horizontal = 6.dp, vertical = 6.dp),
         )
     }
 }

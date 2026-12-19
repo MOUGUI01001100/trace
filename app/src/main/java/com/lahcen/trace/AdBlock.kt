@@ -10,7 +10,7 @@ object AdBlock {
     private val HOSTS = setOf(
         // Google ad serving (not search, maps or fonts)
         "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "pagead2.googlesyndication.com",
-        "googletagservices.com", "google-analytics.com", "googletagmanager.com", "imasdk.googleapis.com",
+        "googletagservices.com", "google-analytics.com", "imasdk.googleapis.com",
         // Ad exchanges and networks
         "adnxs.com", "amazon-adsystem.com", "pubmatic.com", "rubiconproject.com", "openx.net", "adsrvr.org", "casalemedia.com",
         "criteo.com", "criteo.net", "smartadserver.com", "adform.net", "teads.tv", "yieldmo.com", "sharethrough.com", "33across.com",
@@ -26,6 +26,16 @@ object AdBlock {
         "bat.bing.com", "analytics.tiktok.com", "ads-twitter.com", "static.ads-twitter.com", "px.ads.linkedin.com", "snap.licdn.com",
         "connect.facebook.net", "pixel.facebook.com", "an.facebook.com", "tr.snapchat.com", "sc-static.net", "mc.yandex.ru",
     )
+
+    /**
+     * Sites where the blocker is off for this session: ones where it broke the page (it came back blank, which
+     * happens when a site hides its content until its consent or ad script runs) and ones the person switched off.
+     */
+    val paused: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    fun siteOf(url: String?): String = runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+
+    /** How much readable text the page shows (to spot a page the blocker left blank). */
+    const val TEXT_JS = "(function(){try{return String((document.body&&document.body.innerText||'').replace(/\\s+/g,' ').trim().length)}catch(e){return '0'}})()"
 
     fun blocks(host: String?): Boolean {
         if (host.isNullOrBlank()) return false

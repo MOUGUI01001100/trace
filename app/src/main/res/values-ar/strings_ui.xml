@@ -342,4 +342,6 @@
         <item quantity="many">تم حظر %1$d إعلانات</item>
         <item quantity="other">تم حظر %1$d إعلانات</item>
     </plurals>
+    <string name="ad_blocker_off_here">مانع الإعلانات متوقف هنا</string>
+    <string name="ad_blocker">مانع الإعلانات</string>
 </resources>
