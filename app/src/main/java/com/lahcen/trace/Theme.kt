@@ -33,6 +33,7 @@ object Palette {
     var plusMenu by mutableStateOf(0)
     var plusStyle by mutableStateOf(0)
     var nativeLayout by mutableStateOf(0)
+    var safeSearch by mutableStateOf(1)
     var pressSlide by mutableStateOf(true)
     var glassLook by mutableStateOf(1)
     private var wallDark by mutableStateOf<Color?>(null)
@@ -96,6 +97,7 @@ object Palette {
         plusMenu = prefs.plusMenu
         plusStyle = prefs.plusStyle
         nativeLayout = prefs.nativeLayout
+        safeSearch = prefs.safeSearch
         pressSlide = prefs.pressSlide
         glassLook = prefs.glassLook
     }

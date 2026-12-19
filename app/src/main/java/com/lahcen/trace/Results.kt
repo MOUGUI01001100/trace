@@ -150,6 +150,7 @@ fun ResultsScreen(
     val prefs = remember { Prefs(ctx) }
     val engines = remember { SearchSession.take()?.takeIf { it.isNotEmpty() } ?: prefs.visibleEngines() }
     val cached = remember(query) { ResultsCache.get(query) }
+    remember(query) { applySafeSearchCookies(); 0 }
     val webScope = cached.scope
     val uiScope = rememberCoroutineScope()
     val upload = remember(query) { (query as? Query.Photo)?.let { Uploads.forPhoto(it, browserUserAgent(ctx)) } }
@@ -685,7 +686,11 @@ private fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             return when (uri.scheme) {
-                "http", "https" -> false
+                "http", "https" -> {
+                    // SafeSearch (Settings → Searching): engine pages always carry the chosen setting.
+                    val safe = if (request.isForMainFrame && request.method == "GET") withSafeSearch(uri.toString()) else null
+                    if (safe != null) { view.loadUrl(safe); true } else false
+                }
                 "trace" -> { events.onRetry(); true }
                 "intent" -> {
                     // e.g. Google trying to hand off to its app: stay here, use the web fallback.
@@ -706,6 +711,12 @@ private fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) events.onFailed(error.description?.toString() ?: "Network error")
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            // Pages reached by an upload (a POST) or a redirect: reopen them with the SafeSearch setting.
+            val safe = url?.let { withSafeSearch(it) }
+            if (safe != null) { view.stopLoading(); view.loadUrl(safe) }
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
@@ -781,4 +792,51 @@ fun openInItsApp(ctx: Context, url: String): Boolean {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
         ctx.startActivity(i)
     }.isSuccess // no app installed: false, and it opens inside Trace instead
+}
+
+/**
+ * SafeSearch for all three engines (Settings → Searching): 0 Strict, 1 Moderate, 2 Off.
+ * Returns [url] with the engine's own setting added, or null if it already has it / isn't a search page.
+ * The parameters can be changed over the air: texts.safe_GOOGLE = "safe=active|-|safe=off" ("-" = leave as is).
+ */
+fun withSafeSearch(url: String): String? {
+    val level = Palette.safeSearch
+    val u = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return null
+    val host = u.host?.lowercase() ?: return null
+    val path = u.path.orEmpty()
+    val engine = when {
+        host.contains("google.") && path.startsWith("/search") -> "GOOGLE"
+        host.contains("bing.com") && (path.startsWith("/images") || path.startsWith("/search") || path.startsWith("/visualsearch")) -> "BING"
+        (host.contains("yandex.") || host == "ya.ru") && (path.startsWith("/images") || path.startsWith("/search")) -> "YANDEX"
+        else -> return null
+    }
+    val spec = Remote.config.text("safe_$engine", when (engine) {
+        "GOOGLE" -> "safe=active|-|safe=off"
+        "BING" -> "adlt=strict|adlt=moderate|adlt=off"
+        else -> "family=yes|-|family=no"
+    }).split("|").getOrNull(level)?.trim() ?: return null
+    if (spec == "-" || spec.isEmpty()) return null
+    val key = spec.substringBefore("="); val value = spec.substringAfter("=", "")
+    if (u.getQueryParameter(key) == value) return null
+    val b = u.buildUpon().clearQuery()
+    u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
+    b.appendQueryParameter(key, value)
+    return b.build().toString()
+}
+
+/**
+ * Yandex keeps its filter in the "yp" cookie (sp.family: 0 no filter, 1 moderate, 2 family) more reliably than in
+ * the address, so it's set too. Bing's choice is also saved in its own cookie. Called before each search.
+ */
+fun applySafeSearchCookies() {
+    val cm = android.webkit.CookieManager.getInstance()
+    val level = Palette.safeSearch
+    val family = when (level) { 0 -> 2; 1 -> 1; else -> 0 }
+    val exp = 2147483647L
+    if (Remote.config.feature("yandexFamilyCookie", true)) for (d in listOf("yandex.com", "yandex.ru", "ya.ru")) {
+        cm.setCookie("https://$d", "yp=$exp.sp.family:$family; Domain=.$d; Path=/; Secure")
+    }
+    val adlt = when (level) { 0 -> "STRICT"; 1 -> "DEMOTE"; else -> "OFF" }
+    cm.setCookie("https://www.bing.com", "SRCHHPGUSR=ADLT=$adlt; Domain=.bing.com; Path=/; Secure")
+    cm.flush()
 }
