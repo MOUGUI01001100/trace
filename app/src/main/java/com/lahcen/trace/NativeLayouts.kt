@@ -119,6 +119,12 @@ fun NativeResultsView(
                 AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
             }
         }
+        // Testing only (texts.lensDebug = "on"): what the Google Lens widening did.
+        val lens = lensNote.value
+        if (engine == Engine.GOOGLE && lens != null && Remote.config.text("lensDebug", "off") == "on") Text(
+            lens, color = cs.onSurfaceVariant, fontSize = TextSize.Caption,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(cs.surfaceContainerHigh).padding(8.dp),
+        )
         if ((all?.size ?: 0) >= 12) AppTextField(
             filter, { filter = it }, str(R.string.filter_by_site_or_word), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             leading = LineIcons.Search, autoFocus = false,
