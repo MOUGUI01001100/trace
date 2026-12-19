@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun NativeResultsView(
     engine: Engine, list: List<NativeItem>?, ua: String, onOpenFull: () -> Unit, onOpenItem: (NativeItem) -> Unit,
+    onRetry: () -> Unit = {},
     sections: List<String> = emptyList(), section: Int = 0, onSection: (Int) -> Unit = {},
     guess: String? = null,
 ) {
@@ -112,6 +113,22 @@ fun NativeResultsView(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
             if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail)
+            }
+            // Nothing could be read: say what to do instead of a dead end.
+            if (shown != null && shown.isEmpty()) Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Text("No results to show here yet", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "${engine.title} may still be loading, or its page looks different today.",
+                    color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ClaudeButton("Open full page", { haptics.tap(); onOpenFull() }, Modifier.weight(1f), true, null, false)
+                    ClaudeButton("Try again", { haptics.tap(); onRetry() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                }
             }
         }
     }

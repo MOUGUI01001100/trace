@@ -128,10 +128,13 @@ private object ResultsCache {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         /** How many results screens show this entry right now (never destroyed while on screen). */
         var shown = 0
-        fun destroy() { scope.cancel(); views.values.forEach { runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
+        fun destroy() { scope.cancel(); views.values.forEach { pageErrors.remove(it); runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
+        /** Pauses every page (JavaScript, videos, timers) while no screen shows this search. */
+        fun pauseAll() { views.values.forEach { runCatching { it.onPause() } } }
     }
     init { ResultsCacheHook.drop = { q -> if ((entries[q]?.shown ?: 0) == 0) drop(q) } }
-    private const val KEEP = 4
+    // Two searches stay loaded (3 pages each): enough to flip between photos, light enough for any phone.
+    private val KEEP get() = (Remote.config.text("keepSearches", "2").toIntOrNull() ?: 2).coerceIn(1, 4)
     private val entries = LinkedHashMap<Query, Entry>(8, 0.75f, true)
     fun get(q: Query): Entry = entries.getOrPut(q) { Entry() }.also {
         while (entries.size > KEEP) {
@@ -177,12 +180,14 @@ fun ResultsScreen(
         // Photos of a set stay loaded so switching back is instant; anything else is closed as before.
         onDispose {
             cached.shown--
-            if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query) }
+            if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query)
+            else if (cached.shown == 0) cached.pauseAll() }
     }
 
     fun restart(e: Engine) {
         val wv = views[e] ?: return
         ready.remove(e)
+        views[e]?.let { pageErrors.remove(it); it.onResume() }
         cached.section.remove(e) // "Search again" opens the engine's first view again
         upload?.reset()
         start(wv, e, query, webScope, upload)
@@ -191,17 +196,19 @@ fun ResultsScreen(
     // Native results (beta): what was read from each engine's page, and whether its full page is showing.
     val nativeOn = remember { prefs.nativeResults }
     val native = cached.native
-    // One choice for every tab: once you open the full page, the other engines show their full page too.
-    var fullPage by remember { mutableStateOf(false) }
+    // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
+    val fullPage = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Boolean>() }
+    fun isFull(e: Engine) = fullPage[e] == true
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
     // No internet: one calm card over everything instead of three error pages.
     var offline by remember { mutableStateOf(!isOnline(ctx)) }
     // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
     val section = cached.section
+    val lastSig = remember(query) { HashMap<Engine, String?>() }
     fun readNative(e: Engine, replace: Boolean = false) {
         // Never read (or scroll) a page you're looking at: on the full page the reader made it shake.
-        if (!nativeOn || fullPage) return
+        if (!nativeOn || isFull(e)) return
         uiScope.launch {
             // After switching section, wait for the page to change, then take each read as it comes.
             if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
@@ -216,16 +223,22 @@ fun ResultsScreen(
                 if (native[e] == null) native[e] = emptyList()
                 return@launch
             }
-            // Read twice: once the page is up, and again after its pictures have loaded in.
+            // Read once the page is up, then again only if the page actually changed since (more pictures loaded in).
             for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
                 // Only read the engine's own results page — never a site opened from it (that replaced the
                 // results with the site's products and scrolled the site up and down).
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
+                val last = wait == 3000L
+                val sig = kotlinx.coroutines.CompletableDeferred<String?>()
+                wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
+                val now = sig.await()
+                if (now != null && now == lastSig[e] && !(last && native[e] == null)) continue // nothing new on the page
+                lastSig[e] = now
                 // Never show "Couldn't read" while reads are still coming: an empty read only counts on the last try.
                 extractNative(wv) { list ->
-                    if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0) && (list.isNotEmpty() || wait == 3000L)) native[e] = list
+                    if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0) && (list.isNotEmpty() || last)) native[e] = list
                 }
             }
         }
@@ -307,11 +320,23 @@ fun ResultsScreen(
 
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
     // Back on Trace's list: read the pages again (nothing was read while the full page was showing).
-    LaunchedEffect(fullPage) { if (nativeOn && !fullPage) engines.filter { it in ready && native[it].isNullOrEmpty() }.forEach { readNative(it) } }
-    BackHandler(enabled = nativeOn && fullPage) {
+    BackHandler(enabled = nativeOn && isFull(engine)) {
         val wv = views[engine]
         if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() // a site opened from the page: back to the results
-        else fullPage = false
+        else {
+            fullPage[engine] = false
+            if (engine in ready && native[engine].isNullOrEmpty()) { lastSig.remove(engine); readNative(engine) }
+        }
+    }
+
+    // Pages of other engines pause once they've loaded and been read (no JavaScript or videos running out of
+    // sight); the engine on screen always runs. features.pauseHidden = false keeps every page running.
+    LaunchedEffect(pager.currentPage, ready.size, native.size) {
+        if (!Remote.config.feature("pauseHidden", true)) return@LaunchedEffect
+        views.forEach { (e, wv) ->
+            val done = e in ready && (!nativeOn || native[e] != null)
+            runCatching { if (e == engine || !done) wv.onResume() else wv.onPause() }
+        }
     }
 
     /** Show the engine's section [i] (Exact matches, Similar images…), in Trace's list and on the page. */
@@ -414,7 +439,7 @@ fun ResultsScreen(
         // While Trace's own list covers the page, the engine page is moved far off screen (and its videos paused).
         // Hiding it in place wasn't enough: the WebView can draw on its own layer above the app, so the full page
         // suddenly covered the list while it was being read. Off screen, it keeps its size, so reading still works.
-        val coverList = nativeOn && !fullPage
+        val coverList = nativeOn && !isFull(e)
         AndroidView(
             factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
             update = { h ->
@@ -429,16 +454,31 @@ fun ResultsScreen(
             if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
             else ResultsSkeleton(e.title)
         }
-        if (nativeOn && !fullPage) {
+        if (nativeOn && !isFull(e)) {
             val ua = remember { browserUserAgent(ctx) }
             NativeResultsView(
                 e, native[e], ua,
-                onOpenFull = { fullPage = true },
+                onOpenFull = { fullPage[e] = true },
+                onRetry = { native.remove(e); lastSig.remove(e); views[e]?.onResume(); readNative(e, replace = true) },
                 onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
                 sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
                 guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
                 onSection = { i -> switchSection(e, i) },
             )
+        }
+        // An engine that failed shows Trace's own card (over its plain error page) with Try again.
+        val err = views[e]?.let { pageErrors[it] }
+        if (err != null) Column(
+            Modifier.fillMaxSize().background(Bg).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            EmptyState(err, if (engines.size > 1) "Try again, or look at another engine meanwhile." else "Check your connection and try again.", LineIcons.Refresh, fill = false)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (engines.size > 1) ClaudeButton("Other engine", {
+                    haptics.tap(); uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) }
+                }, Modifier.weight(1f), true, null, false)
+                ClaudeButton("Try again", { haptics.tap(); restart(e) }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+            }
         }
         }
     }
@@ -630,7 +670,14 @@ private fun friendly(e: Engine, msg: String): String = when {
     else -> "${e.title} couldn't search this photo"
 }
 
+/** Engines whose page failed, with the friendly reason; the results screen shows its own card for them. */
+private val pageErrors = androidx.compose.runtime.mutableStateMapOf<WebView, String>()
+
+/** A cheap fingerprint of a page (pictures and size), to skip reading it again when nothing changed. */
+private const val PAGE_SIG_JS = "(function(){var b=document.body;return document.images.length+':'+(b?b.childElementCount+':'+b.scrollHeight:0)})()"
+
 private fun showError(wv: WebView, e: Engine, msg: String) {
+    pageErrors[wv] = friendly(e, msg)
     runCatching {
         wv.loadDataWithBaseURL(
             e.origin + Engine.ERROR_PATH, Engine.errorPage(friendly(e, msg), msg), "text/html", "utf-8", null,
@@ -639,6 +686,7 @@ private fun showError(wv: WebView, e: Engine, msg: String) {
 }
 
 private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, upload: SharedUpload?) {
+    pageErrors.remove(wv)
     when (q) {
         is Query.Photo -> {
             wv.loadDataWithBaseURL(
