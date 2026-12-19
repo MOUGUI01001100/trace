@@ -89,6 +89,8 @@ dependencies {
     // Ads (AdMob) and the consent form needed in the EU/UK
     implementation("com.google.android.gms:play-services-ads:23.6.0")
     implementation("com.google.android.ump:user-messaging-platform:3.1.0")
+    // The ads library swaps in an empty Guava "listenablefuture"; CameraX needs the real ListenableFuture.
+    implementation("com.google.guava:guava:33.3.1-android")
     // WebView profiles, for incognito's separate signed-out session
     implementation("androidx.webkit:webkit:1.12.1")
     // Pull-to-refresh around the results pages
