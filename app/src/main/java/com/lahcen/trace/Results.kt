@@ -200,7 +200,8 @@ fun ResultsScreen(
     // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
     val section = cached.section
     fun readNative(e: Engine, replace: Boolean = false) {
-        if (!nativeOn) return
+        // Never read (or scroll) a page you're looking at: on the full page the reader made it shake.
+        if (!nativeOn || fullPage) return
         uiScope.launch {
             // After switching section, wait for the page to change, then take each read as it comes.
             if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
@@ -305,6 +306,8 @@ fun ResultsScreen(
     }
 
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
+    // Back on Trace's list: read the pages again (nothing was read while the full page was showing).
+    LaunchedEffect(fullPage) { if (nativeOn && !fullPage) engines.filter { it in ready && native[it].isNullOrEmpty() }.forEach { readNative(it) } }
     BackHandler(enabled = nativeOn && fullPage) {
         val wv = views[engine]
         if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() // a site opened from the page: back to the results
@@ -440,7 +443,6 @@ fun ResultsScreen(
             update = { h ->
                 h.visibility = android.view.View.VISIBLE
                 h.translationX = if (coverList) 100_000f else 0f
-                (h.parent as? ViewGroup)?.clipChildren = true
                 if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
                 if (rs == ResultsStyles.DOCK) views[e]?.setOnScrollChangeListener { _, _, _, _, _ ->
                     lastScroll[0] = android.os.SystemClock.uptimeMillis(); if (dockShown) dockShown = false
@@ -988,7 +990,7 @@ fun withSafeSearch(url: String): String? {
     }
     val spec = Remote.config.text("safe_$engine", when (engine) {
         "GOOGLE" -> "safe=active|-|safe=off"
-        "BING" -> "adlt=strict|adlt=moderate|adlt=off"
+        "BING" -> "adlt=strict|-|adlt=off" // Moderate is Bing's default: add nothing, so its pages never reload
         else -> "family=yes|-|family=no"
     }).split("|").getOrNull(level)?.trim() ?: return null
     if (spec == "-" || spec.isEmpty()) return null
