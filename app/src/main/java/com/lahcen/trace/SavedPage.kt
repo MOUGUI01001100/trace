@@ -71,6 +71,9 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     // The WebView is made one frame after the screen appears, so the top bar and the skeleton show at once
     // (making a WebView takes a moment; before, the whole screen stayed black meanwhile).
     var web by remember { mutableStateOf<WebView?>(null) }
+    // Ads blocked on this page (only on sites, never on the engines' own result pages).
+    var blocked by remember { mutableStateOf(0) }
+    val blockAds = remember(fav.url) { Flags.adBlockSites && !isEngineResultsUrl(fav.url) }
     LaunchedEffect(Unit) {
         androidx.compose.runtime.withFrameNanos { }
         kotlinx.coroutines.delay(16)
@@ -93,6 +96,12 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
             }
             webViewClient = object : WebViewClient() {
+                // Ad blocker for opened sites: ad and tracking servers get an empty answer (counted for the top bar).
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                    if (!blockAds || request.isForMainFrame || !AdBlock.blocks(request.url.host)) return null
+                    view.post { blocked++ }
+                    return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null; if (url != null) shownUrl = url }
@@ -108,6 +117,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                     drawing = true
                     // Cookie walls that freeze the page: say no where the site offers it, and let the page scroll.
                     if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(UNLOCK_PAGE_JS, null)
+                    if (blockAds) view.evaluateJavascript(AdBlock.HIDE_JS, null)
                     scope.launch {
                         kotlinx.coroutines.delay(2500)
                         view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
@@ -126,7 +136,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, str(R.string.search_again), { onSearchAgain() }, Modifier.padding(end = 8.dp))
             RoundIconButton(LineIcons.Link, str(R.string.open_in_browser), { openInBrowser(ctx, web?.url ?: fav.url) })
         }
-        AddressLine(shownUrl)
+        AddressLine(shownUrl, blocked)
         // Thin white line while loading, like the results page.
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (progress in 0..99 && failed == null) Box(
@@ -169,7 +179,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
 
 /** The full address under the title: a lock for https, the site name in full colour and the rest dimmed. */
 @Composable
-private fun AddressLine(url: String) {
+private fun AddressLine(url: String, blocked: Int = 0) {
     val cs = MaterialTheme.colorScheme
     val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
     val secure = u?.scheme == "https"
@@ -187,7 +197,12 @@ private fun AddressLine(url: String) {
                 append(rest)
             },
             color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
+        )
+        // How many ads and trackers the blocker stopped on this page.
+        if (blocked > 0) Text(
+            plural(R.plurals.ads_blocked, blocked), color = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF6CCB94) else androidx.compose.ui.graphics.Color(0xFF2E7D4F), fontSize = TextSize.Caption, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            maxLines = 1, modifier = Modifier.padding(start = 10.dp),
         )
     }
 }

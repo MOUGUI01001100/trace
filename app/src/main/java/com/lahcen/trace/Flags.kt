@@ -44,6 +44,8 @@ object Flags {
     val mergedList get() = f("mergedList", true)
     /** Results open on "All" (Trace's own merged list); each engine's tab shows its real page. Off = the old
      *  per-engine Trace lists with "Open full page". */
+    /** Block ads and trackers on sites opened from the results (not engine pages, not Trace's own ads). */
+    val adBlockSites get() = f("adBlockSites", true)
     val realPages get() = f("realPages", true)
     /** "Find the original" also compares the pictures on the phone and marks the closest copy. */
     val originalOnPhone get() = f("originalOnPhone", true)

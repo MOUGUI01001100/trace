@@ -322,4 +322,8 @@
     <string name="comparing_with_your_photo">comparing with your photo…</string>
     <string name="exact_copies">Exact copies</string>
     <string name="shops">Shops</string>
+    <plurals name="ads_blocked">
+        <item quantity="one">%1$d ad blocked</item>
+        <item quantity="other">%1$d ads blocked</item>
+    </plurals>
 </resources>

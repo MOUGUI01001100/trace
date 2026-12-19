@@ -61,3 +61,16 @@ class PictureLinkTest {
         org.junit.Assert.assertEquals(listOf(page.href), Merge.merge(listOf("Yandex" to listOf(pic, page))).map { it.item.href })
     }
 }
+
+class AdBlockTest {
+    @Test fun blocksAdServersNotSites() {
+        org.junit.Assert.assertTrue(AdBlock.blocks("securepubads.g.doubleclick.net"))
+        org.junit.Assert.assertTrue(AdBlock.blocks("www.googletagmanager.com"))
+        org.junit.Assert.assertTrue(AdBlock.blocks("cdn.taboola.com"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("www.jumia.ma"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("fonts.googleapis.com"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("www.google.com"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("net"))
+        org.junit.Assert.assertFalse(AdBlock.blocks(null))
+    }
+}
