@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import androidx.compose.foundation.clickable
 
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Refresh
@@ -212,6 +213,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
         val groups = items.groupBy { dayGroup(it.time) }
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
             item(key = "search") { ListSearch(q, { q = it }, "Search history") }
+            item(key = "tip") { Tip("historyMenu", "Long-press a search to search it on one engine, share or delete it", Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (items.isEmpty()) item(key = "none") { Text("No matches", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(24.dp)) }
             listOf("Today", "Yesterday", "This week", "Earlier").forEach { g ->
                 val list = groups[g].orEmpty()
@@ -221,7 +223,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                     var menu by remember { mutableStateOf(false) }
                     Box(Modifier.animateItem()) {
                         ListRow(
-                            itemTitle(item), timeAgo(item.time), { onOpen(item) }, { menu = true },
+                            itemTitle(item), timeAgo(item.time), { onOpen(item) }, { Tips.done("historyMenu"); menu = true },
                             thumb = { HistoryThumb(item, Modifier.size(44.dp), RoundedCornerShape(10.dp)) },
                             menu = { HistoryMenu(item, menu, { menu = false }, ::delete) },
                         )
@@ -237,6 +239,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -252,6 +255,10 @@ fun FavoritesScreen(onBack: () -> Unit) {
         }
     }
 
+    var moving by remember { mutableStateOf<Favorite?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var newName by remember { mutableStateOf("") }
+    var askNew by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = Bg,
         snackbarHost = { SnackbarHost(snackbar) { AppSnackbar(it) } },
@@ -264,7 +271,21 @@ fun FavoritesScreen(onBack: () -> Unit) {
         val groups = Store.favorites.groupBy { it.collection }
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
             for ((collection, favs) in groups) {
-                item(key = "h_$collection") { ListLabel(collection) }
+                // Collection header: cover picture (its newest page), name, count; tap the name to rename.
+                item(key = "h_$collection") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 6.dp).clip(RoundedCornerShape(14.dp))
+                            .combinedClickable(onClick = {}, onLongClick = { haptics.longPress(); renaming = collection }, onLongClickLabel = "Rename collection")
+                            .padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Thumb(favs.firstOrNull { it.thumbPath != null }?.thumbPath, LineIcons.Bookmark)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(collection, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                            Text("${favs.size} page${if (favs.size == 1) "" else "s"} · hold to rename", color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
                 items(favs, key = { it.id }) { fav ->
                     var menu by remember { mutableStateOf(false) }
                     Box(Modifier.animateItem()) {
@@ -274,6 +295,7 @@ fun FavoritesScreen(onBack: () -> Unit) {
                             menu = {
                                 ClaudeMenu(menu, { menu = false }, listOf(
                                     MenuEntry("Open", LineIcons.Link) { openFavorite(ctx, fav) },
+                                    MenuEntry("Move to…", LineIcons.Bookmark) { moving = fav },
                                     MenuEntry("Open in browser", LineIcons.Lens) { openInBrowser(ctx, fav.url) },
                                     MenuEntry("Share link", LineIcons.Share) { shareLink(ctx, fav.url) },
                                     MenuEntry("Delete", LineIcons.Trash, destructive = true) { delete(fav) },
@@ -285,6 +307,45 @@ fun FavoritesScreen(onBack: () -> Unit) {
             }
         }
     }
+    // Move to another collection: pick one, or make a new one.
+    moving?.takeIf { !askNew }?.let { fav ->
+        val others = Store.collections().filter { it != fav.collection }
+        ClaudeDialog(
+            onDismiss = { moving = null }, title = "Move to", confirm = "New collection", onConfirm = { newName = ""; askNew = true },
+            dismiss = "Cancel", onDismissClick = { moving = null }, message = null, destructive = false, confirmEnabled = true,
+            content = {
+                Column {
+                    if (others.isEmpty()) Text("No other collections yet.", color = Muted, fontSize = 15.sp)
+                    others.forEach { c ->
+                        Text(c, color = Ink, fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .clickable { haptics.tap(); Store.moveFavorite(fav.id, c); moving = null }.padding(horizontal = 8.dp, vertical = 12.dp))
+                    }
+                }
+            },
+        )
+    }
+    if (askNew) ClaudeDialog(
+        onDismiss = { askNew = false }, title = "New collection", confirm = "Create",
+        onConfirm = { moving?.let { Store.moveFavorite(it.id, newName) }; askNew = false; moving = null },
+        dismiss = "Cancel", onDismissClick = { askNew = false }, message = null, destructive = false, confirmEnabled = newName.isNotBlank(),
+        content = {
+            ClaudeField(newName, { newName = it }, "e.g. Gifts", Modifier, null,
+                androidx.compose.foundation.text.KeyboardOptions.Default, androidx.compose.foundation.text.KeyboardActions.Default, null)
+        },
+    )
+    renaming?.let { old ->
+        LaunchedEffect(old) { newName = old }
+        ClaudeDialog(
+            onDismiss = { renaming = null }, title = "Rename collection", confirm = "Rename",
+            onConfirm = { Store.renameCollection(old, newName); renaming = null },
+            dismiss = "Cancel", onDismissClick = { renaming = null }, message = null, destructive = false, confirmEnabled = newName.isNotBlank(),
+            content = {
+                ClaudeField(newName, { newName = it }, "Name", Modifier, null,
+                    androidx.compose.foundation.text.KeyboardOptions.Default, androidx.compose.foundation.text.KeyboardActions.Default, null)
+            },
+        )
+    }
+
 }
 
 internal fun shareHistory(ctx: Context, item: HistoryItem) {

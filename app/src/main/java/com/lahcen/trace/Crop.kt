@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import androidx.compose.runtime.mutableStateListOf
 
 import android.graphics.Bitmap
 import android.graphics.ColorMatrix
@@ -160,15 +161,25 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
         val t = (c.y - h / 2).coerceIn(0f, 1f - h)
         sel = Rect(l, t, l + w, t + h)
     }
+    // Undo: every step (rotate, flip, enhance, ratio, snap, cut-out, a frame drag) can be taken back.
+    val undo = remember { mutableStateListOf<EditSnap>() }
+    fun snap() { undo.add(EditSnap(turns, flipH, flipV, enhance, plain, sel, ratio)); if (undo.size > 30) undo.removeAt(0) }
+    fun undoLast() {
+        val u = undo.removeLastOrNull() ?: return
+        turns = u.turns; flipH = u.flipH; flipV = u.flipV; enhance = u.enhance; plain = u.plain; sel = u.sel; ratio = u.ratio
+    }
     // Rotations and flips carry the frame along with the picture.
     fun rotateSel(r: Rect) = Rect(1f - r.bottom, r.left, 1f - r.top, r.right)
 
     Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
         ScreenBar("Edit", onCancel, height = 52.dp) {
-            AppIconButton(onClick = {
-                haptics.tap(); turns = 0; flipH = false; flipV = false; enhance = false; plain = false; ratio = 0
+            AppIconButton(onClick = { haptics.tap(); undoLast() }, enabled = undo.isNotEmpty()) {
+                Icon(IconUndo, "Undo", tint = if (undo.isNotEmpty()) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f), modifier = Modifier.size(22.dp))
+            }
+            AppTextButton(onClick = {
+                haptics.tap(); snap(); turns = 0; flipH = false; flipV = false; enhance = false; plain = false; ratio = 0
                 sel = Rect(0.1f, 0.1f, 0.9f, 0.9f)
-            }) { Icon(IconUndo, "Reset", tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            }) { Text("Reset", color = cs.onSurfaceVariant, fontSize = 15.sp) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             var grab by remember { mutableStateOf(Grab.NONE) }
@@ -186,7 +197,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                                 s.contains(p) -> Grab.MOVE
                                 else -> Grab.NONE
                             }
-                            if (grab != Grab.NONE) haptics.tick()
+                            if (grab != Grab.NONE) { haptics.tick(); snap() }
                         },
                         onDragEnd = { if (grab != Grab.NONE) haptics.tick(); grab = Grab.NONE },
                         onDragCancel = { grab = Grab.NONE },
@@ -256,19 +267,19 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
             Ratios.forEachIndexed { i, (label, _) ->
                 val on = i == ratio
                 Box(
-                    Modifier.height(34.dp).clip(CircleShape)
+                    Modifier.height(42.dp).clip(CircleShape)
                         .then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, line, CircleShape))
-                        .clickable(onClickLabel = label) { haptics.tick(); ratio = i; applyRatio() }.padding(horizontal = 14.dp),
+                        .clickable(onClickLabel = label) { haptics.tick(); snap(); ratio = i; applyRatio() }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(label, color = if (on) cs.surface else cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
             }
         }
         // Tools.
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
-            EditTool(IconRotate, "Rotate", Modifier.weight(1f)) { haptics.tap(); turns = (turns + 1) % 4; sel = rotateSel(sel) }
-            EditTool(IconFlipH, "Flip", Modifier.weight(1f)) { haptics.tap(); flipH = !flipH; sel = Rect(1f - sel.right, sel.top, 1f - sel.left, sel.bottom) }
-            EditTool(IconFlipV, "Flip up", Modifier.weight(1f)) { haptics.tap(); flipV = !flipV; sel = Rect(sel.left, 1f - sel.bottom, sel.right, 1f - sel.top) }
-            EditTool(IconWand, "Enhance", Modifier.weight(1f), on = enhance) { haptics.tap(); enhance = !enhance }
+            EditTool(IconRotate, "Rotate", Modifier.weight(1f)) { haptics.tap(); snap(); turns = (turns + 1) % 4; sel = rotateSel(sel) }
+            EditTool(IconFlipH, "Flip", Modifier.weight(1f)) { haptics.tap(); snap(); flipH = !flipH; sel = Rect(1f - sel.right, sel.top, 1f - sel.left, sel.bottom) }
+            EditTool(IconFlipV, "Flip up", Modifier.weight(1f)) { haptics.tap(); snap(); flipV = !flipV; sel = Rect(sel.left, 1f - sel.bottom, sel.right, 1f - sel.top) }
+            EditTool(IconWand, "Enhance", Modifier.weight(1f), on = enhance) { haptics.tap(); snap(); enhance = !enhance }
         }
         // Snap the frame to an object the phone found.
         if (found.isNotEmpty()) {
@@ -277,9 +288,9 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                 found.forEachIndexed { i, o ->
                     val thumb = remember(work, o) { runCatching { cropTo(work, o.box, 0.02f).asImageBitmap() }.getOrNull() }
                     Row(
-                        Modifier.height(40.dp).clip(CircleShape).border(1.dp, line, CircleShape)
+                        Modifier.height(48.dp).clip(CircleShape).border(1.dp, line, CircleShape)
                             .clickable(onClickLabel = "Frame ${o.label ?: "object ${i + 1}"}") {
-                                haptics.tick()
+                                haptics.tick(); snap()
                                 val b = o.box
                                 val m = 0.03f
                                 sel = Rect((b.left - m).coerceAtLeast(0f), (b.top - m).coerceAtLeast(0f), (b.right + m).coerceAtMost(1f), (b.bottom + m).coerceAtMost(1f))
@@ -299,7 +310,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
             Switch(
                 checked = plain,
                 onCheckedChange = { on ->
-                    haptics.tick()
+                    haptics.tick(); snap()
                     if (!on) { plain = false; return@Switch }
                     if (cutout != null) { plain = true; return@Switch }
                     cutting = true
@@ -335,9 +346,9 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
 @Composable
 private fun EditTool(icon: ImageVector, label: String, modifier: Modifier, on: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).clickable(onClickLabel = label, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).clickable(onClickLabel = label, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(48.dp).clip(CircleShape).then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, cs.outlineVariant, CircleShape)),
+            Modifier.size(52.dp).clip(CircleShape).then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, cs.outlineVariant, CircleShape)),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(20.dp)) }
         Text(label, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
@@ -417,3 +428,6 @@ private suspend fun cutOut(src: Bitmap): Bitmap? = kotlinx.coroutines.suspendCan
             .addOnFailureListener { if (cont.isActive) cont.resume(null) }
     }.onFailure { if (cont.isActive) cont.resume(null) }
 }
+
+/** One step of the editor, for Undo. */
+private data class EditSnap(val turns: Int, val flipH: Boolean, val flipV: Boolean, val enhance: Boolean, val plain: Boolean, val sel: Rect, val ratio: Int)

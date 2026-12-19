@@ -59,6 +59,25 @@ import androidx.compose.ui.unit.sp
 
 private enum class SettingsPage(val title: String) { MAIN("Settings"), APPEARANCE("Appearance"), SEARCHING("Searching"), ENGINES("Search engines"), PRIVACY("Privacy"), APP("App") }
 
+/** What "Search settings" can find: the setting's name, its page, and other words people may type. */
+private val SettingsIndex = listOf(
+    Triple("Color mode", SettingsPage.APPEARANCE, listOf("theme", "dark", "light", "system", "night")),
+    Triple("Translate pages into", SettingsPage.APPEARANCE, listOf("language", "arabic", "french", "english", "translate")),
+    Triple("+ menu animation", SettingsPage.APPEARANCE, listOf("plus", "menu", "animation", "sheet")),
+    Triple("Results page", SettingsPage.APPEARANCE, listOf("layout", "full screen", "compare", "dock", "cards", "thumb")),
+    Triple("SafeSearch", SettingsPage.SEARCHING, listOf("explicit", "adult", "filter", "strict", "nsfw", "safe")),
+    Triple("Native results", SettingsPage.SEARCHING, listOf("list", "beta", "own results")),
+    Triple("Results layout", SettingsPage.SEARCHING, listOf("masonry", "grid", "summary", "compare list", "by site")),
+    Triple("Start uploading right away", SettingsPage.SEARCHING, listOf("upload", "faster", "instant")),
+    Triple("Opens first", SettingsPage.ENGINES, listOf("default engine", "first tab", "google", "bing", "yandex")),
+    Triple("Engines on/off and order", SettingsPage.ENGINES, listOf("hide", "show", "order", "reorder", "google", "bing", "yandex")),
+    Triple("App lock", SettingsPage.PRIVACY, listOf("lock", "fingerprint", "face", "pin", "password", "biometric")),
+    Triple("Incognito", SettingsPage.PRIVACY, listOf("private", "history off", "ghost")),
+    Triple("Photo privacy", SettingsPage.PRIVACY, listOf("location", "exif", "metadata")),
+    Triple("Haptic feedback", SettingsPage.APP, listOf("vibration", "vibrate", "haptics")),
+    Triple("Show welcome screens again", SettingsPage.APP, listOf("onboarding", "intro", "tutorial")),
+)
+
 /**
  * Settings laid out like the Claude app: a big "Settings" title, groups of rows with an icon each,
  * and every group opening its own page with a round back button.
@@ -68,6 +87,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    var find by rememberSaveable { mutableStateOf("") }
     var order by remember { mutableStateOf(prefs.order) }
     var appLock by remember { mutableStateOf(prefs.appLock) }
     var hidden by remember { mutableStateOf(prefs.hidden) }
@@ -109,7 +129,17 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             Column(Modifier.fillMaxSize().verticalScroll(if (p == SettingsPage.MAIN) scroll else rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
                 when (p) {
                     SettingsPage.MAIN -> {
-                        Text("Settings", color = cs.onSurface, fontSize = 30.sp, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 18.dp))
+                        Text("Settings", color = cs.onSurface, fontSize = 30.sp, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
+                        // Search settings, like Claude's: type and jump straight to the right page.
+                        ListSearch(find, { find = it }, "Search settings")
+                        Spacer(Modifier.height(10.dp))
+                        if (find.isNotBlank()) {
+                            val q = find.trim().lowercase()
+                            val hits = SettingsIndex.filter { (title, _, words) -> title.lowercase().contains(q) || words.any { it.contains(q) } }
+                            if (hits.isEmpty()) Text("No settings match \u201c${find.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(8.dp))
+                            else Group { hits.forEach { (title, target, _) -> NavRow(null, title, target.title) { find = ""; page = target } } }
+                            return@Column
+                        }
                         Group {
                             NavRow(LineIcons.Palette, "Appearance", Palette.mode.label) { page = SettingsPage.APPEARANCE }
                             NavRow(LineIcons.Search, "Searching", if (native) "Native results on" else null) { page = SettingsPage.SEARCHING }

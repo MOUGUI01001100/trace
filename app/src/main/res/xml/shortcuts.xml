@@ -30,4 +30,10 @@
             android:targetClass="com.lahcen.trace.MainActivity"
             android:targetPackage="com.lahcen.trace" />
     </shortcut>
+    <!-- "Search with Trace" in the top row of the Android share menu (direct share). -->
+    <share-target android:targetClass="com.lahcen.trace.MainActivity">
+        <data android:mimeType="image/*" />
+        <data android:mimeType="text/plain" />
+        <category android:name="com.lahcen.trace.SHARE_TARGET" />
+    </share-target>
 </shortcuts>

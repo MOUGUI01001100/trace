@@ -343,3 +343,36 @@ fun ClaudeSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Uni
         }
     }
 }
+
+/** One-time tips: each shows until you close it or use the feature once (Tips.done). */
+object Tips {
+    private val doneKeys = androidx.compose.runtime.mutableStateListOf<String>()
+    private var sp: android.content.SharedPreferences? = null
+    fun init(ctx: android.content.Context) { if (sp == null) sp = ctx.getSharedPreferences("tips", 0) }
+    fun seen(key: String) = key in doneKeys || sp?.getBoolean(key, false) == true
+    fun done(key: String) { if (key !in doneKeys) doneKeys.add(key); sp?.edit()?.putBoolean(key, true)?.apply() }
+}
+
+/** A small tip pill with an ✕ (Claude style). Hidden for good once closed or once the feature is used. */
+@Composable
+fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    remember { Tips.init(ctx); 0 }
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.animation.AnimatedVisibility(
+        !Tips.seen(key), modifier,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClaudeBlue.copy(alpha = 0.14f)).padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Info, null, tint = ClaudeBlue, modifier = Modifier.size(18.dp))
+            Text(text, color = cs.onSurface, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp))
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close tip") { Tips.done(key) }, contentAlignment = Alignment.Center) {
+                Icon(LineIcons.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}

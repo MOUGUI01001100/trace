@@ -184,6 +184,21 @@ object Store {
         saveFavorites()
     }
 
+    /** Move a saved page into another collection (a new name makes a new collection). */
+    fun moveFavorite(id: String, collection: String) {
+        val i = favorites.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
+        val f = favorites[i]
+        favorites[i] = Favorite(f.id, f.time, f.title, f.url, f.engine, collection.trim().ifEmpty { "Saved" }, f.thumbPath)
+        saveFavorites()
+    }
+
+    /** Rename a whole collection. */
+    fun renameCollection(old: String, new: String) {
+        val n = new.trim().ifEmpty { return }
+        favorites.forEachIndexed { i, f -> if (f.collection == old) favorites[i] = Favorite(f.id, f.time, f.title, f.url, f.engine, n, f.thumbPath) }
+        saveFavorites()
+    }
+
     fun takeFavorite(id: String): Pair<Int, Favorite>? {
         val i = favorites.indexOfFirst { it.id == id }
         if (i < 0) return null

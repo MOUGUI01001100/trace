@@ -1,4 +1,6 @@
 package com.lahcen.trace
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.combinedClickable
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -119,7 +121,12 @@ fun NativeResultsView(
                 AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
             }
         }
+        // First-time tip, then the results. Long-press any result for a quick preview.
+        if (!shown.isNullOrEmpty()) Tip("preview", "Long-press a result to preview it", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        var preview by remember { mutableStateOf<NativeItem?>(null) }
+        preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
             if (!shown.isNullOrEmpty()) when (Palette.nativeLayout) {
                 NativeLayouts.BEST -> BestFirst(shown, ua, onOpenItem, onFail)
                 NativeLayouts.BY_SITE -> BySite(shown, ua, onOpenItem, onFail)
@@ -127,6 +134,7 @@ fun NativeResultsView(
                 NativeLayouts.ONE -> OneAtATime(shown, ua, onOpenItem, onFail)
                 NativeLayouts.SUMMARY -> SmartSummary(shown, ua, guess, onOpenItem, onFail)
                 else -> Masonry(shown, ua, onOpenItem, onFail)
+            }
             }
         }
     }
@@ -208,7 +216,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
     ) {
         items(items.size, key = { items[it].href + items[it].img }) { i ->
             val it = items[i]
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Open ${it.site}") { haptics.tap(); open(it) }) {
+            Column(Modifier.clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true)
                 Column(Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)) { Title(it); Spacer(Modifier.height(3.dp)); SiteLine(it) }
             }
@@ -225,7 +233,7 @@ private fun BestFirst(items: List<NativeItem>, ua: String, open: (NativeItem) ->
     val top = items.first()
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "top") {
-            Column(Modifier.clip(RoundedCornerShape(20.dp)).background(ClaudeRow).clickable { haptics.tap(); open(top) }) {
+            Column(Modifier.clip(RoundedCornerShape(20.dp)).background(ClaudeRow).tapOrPreview(top, open)) {
                 Box {
                     Thumb(top, ua, onFail, Modifier.fillMaxWidth().aspectRatio(4f / 3f), corner = 0)
                     Text("Best match", color = Color(0xFF8AB4F8), fontSize = 12.sp, fontWeight = FontWeight.Medium,
@@ -252,7 +260,7 @@ private fun ResultRow(it: NativeItem, ua: String, open: (NativeItem) -> Unit, on
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { haptics.tap(); open(it) }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Thumb(it, ua, onFail, Modifier.size(64.dp), corner = 12)
@@ -288,7 +296,7 @@ private fun BySite(items: List<NativeItem>, ua: String, open: (NativeItem) -> Un
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(list, key = { it.href + it.img }) { it ->
-                        Box(Modifier.clickable { haptics.tap(); open(it) }) { Thumb(it, ua, onFail, Modifier.size(78.dp), corner = 12) }
+                        Box(Modifier.tapOrPreview(it, open)) { Thumb(it, ua, onFail, Modifier.size(78.dp), corner = 12) }
                     }
                 }
             }
@@ -332,7 +340,7 @@ private fun OneAtATime(items: List<NativeItem>, ua: String, open: (NativeItem) -
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 12.dp) { p ->
             val it = items[p]
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().clickable { haptics.tap(); open(it) }) {
+                Box(Modifier.weight(1f).fillMaxWidth().tapOrPreview(it, open)) {
                     Thumb(it, ua, onFail, Modifier.fillMaxSize(), fit = true, corner = 20)
                     Text("${p + 1} / ${items.size}", color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).clip(CircleShape).background(Color(0x991A1A1A)).padding(horizontal = 9.dp, vertical = 3.dp))
@@ -408,10 +416,51 @@ private fun SmartSummary(items: List<NativeItem>, ua: String, guess: String?, op
             EmptyState("Nothing here", "Try All, or another section.", LineIcons.Search, fill = false)
         }
         items(list, key = { it.href + it.img }) { it ->
-            Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable { haptics.tap(); open(it) }) {
+            Column(Modifier.clip(RoundedCornerShape(12.dp)).tapOrPreview(it, open)) {
                 Thumb(it, ua, onFail, Modifier.fillMaxWidth().aspectRatio(1f), priceTag = true, corner = 12)
                 Text(it.site.ifBlank { it.title }.removeSuffix(".com"), color = cs.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 2.dp))
             }
+        }
+    }
+}
+
+/** Long-press on a result: who to tell (set by NativeResultsView). */
+private val LocalItemPreview = androidx.compose.runtime.staticCompositionLocalOf<(NativeItem) -> Unit> { {} }
+
+/** Tap opens the result; long-press shows the quick preview. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit): Modifier {
+    val haptics = rememberHaptics()
+    val pv = LocalItemPreview.current
+    return this.combinedClickable(
+        onClickLabel = "Open ${item.site}", onClick = { haptics.tap(); open(item) },
+        onLongClickLabel = "Preview", onLongClick = { haptics.longPress(); Tips.done("preview"); pv(item) },
+    )
+}
+
+/** Quick preview: the big picture, title, site and price, with Open · Copy link · Share. */
+@Composable
+private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open: (NativeItem) -> Unit) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        val grow = remember { androidx.compose.animation.core.Animatable(0.9f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { grow.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 600f)) }
+        Column(
+            Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }.padding(horizontal = 20.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp)).background(DialogBg).padding(12.dp),
+        ) {
+            Thumb(it, ua, {}, Modifier.fillMaxWidth().height(300.dp), fit = true, corner = 20)
+            Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp)) {
+                Title(it, lines = 3, size = 17); Spacer(Modifier.height(4.dp)); SiteLine(it, withPrice = true)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ClaudeButton("Copy link", { haptics.tap(); copyLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
+                ClaudeButton("Share", { haptics.tap(); shareLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
+            }
+            ClaudeButton("Open", { haptics.tap(); onDismiss(); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
         }
     }
 }
