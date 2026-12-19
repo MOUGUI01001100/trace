@@ -66,6 +66,11 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putBoolean("wallpaper", value).apply()
 
     /** Glass styles: which "+" menu design (0–11). */
+    /** Native results layout (NativeLayouts.names). */
+    var nativeLayout: Int
+        get() = sp.getInt("nativeLayout", 0)
+        set(value) { sp.edit().putInt("nativeLayout", value).apply(); Palette.nativeLayout = value }
+
     /** How the home "+" menu opens (PlusStyles.names). */
     var plusStyle: Int
         get() = sp.getInt("plusStyle", 0)

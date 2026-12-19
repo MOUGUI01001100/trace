@@ -126,10 +126,10 @@ fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
     }.onFailure { done(emptyList()) }
 }
 
-private val thumbCache = LruCache<String, ImageBitmap>(80)
+internal val thumbCache = LruCache<String, ImageBitmap>(80)
 
 /** A small picture from a web address or a data: URI, shrunk for the grid (WebP and AVIF too). */
-private suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCache.get(src) ?: withContext(Dispatchers.IO) {
+internal suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCache.get(src) ?: withContext(Dispatchers.IO) {
     runCatching {
         val bytes = if (src.startsWith("data:")) {
             Base64.decode(src.substringAfter("base64,", ""), Base64.DEFAULT)
@@ -158,77 +158,6 @@ private suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCach
         }
         bmp.asImageBitmap().also { thumbCache.put(src, it) }
     }.getOrNull()
-}
-
-/**
- * The native results list for one engine: a short header with "Open full page", then a 2-column grid of
- * pictures with their title and site. Tapping one opens that page (in the engine's page view).
- */
-@Composable
-fun NativeResultsView(
-    engine: Engine, list: List<NativeItem>?, ua: String, onOpenFull: () -> Unit, onOpenItem: (NativeItem) -> Unit,
-    sections: List<String> = emptyList(), section: Int = 0, onSection: (Int) -> Unit = {},
-) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
-    // Results whose picture can't be loaded are left out, so the grid has no empty grey tiles.
-    val failed = androidx.compose.runtime.remember(list) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
-    // V2 filters: All · Shopping (has a price) · Sites (pages on other websites).
-    // Concept 1: the engine's own sections as chips (Google: All · Exact matches · Visual matches…),
-    // then Shopping, which keeps only results with a price.
-    val loaded = list?.filter { failed[it.img] != true }
-    val shown = loaded
-    Box(Modifier.fillMaxSize().background(cs.surface)) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(span = { GridItemSpan(2) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        when {
-                            shown == null -> "Reading ${engine.title} results…"
-                            shown.isEmpty() -> "Couldn't read ${engine.title} here"
-                            else -> "${shown.size} result${if (shown.size == 1) "" else "s"} from ${engine.title}"
-                        },
-                        color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        Modifier.height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
-                            .clickable(onClickLabel = "Open full page") { haptics.tap(); onOpenFull() }.padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("Open full page", color = cs.onSurface, fontSize = 14.sp) }
-                }
-            }
-            if (sections.isNotEmpty()) item(span = { GridItemSpan(2) }) {
-                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sections.forEachIndexed { i, label ->
-                        AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
-                    }
-                }
-            }
-            if (shown != null) items(shown, key = { it.href }) { it ->
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${it.site}") { haptics.tap(); onOpenItem(it) }) {
-                    val bmp by produceState<ImageBitmap?>(null, it.img) { value = loadThumb(it.img, ua); if (value == null) failed[it.img] = true }
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh)) {
-                        bmp?.let { b -> Image(b, it.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                        if (it.price.isNotBlank()) Text(
-                            it.price, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CircleShape)
-                                .background(Color(0xCC1A1A1A)).padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
-                    }
-                    if (it.title.isNotBlank()) Text(
-                        it.title, color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp),
-                    )
-                    if (it.site.isNotBlank()) Text(it.site, color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
-                }
-            }
-        }
-    }
 }
 
 /**
