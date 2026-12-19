@@ -403,23 +403,34 @@ object IncognitoWeb {
  */
 private const val LENS_BOX_JS = """(function(){
   var H=window.innerHeight,W=window.innerWidth;
-  function big(r){return r.width>120&&r.height>120&&r.top<H*0.75&&r.bottom>0&&r.width<W*0.99;}
-  // The photo: the largest picture (img or canvas) near the top; a block with a background picture only if there's none.
-  var pics=[].slice.call(document.querySelectorAll('img,canvas')).map(function(e){return {e:e,r:e.getBoundingClientRect()}}).filter(function(o){return big(o.r)});
-  if(!pics.length)pics=[].slice.call(document.querySelectorAll('div')).filter(function(e){var b=getComputedStyle(e).backgroundImage;return b&&b.indexOf('url(')>=0}).map(function(e){return {e:e,r:e.getBoundingClientRect()}}).filter(function(o){return big(o.r)});
+  // Where a picture's pixels really are: an <img> shown "fitted" (object-fit: contain) inside a wider frame
+  // only fills part of its own rectangle.
+  function content(e){
+    var r=e.getBoundingClientRect(),nw=e.naturalWidth||e.width,nh=e.naturalHeight||e.height;
+    if(!nw||!nh)return r;
+    var fit=getComputedStyle(e).objectFit;
+    if(fit!='contain'&&fit!='scale-down'&&Math.abs(r.width/r.height-nw/nh)<0.02)return r;
+    if(fit!='contain'&&fit!='scale-down')return r;
+    var k=Math.min(r.width/nw,r.height/nh),w=nw*k,h=nh*k;
+    return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h,right:r.left+(r.width+w)/2,bottom:r.top+(r.height+h)/2};
+  }
+  function big(r){return r.width>120&&r.height>120&&r.top<H*0.75&&r.bottom>0;}
+  var pics=[].slice.call(document.querySelectorAll('img,canvas')).map(function(e){return {e:e,r:content(e)}}).filter(function(o){return big(o.r)});
   if(!pics.length)return JSON.stringify({vw:W,why:'no photo'});
   pics.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
-  var im=pics[0].r,A=im.width*im.height,best=null,bA=0,n=0;
-  // The box: the largest positioned element lying on the photo, between 1% and 90% of its area.
-  [].slice.call(document.querySelectorAll('div,span,svg')).forEach(function(e){
-    var s=getComputedStyle(e);if(s.position!='absolute'&&s.position!='fixed')return;
+  var ph=pics[0],im=ph.r,A=im.width*im.height,best=null,bA=0,n=0;
+  // The box: the largest element on the photo between 1% and 90% of its area: Lens's frame, or the bright
+  // cut-out of the selected part that Lens lays over the photo.
+  [].slice.call(document.querySelectorAll('div,span,svg,img,canvas')).forEach(function(e){
+    if(e===ph.e)return;
+    var s=getComputedStyle(e);if(e.tagName!='IMG'&&e.tagName!='CANVAS'&&s.position!='absolute'&&s.position!='fixed')return;
     var r=e.getBoundingClientRect();
     if(r.width<30||r.height<30)return;
     if(r.left<im.left-8||r.top<im.top-8||r.right>im.right+8||r.bottom>im.bottom+8)return;
     var a=r.width*r.height;if(a<A*0.01||a>A*0.9)return;
     n++;if(a>bA){bA=a;best=r;}
   });
-  var o={vw:W,il:im.left,it:im.top,ir:im.right,ib:im.bottom,tag:pics[0].e.tagName,n:n,pw:Math.round(im.width),ph:Math.round(im.height)};
+  var o={vw:W,il:im.left,it:im.top,ir:im.right,ib:im.bottom,tag:ph.e.tagName,n:n,pw:Math.round(im.width),ph:Math.round(im.height)};
   if(best){o.bl=best.left;o.bt=best.top;o.br=best.right;o.bb=best.bottom;}
   return JSON.stringify(o);
 })()"""
