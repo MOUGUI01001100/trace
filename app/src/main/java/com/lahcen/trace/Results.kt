@@ -555,6 +555,9 @@ fun ResultsScreen(
         }
     }
 
+    // On an engine's full page the switch sits in its own row under the page, so it never covers the
+    // engine's own bottom bar (Google Lens has one); over Trace's list it floats.
+    val docked = engines.size > 1 && isFull(engine) && !showAll
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
@@ -577,9 +580,6 @@ fun ResultsScreen(
         ProgressLine()
         if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
-        // On an engine's full page the switch sits in its own row under the page, so it never covers the
-        // engine's own bottom bar (Google Lens has one); over Trace's list it floats.
-        val docked = engines.size > 1 && isFull(engine) && !showAll
         Box(Modifier.weight(1f).fillMaxWidth()) {
         // Swipe left/right between engines. Every page is kept alive, so all engines load at once.
         HorizontalPager(
