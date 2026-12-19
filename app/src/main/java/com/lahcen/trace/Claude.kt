@@ -217,9 +217,9 @@ fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: 
 // ---- Parts matched to the Claude app tour (Dec 2026) ----
 
 /** Claude's grey for round top-bar buttons and filled rows. */
-val ClaudeFill: Color get() = if (Palette.dark) Color(0xFF2A2A2A) else Color(0xFFE9E7E0)
+val ClaudeFill: Color get() = if (Store.incognito) Color(0xFF1A1A1A) else if (Palette.dark) Color(0xFF2A2A2A) else Color(0xFFE9E7E0)
 /** Settings rows: a slightly lighter card on the page. */
-val ClaudeRow: Color get() = if (Palette.dark) Color(0xFF232323) else Color(0xFFF1EFE9)
+val ClaudeRow: Color get() = if (Store.incognito) Color(0xFF141414) else if (Palette.dark) Color(0xFF232323) else Color(0xFFF1EFE9)
 /** Claude's switch blue. */
 val ClaudeBlue: Color get() = if (Palette.dark) Color(0xFF3B82F6) else Color(0xFF2F6FD6)
 

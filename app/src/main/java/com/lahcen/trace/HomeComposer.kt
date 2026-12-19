@@ -146,6 +146,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
     ) {
         Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
+            if (Store.incognito) IncognitoBanner()
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
                 RoundIconButton(LineIcons.Menu, "Menu", { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
@@ -160,7 +161,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 val ctx2 = LocalContext.current
                 val on = Store.incognito
                 val hap = rememberHaptics()
-                Box(
+                if (!on) Box(
                     Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(if (on) cs.onSurface else ClaudeFill)
                         .clickable(onClickLabel = if (on) "Turn off incognito" else "Incognito") {
                             hap.tick(); Prefs(ctx2).incognito = !on
@@ -681,5 +682,33 @@ private fun SourceRow(icon: ImageVector, title: String, sub: String, highlight: 
             Text(sub, color = cs.onSurfaceVariant, fontSize = 13.sp)
         }
         Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant)
+    }
+}
+
+/**
+ * Incognito (concept A): an edge-to-edge strip at the top of home — how many searches weren't saved,
+ * and a Turn off pill. The rest of the app is pure black while it's on.
+ */
+@Composable
+private fun IncognitoBanner() {
+    val ctx = LocalContext.current
+    val haptics = rememberHaptics()
+    val violet = Color(0xFFC9C0FF)
+    val n = Store.incognitoCount
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFF1E1A2E)).padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LineIcons.Incognito, null, tint = violet, modifier = Modifier.size(18.dp))
+        Text(
+            when (n) { 0 -> "Incognito · searches aren't saved"; 1 -> "Incognito · 1 search not saved"; else -> "Incognito · $n searches not saved" },
+            color = violet, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp),
+        )
+        Box(
+            Modifier.height(32.dp).clip(CircleShape).background(Color(0xFF2E2747))
+                .clickable(onClickLabel = "Turn off incognito") { haptics.tick(); Prefs(ctx).incognito = false }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("Turn off", color = violet, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
     }
 }
