@@ -193,8 +193,7 @@ fun ResultsScreen(
         start(wv, e, query, webScope, upload)
     }
 
-    // Native results (beta): what was read from each engine's page, and whether its full page is showing.
-    val nativeOn = remember { prefs.nativeResults }
+    // Trace's own results list: what was read from each engine's page, and whether its full page is showing.
     val native = cached.native
     // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
     val fullPage = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Boolean>() }
@@ -208,7 +207,7 @@ fun ResultsScreen(
     val lastSig = remember(query) { HashMap<Engine, String?>() }
     fun readNative(e: Engine, replace: Boolean = false) {
         // Never read (or scroll) a page you're looking at: on the full page the reader made it shake.
-        if (!nativeOn || isFull(e)) return
+        if (isFull(e)) return
         uiScope.launch {
             // After switching section, wait for the page to change, then take each read as it comes.
             if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
@@ -292,7 +291,7 @@ fun ResultsScreen(
         SwipeRefreshLayout(ctx).apply {
             // Pull-to-refresh fights Google's own scrolling (its page scrolls inside, so the WebView always looks
             // "at the top"). Off by default; "Search again" is in the ⋯ menu. features.pullRefresh = true brings it back.
-            isEnabled = Remote.config.feature("pullRefresh", false)
+            isEnabled = Flags.pullRefresh
             setColorSchemeColors(Accent.toArgb())
             setProgressBackgroundColorSchemeColor(Card.toArgb())
             addView(watcher, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -320,7 +319,7 @@ fun ResultsScreen(
 
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
     // Back on Trace's list: read the pages again (nothing was read while the full page was showing).
-    BackHandler(enabled = nativeOn && isFull(engine)) {
+    BackHandler(enabled = isFull(engine)) {
         val wv = views[engine]
         if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() // a site opened from the page: back to the results
         else {
@@ -332,9 +331,9 @@ fun ResultsScreen(
     // Pages of other engines pause once they've loaded and been read (no JavaScript or videos running out of
     // sight); the engine on screen always runs. features.pauseHidden = false keeps every page running.
     LaunchedEffect(pager.currentPage, ready.size, native.size) {
-        if (!Remote.config.feature("pauseHidden", true)) return@LaunchedEffect
+        if (!Flags.pauseHidden) return@LaunchedEffect
         views.forEach { (e, wv) ->
-            val done = e in ready && (!nativeOn || native[e] != null)
+            val done = e in ready && native[e] != null
             runCatching { if (e == engine || !done) wv.onResume() else wv.onPause() }
         }
     }
@@ -372,7 +371,7 @@ fun ResultsScreen(
                             val link = runCatching {
                                 val u = up.get()
                                 when (engine) {
-                                    Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) u.sourcesUrl else u.resultsUrl
+                                    Engine.YANDEX -> if (Flags.mergeSources) u.sourcesUrl else u.resultsUrl
                                     Engine.SOURCES -> u.sourcesUrl
                                     else -> u.imageUrl?.let { engine.linkSearch(it) }
                                 }
@@ -439,7 +438,7 @@ fun ResultsScreen(
         // While Trace's own list covers the page, the engine page is moved far off screen (and its videos paused).
         // Hiding it in place wasn't enough: the WebView can draw on its own layer above the app, so the full page
         // suddenly covered the list while it was being read. Off screen, it keeps its size, so reading still works.
-        val coverList = nativeOn && !isFull(e)
+        val coverList = !isFull(e)
         AndroidView(
             factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
             update = { h ->
@@ -451,10 +450,9 @@ fun ResultsScreen(
         )
         // Hide only the upload step; the engine's page shows as soon as it starts drawing.
         if (e !in ready && (progress[e] ?: 0) < 10 && currentUrl(views[e]) == null) {
-            if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
-            else ResultsSkeleton(e.title)
+            ResultsSkeleton(e.title)
         }
-        if (nativeOn && !isFull(e)) {
+        if (!isFull(e)) {
             val ua = remember { browserUserAgent(ctx) }
             NativeResultsView(
                 e, native[e], ua,
@@ -500,7 +498,7 @@ fun ResultsScreen(
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = engines.size,
-            userScrollEnabled = Remote.config.feature("swipeTabs"),
+            userScrollEnabled = Flags.swipeTabs,
             key = { engines[it].name },
             modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
         ) { page ->
@@ -621,12 +619,7 @@ private fun SummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     l.forEach { label ->
-                        if (IsIos) AppChip(false, { onLabel(label) }, label) else AssistChip(
-                            onClick = { onLabel(label) },
-                            label = { Text(label, fontSize = 13.sp) },
-                            colors = AssistChipDefaults.assistChipColors(labelColor = Ink),
-                            border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = Line),
-                        )
+                        AppChip(false, { onLabel(label) }, label)
                     }
                 }
             }
@@ -701,7 +694,7 @@ private fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, uploa
                             ?: throw IllegalStateException("No public copy of the photo to search")
                         Upload.YANDEX_SOURCES -> up.sourcesUrl
                         // Yandex opens on "Sites" (where the picture appears); its own switch still has Similar images.
-                        else -> if (Remote.config.feature("mergeSources", true)) up.sourcesUrl else up.resultsUrl
+                        else -> if (Flags.mergeSources) up.sourcesUrl else up.resultsUrl
                     }
                     runCatching { wv.loadUrl(url) }
                 } catch (ex: CancellationException) {
@@ -853,7 +846,7 @@ private class SwipeWatcher(ctx: Context, private val wv: WebView, private val on
     private var multi = false
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (Remote.config.feature("swipeEngines", true)) watch(ev)
+        if (Flags.swipeEngines) watch(ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -942,7 +935,7 @@ fun applySafeSearchCookies() {
     val level = Palette.safeSearch
     val family = when (level) { 0 -> 2; 1 -> 1; else -> 0 }
     val exp = 2147483647L
-    if (Remote.config.feature("yandexFamilyCookie", true)) for (d in listOf("yandex.com", "yandex.ru", "ya.ru")) {
+    if (Flags.yandexFamilyCookie) for (d in listOf("yandex.com", "yandex.ru", "ya.ru")) {
         cm.setCookie("https://$d", "yp=$exp.sp.family:$family; Domain=.$d; Path=/; Secure")
     }
     val adlt = when (level) { 0 -> "STRICT"; 1 -> "DEMOTE"; else -> "OFF" }

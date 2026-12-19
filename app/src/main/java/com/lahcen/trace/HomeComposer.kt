@@ -169,7 +169,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                     if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
-                if (Remote.config.feature("newSearchButton", false) && s.query != null) {
+                if (Flags.newSearchButton && s.query != null) {
                     RoundIconButton(LineIcons.Plus, "New search", { act.clear() }, Modifier.padding(end = 8.dp))
                 }
                 IncognitoPill()
@@ -209,7 +209,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
 /** Concept 3: the camera opens inside the bottom bar instead of full screen (features.inlineCamera = false for the old way). */
 object Finder {
     var open by mutableStateOf(false)
-    fun camera(act: HomeActions) { if (Remote.config.feature("inlineCamera", true)) open = true else act.camera() }
+    fun camera(act: HomeActions) { if (Flags.inlineCamera) open = true else act.camera() }
 }
 
 @Composable

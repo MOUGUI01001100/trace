@@ -88,9 +88,9 @@ fun PhotoPanel(
     ) {
         val photo = s.photo
         when {
-            s.busy && Pixel -> Box(Modifier.fillMaxWidth().height(minHeight), contentAlignment = Alignment.Center) { MorphLoader(size = 56.dp) }
+            s.busy -> Box(Modifier.fillMaxWidth().height(minHeight), contentAlignment = Alignment.Center) { MorphLoader(size = 56.dp) }
             s.busy -> Shimmer(Modifier.fillMaxWidth().height(minHeight), shape)
-            photo != null -> PhotoWithDots(photo, s.found, s.highlight, onClearHighlight = act.clearHighlight, circle = rc.feature("circleToSearch")) { box ->
+            photo != null -> PhotoWithDots(photo, s.found, s.highlight, onClearHighlight = act.clearHighlight, circle = Flags.circleToSearch) { box ->
                 haptics.success(); act.searchObject(box)
             }
             s.query is Query.Link -> Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -167,7 +167,7 @@ fun LinkDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
     AppDialog(
         onDismiss = onDismiss, title = "Search an image link", confirm = "Search",
         onConfirm = { if (link.isNotBlank()) onSearch(link) }, confirmEnabled = link.isNotBlank(),
-        message = if (IsIos) "Paste the address of a picture." else null,
+        message = null,
     ) {
         AppTextField(
             link, { link = it }, placeholder = "https://…",

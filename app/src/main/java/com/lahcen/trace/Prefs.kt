@@ -41,7 +41,6 @@ class Prefs(ctx: Context) {
     /** The chosen app style; until the user picks one, the remote default (else One big button). */
     var appStyle: AppStyle
         get() = AppStyle.byName(sp.getString("style", null))
-            ?: AppStyle.byName(Remote.config.defaultStyle)
             ?: AppStyle.TRACE
         set(value) = sp.edit().putString("style", value.name).apply()
 
@@ -61,39 +60,17 @@ class Prefs(ctx: Context) {
         get() = ThemeMode.entries.firstOrNull { it.name == sp.getString("theme", null) } ?: ThemeMode.SYSTEM
         set(value) = sp.edit().putString("theme", value.name).apply()
 
-    var wallpaperColors: Boolean
-        get() = sp.getBoolean("wallpaper", true)
-        set(value) = sp.edit().putBoolean("wallpaper", value).apply()
-
-    /** Glass styles: which "+" menu design (0–11). */
     /** SafeSearch for all engines: 0 Strict, 1 Moderate, 2 Off. */
     var safeSearch: Int
         get() = sp.getInt("safeSearch", 1)
         set(value) { sp.edit().putInt("safeSearch", value).apply(); Palette.safeSearch = value }
 
-    var plusMenu: Int
-        get() = sp.getInt("plusMenu", 0)
-        set(value) = sp.edit().putInt("plusMenu", value).apply()
-
-    /** Glass styles: hold "+", slide to an option, let go. */
-    var pressSlide: Boolean
-        get() = sp.getBoolean("pressSlide", true)
-        set(value) = sp.edit().putBoolean("pressSlide", value).apply()
-
-    /** Glass look: 0 Clear, 1 Default, 2 Tinted (more opaque, larger menu text). */
-    var glassLook: Int
-        get() = sp.getInt("glassLook", 1)
-        set(value) = sp.edit().putInt("glassLook", value).apply()
-
     /** Start uploading as soon as a photo is chosen, so results appear faster. */
     var instantUpload: Boolean
-        get() = sp.getBoolean("instant", Remote.config.feature("instantUploadDefault", true))
+        get() = sp.getBoolean("instant", Flags.instantUploadDefault)
         set(value) = sp.edit().putBoolean("instant", value).apply()
 
     /** Beta: show results in Trace's own list (read from the engine pages) before the full page. */
-    var nativeResults: Boolean
-        get() = sp.getBoolean("nativeResults", false)
-        set(value) = sp.edit().putBoolean("nativeResults", value).apply()
 
     /** Small vibrations on taps and choices. */
     var haptics: Boolean
@@ -122,7 +99,7 @@ class Prefs(ctx: Context) {
     /** Engines shown as tabs, in the user's order. Never empty. */
     // Sources is the same Yandex search on its "Sites" view; Yandex now opens there, so Sources is merged in
     // (features.mergeSources = false brings the separate tab back).
-    fun visibleEngines(): List<Engine> = order.filter { it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Remote.config.feature("mergeSources", true)) }
+    fun visibleEngines(): List<Engine> = order.filter { it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Flags.mergeSources) }
         .ifEmpty { listOf(Engine.GOOGLE) }
 
     /** The tab to open first: the chosen default if visible, otherwise the first visible one. */

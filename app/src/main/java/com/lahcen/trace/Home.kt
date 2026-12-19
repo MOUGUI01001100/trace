@@ -152,7 +152,6 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
     var linkOpen by remember { mutableStateOf(false) }
     val ui = HomeUi(askLink = { linkOpen = true })
     Box(Modifier.fillMaxSize().background(Bg)) {
-        StyleGlows()
         HomeComposer(s, act, ui)
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })

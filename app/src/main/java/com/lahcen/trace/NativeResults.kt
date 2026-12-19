@@ -58,7 +58,7 @@ import java.net.URL
 class NativeItem(val href: String, val img: String, val title: String, val site: String, val price: String = "")
 
 /**
- * Native results (beta, Settings → "Native results"). The engine pages still load in the background;
+ * Trace's own results list. The engine pages still load in the background;
  * this script reads their result cards (links to other sites that carry a picture) so Trace can show
  * them in its own list. It can be replaced over the air: texts.nativeJs in config/remote.json.
  */
@@ -254,6 +254,6 @@ fun sectionUrl(e: Engine, current: String?, i: Int): String? {
 
 /** The section a tab opens on: Yandex starts on Sites (Sources is merged into it), otherwise Similar images; others on the first. */
 fun defaultSection(e: Engine): Int = when (e) {
-    Engine.YANDEX -> if (Remote.config.feature("mergeSources", true)) 2 else 1
+    Engine.YANDEX -> if (Flags.mergeSources) 2 else 1
     else -> 0
 }

@@ -191,7 +191,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         frame = p
         frameAt = at
         highlight = null
-        found = if (Remote.config.feature("objectDots")) runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5) else emptyList()
+        found = if (Flags.objectDots) runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5) else emptyList()
     }
     // Filmstrip thumbnails, then the clearest moments (sharpest frames, spread out over the video).
     LaunchedEffect(failed, durationMs) {

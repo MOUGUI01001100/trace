@@ -64,7 +64,6 @@ private val SettingsIndex = listOf(
     Triple("Color mode", SettingsPage.APPEARANCE, listOf("theme", "dark", "light", "system", "night")),
     Triple("Translate pages into", SettingsPage.APPEARANCE, listOf("language", "arabic", "french", "english", "translate")),
     Triple("SafeSearch", SettingsPage.SEARCHING, listOf("explicit", "adult", "filter", "strict", "nsfw", "safe")),
-    Triple("Native results", SettingsPage.SEARCHING, listOf("list", "beta", "own results")),
     Triple("Start uploading right away", SettingsPage.SEARCHING, listOf("upload", "faster", "instant")),
     Triple("Opens first", SettingsPage.ENGINES, listOf("default engine", "first tab", "google", "bing", "yandex")),
     Triple("Engines on/off and order", SettingsPage.ENGINES, listOf("hide", "show", "order", "reorder", "google", "bing", "yandex")),
@@ -91,7 +90,6 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     var first by remember { mutableStateOf(prefs.defaultEngine) }
     var lang by remember { mutableStateOf(prefs.translateLang) }
     var instant by remember { mutableStateOf(prefs.instantUpload) }
-    var native by remember { mutableStateOf(prefs.nativeResults) }
     var haptic by remember { mutableStateOf(prefs.haptics) }
     val cs = MaterialTheme.colorScheme
 
@@ -139,7 +137,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                         }
                         Group {
                             NavRow(LineIcons.Palette, "Appearance", Palette.mode.label) { page = SettingsPage.APPEARANCE }
-                            NavRow(LineIcons.Search, "Searching", if (native) "Native results on" else null) { page = SettingsPage.SEARCHING }
+                            NavRow(LineIcons.Search, "Searching", null) { page = SettingsPage.SEARCHING }
                             NavRow(LineIcons.Lens, "Search engines", "${shownEngines.count { it !in hidden }} of ${shownEngines.size}") { page = SettingsPage.ENGINES }
                         }
                         Gap()
@@ -180,9 +178,8 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                         Gap()
                         Group {
                             SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> instant = on; prefs.instantUpload = on }
-                            SwitchRow("Native results (beta)", "Trace's own list first, with prices and filters", native) { on -> native = on; prefs.nativeResults = on }
                         }
-                        Hint("Native results read the engine pages and show them in Trace's own grid. Open full page any time.")
+                        Hint("Results show in Trace's own list. \"Open full page\" shows an engine's own page any time.")
                     }
                     SettingsPage.ENGINES -> {
                         Group {

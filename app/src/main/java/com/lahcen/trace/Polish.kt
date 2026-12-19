@@ -64,14 +64,12 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** A corner radius scaled by the remote "roundness" setting. */
-fun rr(dp: Int): androidx.compose.ui.unit.Dp = (dp * Remote.config.roundness).dp
+/** A corner radius in dp. */
+fun rr(dp: Int): androidx.compose.ui.unit.Dp = dp.dp
 
 /** A label that can be changed over the air (texts in config/remote.json). */
 fun tx(key: String, fallback: String): String = Remote.config.text(key, fallback)
 
-/** A part of the screen that can be switched off over the air (features in config/remote.json). */
-fun on(key: String): Boolean = Remote.config.feature(key, true)
 
 /** A soft light sweeping across (on the main button), like a gentle "ready" hint. */
 @Composable

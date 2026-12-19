@@ -101,24 +101,7 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            val surface = CardSolid
-            val scheme = Palette.pixelScheme ?: if (dark) {
-                darkColorScheme(
-                    primary = Accent, onPrimary = OnAccent,
-                    secondaryContainer = surface, onSecondaryContainer = Ink,
-                    background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted, outline = Line,
-                    surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
-                    inverseSurface = Ink, inverseOnSurface = Bg, inversePrimary = Accent,
-                )
-            } else {
-                lightColorScheme(
-                    primary = Accent, onPrimary = OnAccent,
-                    secondaryContainer = surface, onSecondaryContainer = Ink,
-                    background = Bg, surface = Bg, onSurface = Ink, onSurfaceVariant = Muted, outline = Line,
-                    surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
-                    inverseSurface = Ink, inverseOnSurface = Bg, inversePrimary = Accent,
-                )
-            }
+            val scheme = Palette.pixelScheme
             // The style's font for all text, and its corner radius for dialogs, menus, chips and fields.
             val style = Palette.style
             val typography = remember(style) {
@@ -330,7 +313,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         // Only engines that use the Yandex upload (Yandex itself, and Bing through its copy) need it.
         val needsYandex = listOf(Engine.YANDEX, Engine.BING).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
         if (prefs.instantUpload && needsYandex) Uploads.prefetch(p, browserUserAgent(ctx))
-        if (!Remote.config.feature("objectDots")) return@LaunchedEffect
+        if (!Flags.objectDots) return@LaunchedEffect
         found = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5)
     }
 
@@ -417,7 +400,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     // A new screenshot or copied image: open it straight on "Circle what to search" (features.clipAutoOpen).
     LaunchedEffect(clip.value) {
         val c = clip.value as? ClipOffer.Image ?: return@LaunchedEffect
-        if (!Remote.config.feature("clipAutoOpen", true)) return@LaunchedEffect
+        if (!Flags.clipAutoOpen) return@LaunchedEffect
         // Screenshots show a small card on home instead ("You took a screenshot · Search"), like a copied link.
         if (c.screenshot) { if (stack.lastOrNull() != Screen.Home) home(); return@LaunchedEffect }
         // Coming back to Trace with a fresh screenshot opens it wherever you were (before, it was skipped unless
@@ -592,7 +575,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     // Circling (or tapping a dot) only selects that part; the Search button then searches it.
                     // Set features.circleAutoSearch = true in config/remote.json to search straight away instead.
                     searchObject = { box ->
-                        if (Remote.config.feature("circleAutoSearch", false)) (query as? Query.Photo)?.let { searchRegion(it, box) }
+                        if (Flags.circleAutoSearch) (query as? Query.Photo)?.let { searchRegion(it, box) }
                         else highlight = box
                     },
                     clearHighlight = { highlight = null },
@@ -610,7 +593,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     settings = { push(Screen.Settings) },
                     openHistory = { item -> openHistoryItem(item) },
                     screenshot = { cropAfterPick = true; pickImage() },
-                    captured = { if (Remote.config.feature("cameraSearchNow", false)) searchBitmap(it, popFirst = false) else stageBitmap(it) },
+                    captured = { if (Flags.cameraSearchNow) searchBitmap(it, popFirst = false) else stageBitmap(it) },
                 ),
             )
             is Screen.Results -> {
@@ -642,7 +625,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     }
                 },
             )
-            is Screen.VideoFrame -> if (Remote.config.feature("videoAllInOne", true)) VideoCircleScreen(screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) })
+            is Screen.VideoFrame -> if (Flags.videoAllInOne) VideoCircleScreen(screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) })
                 else VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
             Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
             is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -17,8 +16,6 @@ class Banner(val id: String, val text: String, val url: String?)
 
 /** Everything that can be changed from config/remote.json, without a new APK. */
 class RemoteConfig(
-    val accentDark: Color? = null,
-    val accentLight: Color? = null,
     val texts: Map<String, String> = emptyMap(),
     val engineOrder: List<Engine> = emptyList(),
     val hiddenEngines: Set<Engine> = emptySet(),
@@ -28,19 +25,10 @@ class RemoteConfig(
     val banner: Banner? = null,
     val latestBuild: Int = 0,
     val updateUrl: String? = null,
-    /** App style for people who haven't picked one (an AppStyle name, e.g. GLASS_HUB). */
-    val defaultStyle: String? = null,
-    /** Colour roles, e.g. "peachDark": "#FFB38A", "peachLight": "#B4541F" (peri, peach, mint, lilac, sand, red). */
-    val colors: Map<String, Color> = emptyMap(),
-    /** Bottom bar buttons, left to right: any of "camera", "photos", "more". */
-    val dock: List<String> = emptyList(),
-    /** Which dock button is the big highlighted one. */
-    val dockMain: String? = null,
-    /** Corner roundness: 1.0 = as designed, 0.5 = squarer, 1.5 = rounder. */
-    val roundness: Float = 1f,
 ) {
     fun text(key: String, fallback: String): String = texts[key]?.takeIf { it.isNotBlank() } ?: fallback
-    fun feature(key: String, default: Boolean = true): Boolean = features[key] ?: default
+    /** Read switches through [Flags], which holds every name and its default. */
+    fun feature(key: String, default: Boolean): Boolean = features[key] ?: default
 }
 
 /**
@@ -87,9 +75,6 @@ object Remote {
 
     private fun engine(name: String) = Engine.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
-    private fun color(hex: String?): Color? = hex?.takeIf { it.isNotBlank() }?.let {
-        runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
-    }
 
     private fun parse(text: String): RemoteConfig {
         val o = JSONObject(text)
@@ -109,8 +94,6 @@ object Remote {
             if (t.isBlank()) null else Banner(b.optString("id", t.hashCode().toString()), t, b.optString("url").ifBlank { null })
         }
         return RemoteConfig(
-            accentDark = color(o.optString("accentDark")),
-            accentLight = color(o.optString("accentLight")),
             texts = texts,
             engineOrder = order,
             hiddenEngines = hidden,
@@ -119,11 +102,6 @@ object Remote {
             banner = banner,
             latestBuild = o.optInt("latestBuild", 0),
             updateUrl = o.optString("updateUrl").ifBlank { null },
-            defaultStyle = o.optString("defaultStyle").ifBlank { null },
-            colors = o.optJSONObject("colors")?.let { c -> c.keys().asSequence().mapNotNull { k -> color(c.optString(k))?.let { k to it } }.toMap() }.orEmpty(),
-            dock = o.optJSONArray("dock")?.let { a -> (0 until a.length()).map { a.optString(it).lowercase() }.filter { it in setOf("camera", "photos", "more") }.distinct() }.orEmpty(),
-            dockMain = o.optString("dockMain").lowercase().ifBlank { null },
-            roundness = o.optDouble("roundness", 1.0).toFloat().coerceIn(0f, 2f),
         )
     }
 }

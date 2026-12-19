@@ -306,6 +306,6 @@ object Favorites {
 
 fun openFavorite(ctx: android.content.Context, fav: Favorite) {
     val h = Favorites.reopen
-    if (h != null && Remote.config.feature("favoritesInApp", true)) h(fav)
+    if (h != null && Flags.favoritesInApp) h(fav)
     else openInBrowser(ctx, fav.url)
 }
