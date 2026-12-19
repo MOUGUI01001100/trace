@@ -205,7 +205,13 @@ fun ResultsScreen(
     val native = cached.native
     // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
     val fullPage = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Boolean>() }
-    fun isFull(e: Engine) = fullPage[e] == true
+    // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
+    val mergedOn = engines.size > 1 && Flags.mergedList
+    // Real pages (features.realPages): results open on "All"; an engine's tab shows its real page, so a page is
+    // "full" exactly while its tab is on screen. Pages out of sight are read for "All" (never the one you look at).
+    val realPages = mergedOn && Flags.realPages
+    var showAll by remember(query) { mutableStateOf(realPages) }
+    fun isFull(e: Engine) = if (realPages) !showAll && e == engine else fullPage[e] == true
     // Find the original, on the phone: each result's picture is compared with your photo; exact copies get a badge
     // and move to the top of their list. img address → bits that differ from your photo.
     var findingOriginal by remember(query) { mutableStateOf(false) }
@@ -222,9 +228,6 @@ fun ResultsScreen(
         }
     }
 
-    // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
-    val mergedOn = engines.size > 1 && Flags.mergedList
-    var showAll by remember(query) { mutableStateOf(false) }
     // Where the photo thumbnail sits in the top pill (the photo flies into it).
     var thumbBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
@@ -235,10 +238,13 @@ fun ResultsScreen(
     val section = cached.section
     val lastSig = remember(query) { HashMap<Engine, String?>() }
     val autoRetried = remember(query) { HashSet<Engine>() }
+    /** Engines whose page is being read right now (so leaving and coming back doesn't start a second reader). */
+    val readingNow = remember(query) { HashSet<Engine>() }
     fun readNative(e: Engine, replace: Boolean = false) {
         // Never read (or scroll) a page you're looking at: on the full page the reader made it shake.
         if (isFull(e)) return
-        uiScope.launch {
+        readingNow += e
+        uiScope.launch { try {
             // After switching section, wait for the page to change, then take each read as it comes.
             if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
                 delay(wait)
@@ -288,7 +294,7 @@ fun ResultsScreen(
                     if (list.size >= (old?.size ?: 0) && (list.isNotEmpty() || last)) native[e] = keepOrder(old, list)
                 }
             }
-        }
+        } finally { readingNow -= e } }
     }
 
     // Better history names: once Google has answered, use its guess ("Nike Air Max 90") instead of the
@@ -323,6 +329,11 @@ fun ResultsScreen(
             onReady = {
                 if (e !in ready) ready.add(e)
                 readNative(e)
+                if (realPages) views[e]?.let { wv ->
+                    wv.evaluateJavascript(TIDY_PAGE_JS, null)
+                    // Lens searched the whole photo: its drawn box is only its old pick, so hide it.
+                    if (e == Engine.GOOGLE && wv in lensWholeAsked) wv.evaluateJavascript(HIDE_LENS_BOX_JS, null)
+                }
                 if (e == Engine.GOOGLE) nameFromGoogle()
                 // Google Lens chose a part of the photo: widen its box to the whole photo, once per search, then read again.
                 if (e == Engine.GOOGLE && Flags.googleWholePhoto && !widened && query is Query.Photo) {
@@ -391,11 +402,29 @@ fun ResultsScreen(
     // Back on Trace's list: read the pages again (nothing was read while the full page was showing).
     BackHandler(enabled = isFull(engine)) {
         val wv = views[engine]
+        if (realPages) {
+            // Real page: Back goes back inside it (a site opened from the results), then to "All".
+            if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() else showAll = true
+            return@BackHandler
+        }
         if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() // a site opened from the page: back to the results
         else {
             fullPage[engine] = false
             views[engine]?.evaluateJavascript(RESUME_READER_JS, null)
             if (engine in ready && native[engine].isNullOrEmpty()) { lastSig.remove(engine); readNative(engine) }
+        }
+    }
+
+    // Real pages: the page on screen is never read or scrolled; a page you leave is read for "All" if it wasn't yet.
+    LaunchedEffect(realPages, showAll, pager.currentPage, ready.size) {
+        if (!realPages) return@LaunchedEffect
+        engines.forEach { e ->
+            val wv = views[e] ?: return@forEach
+            if (isFull(e)) wv.evaluateJavascript(STOP_READER_JS, null)
+            else {
+                wv.evaluateJavascript(RESUME_READER_JS, null)
+                if (e in ready && native[e] == null && e !in readingNow) { lastSig.remove(e); readNative(e) }
+            }
         }
     }
 
@@ -425,7 +454,7 @@ fun ResultsScreen(
         if (Flags.originalOnPhone && query is Query.Photo) findingOriginal = true
         if (Engine.YANDEX in engines) switchSection(Engine.YANDEX, 2)
         val g = engines.indexOf(Engine.GOOGLE)
-        if (g >= 0) { switchSection(Engine.GOOGLE, 1); uiScope.launch { pager.animateScrollToPage(g) } }
+        if (g >= 0) { switchSection(Engine.GOOGLE, 1); if (realPages) showAll = false; uiScope.launch { pager.animateScrollToPage(g) } }
         Toast.makeText(ctx, str(R.string.exact_copies_the_biggest_and_oldest), Toast.LENGTH_LONG).show()
     }
     fun menuEntries(): List<MenuEntry> = buildList {
@@ -632,7 +661,7 @@ fun ResultsScreen(
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
                 MergedResultsView(merged, engines.any { native[it] == null }, ua) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
             }
-            BackHandler { showAll = false }
+            BackHandler { if (realPages) onClose() else showAll = false }
         }
         }
         if (docked) Box(Modifier.fillMaxWidth().background(Bg).navigationBarsPadding().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {

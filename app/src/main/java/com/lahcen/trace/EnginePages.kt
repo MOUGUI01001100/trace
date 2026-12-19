@@ -535,6 +535,48 @@ private const val LENS_BOX_JS = """(function(){try{
   return JSON.stringify(o);
 }catch(err){return JSON.stringify({vw:window.innerWidth,why:'script error: '+(err&&err.message)});}})()"""
 
+/**
+ * Lens was asked for the whole photo (LensWhole.JS), but it still draws its own pick: white corner brackets around
+ * part of the photo. That box is only a picture now and would make the whole-photo results look wrong, so hide
+ * the brackets (same detection as LENS_BOX_JS), and keep doing it for a few seconds while Lens redraws.
+ */
+internal const val HIDE_LENS_BOX_JS = """(function(){try{
+  if(window.__traceHideBox)return;window.__traceHideBox=1;
+  function all(root,out){out=out||[];[].slice.call(root.querySelectorAll('*')).forEach(function(e){out.push(e);if(e.shadowRoot)all(e.shadowRoot,out);});return out;}
+  function white(c){return /rgba?\(\s*2[45]\d\s*,\s*2[45]\d\s*,\s*2[45]\d/.test(c||'');}
+  function hide(){
+    var H=window.innerHeight,els=all(document),pic=null,pa=0;
+    els.forEach(function(e){if(e.tagName!='IMG')return;var r=e.getBoundingClientRect();var a=r.width*r.height;if(r.width>120&&r.height>120&&r.top<H*0.75&&a>pa){pa=a;pic=r;}});
+    if(!pic)return;
+    els.forEach(function(e){
+      var r=e.getBoundingClientRect();if(r.width<6||r.height<6||r.width>110||r.height>110)return;
+      if(r.left<pic.left-30||r.top<pic.top-30||r.right>pic.right+30||r.bottom>pic.bottom+30)return;
+      var s=getComputedStyle(e),tag=e.tagName.toLowerCase();
+      if(white(s.stroke)||white(s.fill)&&tag=='path'||white(s.borderTopColor)&&parseFloat(s.borderTopWidth)>=2||white(s.borderLeftColor)&&parseFloat(s.borderLeftWidth)>=2){
+        var t=(tag=='path'&&e.ownerSVGElement)?e.ownerSVGElement:e;t.style.setProperty('visibility','hidden','important');
+      }
+    });
+  }
+  hide();var n=0,id=setInterval(function(){hide();if(++n>=12)clearInterval(id);},500);
+}catch(e){}})()"""
+
+/**
+ * Real engine pages: close the common cookie / app prompts by choosing the most private answer (reject, not now),
+ * by the engines' own button ids or exact labels only. Runs a few times while the page settles.
+ */
+internal const val TIDY_PAGE_JS = """(function(){try{
+  if(window.__traceTidy)return;window.__traceTidy=1;
+  var ids=['bnp_btn_reject','W0wltc'];
+  var words=['reject all','reject','decline','not now','tout refuser','refuser','plus tard','\u0440\u0435\u0448\u0438\u0442\u044c \u043f\u043e\u0437\u0436\u0435','\u0440\u0435\u0444\u0443\u0437','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644','\u0644\u064a\u0633 \u0627\u0644\u0622\u0646'];
+  function tidy(){
+    ids.forEach(function(i){var b=document.getElementById(i);if(b&&b.offsetParent)b.click();});
+    [].slice.call(document.querySelectorAll('[role=dialog] button,[aria-modal=true] button,#bnp_container button')).forEach(function(b){
+      var t=(b.innerText||'').trim().toLowerCase();if(t&&words.indexOf(t)>=0&&b.offsetParent)b.click();
+    });
+  }
+  tidy();var n=0,id=setInterval(function(){tidy();if(++n>=8)clearInterval(id);},750);
+}catch(e){}})()"""
+
 /** Photo and selection box on the Lens page, in view pixels (box null when it can't be found). */
 private class LensRects(
     val photo: android.graphics.RectF, val box: android.graphics.RectF?, val fromPage: Boolean, val info: String,
