@@ -422,28 +422,60 @@ private const val LENS_BOX_JS = """(function(){
   return JSON.stringify(o);
 })()"""
 
-internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -> Unit) {
-    val debug = Remote.config.text("lensDebug", "off") == "on"
-    fun note(t: String) { if (debug) android.widget.Toast.makeText(wv.context, "Lens: $t", android.widget.Toast.LENGTH_LONG).show() }
+/** Photo and selection box on the Lens page, in view pixels (box null when it can't be found). */
+private class LensRects(val photo: android.graphics.RectF, val box: android.graphics.RectF?, val fromPage: Boolean)
+
+private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     wv.evaluateJavascript(LENS_BOX_JS) { raw ->
         val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw).nextValue() as String) }.getOrNull()
-        if (o == null || wv.width <= 0 || !o.has("il")) { note(o?.optString("why") ?: "page not read"); done(false); return@evaluateJavascript }
+        if (o == null || wv.width <= 0 || !o.has("il")) { if (cont.isActive) cont.resumeWith(Result.success(null)); return@evaluateJavascript }
         val k = wv.width / o.getDouble("vw").toFloat() // page pixels → view pixels
         fun p(key: String) = o.getDouble(key).toFloat() * k
         val photo = android.graphics.RectF(p("il"), p("it"), p("ir"), p("ib"))
-        // The box: from the page's elements, or else from the white corner brackets in a picture of the page.
         val box = if (o.has("bl")) android.graphics.RectF(p("bl"), p("bt"), p("br"), p("bb")) else bracketsIn(wv, photo)
-        if (box == null) { note("no box (photo ${o.optString("tag")})"); done(false); return@evaluateJavascript }
-        if (box.width() >= photo.width() * 0.95f && box.height() >= photo.height() * 0.95f) { note("already whole"); done(false); return@evaluateJavascript }
-        note(if (o.has("bl")) "box from page" else "box from brackets")
-        scope.launch {
-            // Top-left corner to the photo's top-left, then bottom-right corner to its bottom-right.
-            val inset = 4f * k
-            drag(wv, box.left + inset, box.top + inset, photo.left + inset, photo.top + inset)
-            kotlinx.coroutines.delay(300)
-            drag(wv, box.right - inset, box.bottom - inset, photo.right - inset, photo.bottom - inset)
-            done(true)
+        if (cont.isActive) cont.resumeWith(Result.success(LensRects(photo, box, o.has("bl"))))
+    }
+}
+
+internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -> Unit) {
+    val debug = Remote.config.text("lensDebug", "off") == "on"
+    fun note(t: String) { if (debug) android.widget.Toast.makeText(wv.context, "Lens: $t", android.widget.Toast.LENGTH_LONG).show() }
+    val k = wv.resources.displayMetrics.density
+    scope.launch {
+        var r = readLens(wv)
+        val photo = r?.photo
+        if (r == null || photo == null) { note("page not read"); done(false); return@launch }
+        var box = r.box
+        if (box == null) { note("no box"); done(false); return@launch }
+        fun whole(b: android.graphics.RectF) = b.width() >= photo.width() * 0.93f && b.height() >= photo.height() * 0.93f
+        if (whole(box)) { note("already whole"); done(false); return@launch }
+        // 1. Move the box (dragging its middle moves it) so its top-left sits on the photo's top-left.
+        val dx = photo.left - box.left; val dy = photo.top - box.top
+        if (kotlin.math.abs(dx) > 2 * k || kotlin.math.abs(dy) > 2 * k) {
+            drag(wv, box.centerX(), box.centerY(), box.centerX() + dx, box.centerY() + dy)
+            kotlinx.coroutines.delay(700)
+            box = readLens(wv)?.box ?: android.graphics.RectF(photo.left, photo.top, photo.left + box.width(), photo.top + box.height())
         }
+        // 2. Stretch the bottom-right corner to the photo's bottom-right. The handle is the white arc, a little
+        //    inside the box's corner: try a few touch points, checking after each whether the box grew.
+        for (inset in listOf(9f, 14f, 5f, 20f)) {
+            val b = box ?: break
+            val sx = b.right - inset * k; val sy = b.bottom - inset * k
+            drag(wv, sx, sy, sx + (photo.right - b.right), sy + (photo.bottom - b.bottom))
+            kotlinx.coroutines.delay(700)
+            val now = readLens(wv)?.box
+            if (now == null) { note("box lost after stretch"); done(true); return@launch }
+            if (whole(now)) { note("whole photo (inset ${inset.toInt()})"); done(true); return@launch }
+            val grew = now.width() > b.width() + 4 * k || now.height() > b.height() + 4 * k
+            if (!grew && (kotlin.math.abs(now.left - b.left) > 2 * k || kotlin.math.abs(now.top - b.top) > 2 * k)) {
+                // That touch moved the box instead: put it back on the photo's top-left and try the next point.
+                drag(wv, now.centerX(), now.centerY(), now.centerX() + (photo.left - now.left), now.centerY() + (photo.top - now.top))
+                kotlinx.coroutines.delay(700)
+                box = readLens(wv)?.box ?: now
+            } else box = now
+        }
+        note("could not stretch (box ${box?.width()?.toInt()}×${box?.height()?.toInt()}, photo ${photo.width().toInt()}×${photo.height().toInt()})")
+        done(true)
     }
 }
 
