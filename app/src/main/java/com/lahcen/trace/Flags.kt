@@ -46,6 +46,8 @@ object Flags {
     val originalOnPhone get() = f("originalOnPhone", true)
     /** Google Lens searches the whole photo (Trace drags Lens's selection box out to the photo's edges). */
     val googleWholePhoto get() = f("googleWholePhoto", true)
+    /** Testing only: lets a laptop inspect the result pages over USB (Chrome DevTools / adb). Off by default. */
+    val webDebug get() = f("webDebug", false)
     /** Yandex SafeSearch is also set through its family cookie. */
     val yandexFamilyCookie get() = f("yandexFamilyCookie", true)
 

@@ -233,6 +233,7 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
             if (!Flags.googleWholePhoto) return null
             val id = LensWhole.searchId(url) ?: return null
             LensWhole.describe(url)?.let { lensAddr.value = it }
+            if (Flags.webDebug) android.util.Log.i("TraceLens", "address ${LensWhole.describe(url)} $url")
             if (id in wholeDone) return null
             val whole = LensWhole.rewrite(url) ?: return null
             wholeDone += id
