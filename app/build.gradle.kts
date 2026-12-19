@@ -58,7 +58,7 @@ android {
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
-    lint { checkReleaseBuilds = false; abortOnError = false; textReport = true; textOutput = file("stdout") }
+    lint { checkReleaseBuilds = false; abortOnError = false }
 }
 
 dependencies {
