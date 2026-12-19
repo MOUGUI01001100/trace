@@ -106,6 +106,8 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
                     drawing = true
+                    // Cookie walls that freeze the page: say no where the site offers it, and let the page scroll.
+                    if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(UNLOCK_PAGE_JS, null)
                     scope.launch {
                         kotlinx.coroutines.delay(2500)
                         view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
@@ -227,3 +229,30 @@ private const val EMPTY_JS = """(function(){
   var words=(document.body&&document.body.innerText||'').trim().length;
   return (imgs<3&&words<400)?'empty':'ok';
 })()"""
+
+/**
+ * Sites opened from the results: many show a cookie or sign-up wall that stops the page from scrolling.
+ * Choose the most private answer when the wall offers one (only buttons inside a cookie / consent box or dialog,
+ * by their exact words), and if the page is taller than the screen but its scrolling is switched off,
+ * switch it back on. Runs a few times while the page settles.
+ */
+internal const val UNLOCK_PAGE_JS = """(function(){try{
+  if(window.__traceUnlock)return;window.__traceUnlock=1;
+  var words=['reject all','refuse all','reject','decline','only necessary','necessary only','tout refuser','refuser','continuer sans accepter','ablehnen','alle ablehnen','nur notwendige','rechazar todo','rifiuta tutto','\u0631\u0641\u0636','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644'];
+  var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[role=dialog],[aria-modal=true]';
+  function run(){
+    [].slice.call(document.querySelectorAll('button,a,[role=button]')).forEach(function(b){
+      var t=(b.innerText||'').trim().toLowerCase();
+      if(t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent&&b.closest(box))b.click();
+    });
+    var d=document.documentElement,b=document.body;if(!b)return;
+    var H=Math.max(d.scrollHeight,b.scrollHeight);
+    if(H>innerHeight+50)[d,b].forEach(function(e){
+      var s=getComputedStyle(e);
+      if(s.overflowY==='hidden'||s.overflow==='hidden')e.style.setProperty('overflow-y','auto','important');
+      if(e===b&&s.position==='fixed'){e.style.setProperty('position','static','important');}
+      e.style.setProperty('touch-action','auto','important');
+    });
+  }
+  run();var n=0,id=setInterval(function(){run();if(++n>=10)clearInterval(id);},800);
+}catch(e){}})()"""
