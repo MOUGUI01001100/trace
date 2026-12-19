@@ -301,6 +301,13 @@ fun ResultsScreen(
         }
     }
 
+    var widened by remember(query) { mutableStateOf(false) }
+    fun delay2Reread(e: Engine) = uiScope.launch {
+        delay(1500) // Lens searches again after the box moves
+        native.remove(e); lastSig.remove(e)
+        views[e]?.evaluateJavascript("window.__traceScrolled=0;", null)
+        readNative(e, replace = true)
+    }
     fun eventsFor(e: Engine) = PageEvents(
             onProgress = { p ->
                 progress[e] = p
@@ -310,6 +317,16 @@ fun ResultsScreen(
                 if (e !in ready) ready.add(e)
                 readNative(e)
                 if (e == Engine.GOOGLE) nameFromGoogle()
+                // Google Lens chose a part of the photo: widen its box to the whole photo, once per search, then read again.
+                if (e == Engine.GOOGLE && Flags.googleWholePhoto && !widened && query is Query.Photo) {
+                    widened = true
+                    uiScope.launch {
+                        delay(1200)
+                        val wv = views[e] ?: return@launch
+                        if (!isEngineResultsUrl(currentUrl(wv))) return@launch
+                        expandLensBox(wv, uiScope) { ok -> if (ok && !isFull(e)) { delay2Reread(e) } }
+                    }
+                }
                 if (!celebrated && e == engines[pager.currentPage]) { celebrated = true; haptics.success() }
             },
             onRetry = { restart(e) },

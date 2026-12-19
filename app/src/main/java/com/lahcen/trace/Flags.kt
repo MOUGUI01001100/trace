@@ -44,6 +44,8 @@ object Flags {
     val mergedList get() = f("mergedList", true)
     /** "Find the original" also compares the pictures on the phone and marks the closest copy. */
     val originalOnPhone get() = f("originalOnPhone", true)
+    /** Google Lens searches the whole photo (Trace drags Lens's selection box out to the photo's edges). */
+    val googleWholePhoto get() = f("googleWholePhoto", true)
     /** Yandex SafeSearch is also set through its family cookie. */
     val yandexFamilyCookie get() = f("yandexFamilyCookie", true)
 

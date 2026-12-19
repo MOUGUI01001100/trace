@@ -393,3 +393,60 @@ object IncognitoWeb {
         if (turnedOff && supported) runCatching { androidx.webkit.ProfileStore.getInstance().deleteProfile(PROFILE) }
     }
 }
+
+/**
+ * Google Lens picks the main object and searches only that box. To search the whole photo, Trace finds the
+ * photo and Lens's selection box on the page, then drags the box's corners out to the photo's corners with
+ * real touches (Lens then searches again). Returns false when the page doesn't look as expected.
+ * features.googleWholePhoto = false turns it off.
+ */
+private const val LENS_BOX_JS = """(function(){
+  var H=window.innerHeight;
+  var imgs=[].slice.call(document.querySelectorAll('img,canvas')).map(function(e){return {e:e,r:e.getBoundingClientRect()}})
+    .filter(function(o){return o.r.width>80&&o.r.height>80&&o.r.top<H*0.8&&o.r.bottom>0});
+  if(!imgs.length)return '';
+  imgs.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
+  var im=imgs[0].r,A=im.width*im.height,best=null,bA=0;
+  [].slice.call(document.querySelectorAll('div,span')).forEach(function(e){
+    var s=getComputedStyle(e);if(s.position!='absolute'&&s.position!='fixed')return;
+    var r=e.getBoundingClientRect();
+    if(r.left<im.left-4||r.top<im.top-4||r.right>im.right+4||r.bottom>im.bottom+4)return;
+    var a=r.width*r.height;if(a<A*0.05||a>A*0.95)return;
+    if(a>bA){bA=a;best=r;}
+  });
+  if(!best)return '';
+  return JSON.stringify({vw:window.innerWidth,il:im.left,it:im.top,ir:im.right,ib:im.bottom,bl:best.left,bt:best.top,br:best.right,bb:best.bottom});
+})()"""
+
+internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -> Unit) {
+    wv.evaluateJavascript(LENS_BOX_JS) { raw ->
+        val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw).nextValue() as String) }.getOrNull()
+        if (o == null || wv.width <= 0) { done(false); return@evaluateJavascript }
+        val k = wv.width / o.getDouble("vw").toFloat() // page pixels → view pixels
+        fun p(key: String) = o.getDouble(key).toFloat() * k
+        val inset = 3f * k
+        scope.launch {
+            // Top-left handle to the photo's top-left, then bottom-right handle to its bottom-right.
+            drag(wv, p("bl") + inset, p("bt") + inset, p("il") + inset, p("it") + inset)
+            kotlinx.coroutines.delay(250)
+            drag(wv, p("br") - inset, p("bb") - inset, p("ir") - inset, p("ib") - inset)
+            done(true)
+        }
+    }
+}
+
+/** A real finger drag on [wv] from (x1, y1) to (x2, y2), in view pixels. */
+private suspend fun drag(wv: WebView, x1: Float, y1: Float, x2: Float, y2: Float) {
+    val t0 = android.os.SystemClock.uptimeMillis()
+    fun ev(action: Int, x: Float, y: Float, t: Long) =
+        android.view.MotionEvent.obtain(t0, t, action, x, y, 0).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
+    fun send(e: android.view.MotionEvent) { runCatching { wv.dispatchTouchEvent(e) }; e.recycle() }
+    send(ev(android.view.MotionEvent.ACTION_DOWN, x1, y1, t0))
+    kotlinx.coroutines.delay(80)
+    for (i in 1..10) {
+        val f = i / 10f
+        send(ev(android.view.MotionEvent.ACTION_MOVE, x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, android.os.SystemClock.uptimeMillis()))
+        kotlinx.coroutines.delay(24)
+    }
+    send(ev(android.view.MotionEvent.ACTION_UP, x2, y2, android.os.SystemClock.uptimeMillis()))
+}
