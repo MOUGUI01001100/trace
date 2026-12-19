@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.tween
@@ -166,7 +167,7 @@ fun PageSkeleton() {
     val base = if (dark) Color(0xFF1F1F1F) else Color(0xFFECEAE4)
     val shine = if (dark) Color(0xFF2E2E2E) else Color(0xFFF7F6F2)
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
-    val x by t.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
+    val x: Float by t.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
     @Composable
     fun Block(m: Modifier) = Box(m.clip(RoundedCornerShape(12.dp)).drawBehind {
         val w = size.width
