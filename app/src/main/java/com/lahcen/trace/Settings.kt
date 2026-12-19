@@ -143,6 +143,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                         Group {
                             SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> instant = on; prefs.instantUpload = on }
                             SwitchRow("Native results (beta)", "Trace's own list first, with prices and filters", native) { on -> native = on; prefs.nativeResults = on }
+                            ChoiceRow("Results layout", NativeLayouts.names, Palette.nativeLayout) { i -> prefs.nativeLayout = i }
                         }
                         Hint("Native results read the engine pages and show them in Trace's own grid. Open full page any time.")
                     }

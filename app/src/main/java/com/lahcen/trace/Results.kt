@@ -419,6 +419,7 @@ fun ResultsScreen(
                         onOpenFull = { fullPage = true },
                         onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
                         sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
+                        guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
                         onSection = { i ->
                             val label = engineSections(e).getOrNull(i) ?: return@NativeResultsView
                             section[e] = i
