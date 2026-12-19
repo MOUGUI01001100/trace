@@ -134,6 +134,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 ThemeMode.entries.forEach { m -> ModeTile(m, Palette.mode == m) { Palette.mode = m; prefs.themeMode = m } }
                             }
                             ChoiceRow("+ menu animation", PlusStyles.names, Palette.plusStyle) { i -> prefs.plusStyle = i }
+                            ChoiceRow("Results page", ResultsStyles.names, Palette.resultsStyle) { i -> prefs.resultsStyle = i }
                             ChoiceRow("Translate pages into", TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang)) { i ->
                                 val l = TranslateLang.entries[i]; lang = l; prefs.translateLang = l
                             }
