@@ -97,7 +97,7 @@ fun PhotoPanel(
                 Icon(TraceIcons.Link, null, tint = Accent)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    (s.query as Query.Link).url, color = Ink, fontSize = 14.sp,
+                    (s.query as Query.Link).url, color = Ink, fontSize = TextSize.Subhead,
                     maxLines = 4, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 )
             }
@@ -107,15 +107,15 @@ fun PhotoPanel(
                     Icon(LineIcons.Plus, null, tint = Accent)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(rc.text("chooseTitle", "Choose a photo"), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, fontFamily = HeadFont)
+                Text(rc.text("chooseTitle", "Choose a photo"), color = Ink, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium, fontFamily = HeadFont)
                 Spacer(Modifier.height(4.dp))
-                Text(rc.text("chooseSubtitle", "or share one to Trace from any app"), color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Text(rc.text("chooseSubtitle", "or share one to Trace from any app"), color = Muted, fontSize = TextSize.Footnote, textAlign = TextAlign.Center)
             }
         }
         if (s.query != null && !s.busy) {
             AppIconButton(
                 onClick = { haptics.tap(); act.clear() },
-                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000)),
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).androidx.compose.material3.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(Tok.scrim),
             ) { Icon(LineIcons.Close, "Remove photo", tint = Color.White) }
         }
     }

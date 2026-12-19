@@ -357,3 +357,16 @@ fun isOnline(ctx: Context): Boolean = runCatching {
         caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
         !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
 }.getOrDefault(true)
+
+/**
+ * Settings → Privacy → Clear engine data: signs Trace out of Google, Bing and Yandex and forgets their cookies,
+ * cache and site storage, plus the pages kept from recent searches. History and saved pages are kept.
+ */
+fun clearEngineData(ctx: Context, done: () -> Unit = {}) {
+    ResultsCache.dropAllHidden()
+    runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+    runCatching { WebView(ctx).apply { clearCache(true); destroy() } }
+    runCatching { ctx.deleteDatabase("webview.db"); ctx.deleteDatabase("webviewCache.db") }
+    val cm = CookieManager.getInstance()
+    cm.removeAllCookies { cm.flush(); applySafeSearchCookies(); done() }
+}

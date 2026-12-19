@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,26 +78,30 @@ fun NativeResultsView(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
+    val line = Tok.line
     // Results whose picture can't be loaded are left out, so there are no empty grey tiles.
     val failed = remember(list) { mutableStateMapOf<String, Boolean>() }
-    val shown = list?.filter { failed[it.img] != true }
+    var filter by remember(engine) { mutableStateOf("") }
+    val all = list?.filter { failed[it.img] != true }
+    // Long lists get a small filter field: type a site or a word from the titles.
+    val shown = all?.let { l -> if (filter.isBlank()) l else l.filter { r -> r.site.contains(filter, true) || r.title.contains(filter, true) || r.href.contains(filter, true) } }
     val onFail: (NativeItem) -> Unit = { failed[it.img] = true }
     Column(Modifier.fillMaxSize().background(cs.surface)) {
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when {
                     shown == null -> "Reading ${engine.title} results…"
-                    shown.isEmpty() -> "Couldn't read ${engine.title} here"
+                    shown.isEmpty() && filter.isNotBlank() -> "Nothing matches \"$filter\""
+                    shown.isEmpty() -> "No results from ${engine.title} yet"
                     else -> "${shown.size} result${if (shown.size == 1) "" else "s"} from ${engine.title}"
                 },
-                color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f),
+                color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f),
             )
             Box(
-                Modifier.height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
+                Modifier.androidx.compose.material3.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
                     .clickable(onClickLabel = "Open full page") { haptics.tap(); onOpenFull() }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("Open full page", color = cs.onSurface, fontSize = 14.sp) }
+            ) { Text("Open full page", color = cs.onSurface, fontSize = TextSize.Subhead) }
         }
         if (sections.isNotEmpty()) Row(
             Modifier.padding(top = 10.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -106,6 +111,10 @@ fun NativeResultsView(
                 AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
             }
         }
+        if ((all?.size ?: 0) >= 12) AppTextField(
+            filter, { filter = it }, "Filter by site or word", Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            leading = LineIcons.Search,
+        )
         // First-time tip, then the results. Long-press any result for a quick preview.
         if (!shown.isNullOrEmpty()) Tip("preview", "Long-press a result to preview it", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         var preview by remember { mutableStateOf<NativeItem?>(null) }
@@ -115,14 +124,14 @@ fun NativeResultsView(
             if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail)
             }
             // Nothing could be read: say what to do instead of a dead end.
-            if (shown != null && shown.isEmpty()) Column(
+            if (all != null && all.isEmpty()) Column(
                 Modifier.fillMaxSize().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
-                Text("No results to show here yet", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text("No results to show here yet", color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
                 Text(
                     "${engine.title} may still be loading, or its page looks different today.",
-                    color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp,
+                    color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,7 +159,7 @@ private fun Thumb(it: NativeItem, ua: String, onFail: (NativeItem) -> Unit, modi
 
 @Composable
 private fun PriceTag(p: String, modifier: Modifier) = Text(
-    p, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    p, color = Color.White, fontSize = TextSize.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1,
     modifier = modifier.clip(CircleShape).background(Color(0xCC1A1A1A)).padding(horizontal = 9.dp, vertical = 3.dp),
 )
 
@@ -161,7 +170,7 @@ private fun SiteDot(site: String) {
     Box(
         Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(Color.hsv(hue, 0.55f, 0.78f)),
         contentAlignment = Alignment.Center,
-    ) { Text(site.firstOrNull()?.uppercase() ?: "•", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(site.firstOrNull()?.uppercase() ?: "•", color = Color.White, fontSize = TextSize.Caption, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
@@ -169,8 +178,8 @@ private fun SiteLine(it: NativeItem, withPrice: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (it.site.isNotBlank()) { SiteDot(it.site); Spacer(Modifier.width(6.dp)) }
-        Text(it.site.ifBlank { "Image" }, color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (withPrice && it.price.isNotBlank()) Text(" · ${it.price}", color = cs.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(it.site.ifBlank { "Image" }, color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (withPrice && it.price.isNotBlank()) Text(" · ${it.price}", color = cs.onSurface, fontSize = TextSize.Caption, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -190,7 +199,7 @@ private fun copyLink(ctx: android.content.Context, url: String) {
 // ---- 1 · Masonry ----
 @Composable
 private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> Unit, onFail: (NativeItem) -> Unit) {
-    val haptics = rememberHaptics()
+    val appeared = remember { mutableSetOf<String>() }
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
         // Room at the bottom for the floating engine switch.
@@ -199,7 +208,15 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
     ) {
         items(items.size, key = { items[it].href + items[it].img }) { i ->
             val it = items[i]
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
+            // The first tiles fade and rise in one after another, once (not again when scrolled back to).
+            val key = it.href + it.img
+            val fresh = i < 8 && key !in appeared
+            val a = remember { androidx.compose.animation.core.Animatable(if (fresh) 0f else 1f) }
+            LaunchedEffect(Unit) {
+                if (fresh) { appeared += key; kotlinx.coroutines.delay(i * 45L); a.animateTo(1f, androidx.compose.animation.core.tween(280)) }
+            }
+            Column(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
+                .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true)
                 Column(Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)) { Title(it); Spacer(Modifier.height(3.dp)); SiteLine(it) }
             }

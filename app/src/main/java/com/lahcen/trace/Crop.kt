@@ -105,7 +105,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
-    val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
+    val line = Tok.line
     // Ask Google Play to download the cut-out model now, so "Plain background" works on the first tap.
     LaunchedEffect(Unit) { prefetchCutOut(ctx) }
 
@@ -179,7 +179,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
             AppTextButton(onClick = {
                 haptics.tap(); snap(); turns = 0; flipH = false; flipV = false; enhance = false; plain = false; ratio = 0
                 sel = Rect(0.1f, 0.1f, 0.9f, 0.9f)
-            }) { Text("Reset", color = cs.onSurfaceVariant, fontSize = 15.sp) }
+            }) { Text("Reset", color = cs.onSurfaceVariant, fontSize = TextSize.Body) }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             var grab by remember { mutableStateOf(Grab.NONE) }
@@ -271,7 +271,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                         .then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, line, CircleShape))
                         .clickable(onClickLabel = label) { haptics.tick(); snap(); ratio = i; applyRatio() }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) cs.surface else cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+                ) { Text(label, color = if (on) cs.surface else cs.onSurfaceVariant, fontSize = TextSize.Footnote, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
             }
         }
         // Tools.
@@ -283,7 +283,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
         }
         // Snap the frame to an object the phone found.
         if (found.isNotEmpty()) {
-            Text("Snap to an object", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp))
+            Text("Snap to an object", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 found.forEachIndexed { i, o ->
                     val thumb = remember(work, o) { runCatching { cropTo(work, o.box, 0.02f).asImageBitmap() }.getOrNull() }
@@ -299,14 +299,14 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(30.dp).clip(CircleShape))
-                        Text(o.label ?: "Object ${i + 1}", color = cs.onSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+                        Text(o.label ?: "Object ${i + 1}", color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
         }
         // Plain background: cut the object out onto white, which often makes search results sharper.
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 6.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Plain background", color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text("Plain background", color = cs.onSurface, fontSize = TextSize.Body, modifier = Modifier.weight(1f))
             Switch(
                 checked = plain,
                 onCheckedChange = { on ->
@@ -338,7 +338,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             Icon(if (actionLabel.startsWith("Search")) LineIcons.Search else LineIcons.Check, null, tint = cs.surface, modifier = Modifier.size(20.dp))
-            Text(actionLabel, color = cs.surface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
+            Text(actionLabel, color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
         }
     }
 }
@@ -351,7 +351,7 @@ private fun EditTool(icon: ImageVector, label: String, modifier: Modifier, on: B
             Modifier.size(52.dp).clip(CircleShape).then(if (on) Modifier.background(cs.onSurface) else Modifier.border(1.dp, cs.outlineVariant, CircleShape)),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(20.dp)) }
-        Text(label, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(label, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = TextSize.Caption, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

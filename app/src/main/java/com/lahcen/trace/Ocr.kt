@@ -72,8 +72,8 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
 
     val haptics = rememberHaptics()
     val dark = Palette.dark
-    val cardBg = if (dark) androidx.compose.ui.graphics.Color(0xFF1C1C1C) else Card
-    val cardLine = if (dark) androidx.compose.ui.graphics.Color(0xFF2E2E2E) else Line
+    val cardBg = Tok.raised
+    val cardLine = Tok.raisedLine
     Column(Modifier.fillMaxSize().background(Bg).navigationBarsPadding()) {
         ScreenBar("Copy text", onBack)
         // The photo it came from, small, with a short summary next to it.
@@ -83,11 +83,11 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
                 modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
             )
             Column(Modifier.padding(start = 14.dp)) {
-                Text("Text in this photo", color = Ink, fontSize = 16.sp)
+                Text("Text in this photo", color = Ink, fontSize = TextSize.Callout)
                 val t = text
                 Text(
                     when { error != null -> "Couldn't read it"; t == null -> "Reading on your phone…"; t.isBlank() -> "Nothing found"; else -> "${t.lines().count { it.isNotBlank() }} lines · select any part" },
-                    color = Muted, fontSize = 13.sp,
+                    color = Muted, fontSize = TextSize.Footnote,
                 )
             }
         }
@@ -102,7 +102,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
                 t == null -> AppSpinner(modifier = Modifier.align(Alignment.Center))
                 t.isBlank() -> EmptyState("No text found", "Try circling the part with the words, or a sharper photo.", LineIcons.Text)
                 else -> SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(t, color = Ink, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(20.dp))
+                    Text(t, color = Ink, fontSize = TextSize.Callout, lineHeight = 24.sp, modifier = Modifier.padding(20.dp))
                 }
             }
         }

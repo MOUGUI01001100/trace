@@ -63,6 +63,7 @@ private enum class SettingsPage(val title: String) { MAIN("Settings"), APPEARANC
 private val SettingsIndex = listOf(
     Triple("Color mode", SettingsPage.APPEARANCE, listOf("theme", "dark", "light", "system", "night")),
     Triple("Translate pages into", SettingsPage.APPEARANCE, listOf("language", "arabic", "french", "english", "translate")),
+    Triple("Clear engine data", SettingsPage.PRIVACY, listOf("cookies", "cache", "sign out", "google account", "clear")),
     Triple("SafeSearch", SettingsPage.SEARCHING, listOf("explicit", "adult", "filter", "strict", "nsfw", "safe")),
     Triple("Start uploading right away", SettingsPage.SEARCHING, listOf("upload", "faster", "instant")),
     Triple("Opens first", SettingsPage.ENGINES, listOf("default engine", "first tab", "google", "bing", "yandex")),
@@ -91,6 +92,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     var lang by remember { mutableStateOf(prefs.translateLang) }
     var instant by remember { mutableStateOf(prefs.instantUpload) }
     var haptic by remember { mutableStateOf(prefs.haptics) }
+    var confirmClear by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
 
     fun move(e: Engine, by: Int) {
@@ -113,7 +115,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
         Row(Modifier.statusBarsPadding().fillMaxWidth().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIconButton(LineIcons.Back, "Back", back)
             androidx.compose.animation.AnimatedVisibility(bigGone, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-                Text(page.title, color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
+                Text(page.title, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
             }
         }
         androidx.compose.animation.AnimatedContent(page, label = "settingsPage", transitionSpec = {
@@ -124,14 +126,14 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             Column(Modifier.fillMaxSize().verticalScroll(if (p == SettingsPage.MAIN) scroll else rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
                 when (p) {
                     SettingsPage.MAIN -> {
-                        Text("Settings", color = cs.onSurface, fontSize = 30.sp, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
+                        Text("Settings", color = cs.onSurface, fontSize = TextSize.LargeTitle, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
                         // Search settings, like Claude's: type and jump straight to the right page.
                         ListSearch(find, { find = it }, "Search settings")
                         Spacer(Modifier.height(10.dp))
                         if (find.isNotBlank()) {
                             val q = find.trim().lowercase()
                             val hits = SettingsIndex.filter { (title, _, words) -> title.lowercase().contains(q) || words.any { it.contains(q) } }
-                            if (hits.isEmpty()) Text("No settings match \u201c${find.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(8.dp))
+                            if (hits.isEmpty()) Text("No settings match \u201c${find.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.padding(8.dp))
                             else Group { hits.forEach { (title, target, _) -> NavRow(null, title, target.title) { find = ""; page = target } } }
                             return@Column
                         }
@@ -155,7 +157,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                     SettingsPage.APPEARANCE -> {
                         Group {
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Color mode", color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                                Text("Color mode", color = cs.onSurface, fontSize = TextSize.Headline, modifier = Modifier.weight(1f))
                                 ThemeMode.entries.forEach { m -> ModeTile(m, Palette.mode == m) { Palette.mode = m; prefs.themeMode = m } }
                             }
                             ChoiceRow("Translate pages into", TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang)) { i ->
@@ -166,8 +168,8 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                     SettingsPage.SEARCHING -> {
                         Group {
                             Column(Modifier.fillMaxWidth().background(ClaudeRow).padding(16.dp)) {
-                                Text("SafeSearch", color = cs.onSurface, fontSize = 17.sp)
-                                Text("Hide explicit results on Google, Bing and Yandex", color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                                Text("SafeSearch", color = cs.onSurface, fontSize = TextSize.Headline)
+                                Text("Hide explicit results on Google, Bing and Yandex", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                                 ClaudeSegmented(listOf("Strict", "Moderate", "Off"), Palette.safeSearch, { i -> prefs.safeSearch = i }, Modifier.fillMaxWidth())
                             }
                         }
@@ -193,7 +195,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             shownEngines.forEachIndexed { i, e ->
                                 Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(10.dp).clip(CircleShape).background(engineTint(e)))
-                                    Text(e.title, color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                                    Text(e.title, color = cs.onSurface, fontSize = TextSize.Headline, modifier = Modifier.weight(1f).padding(start = 14.dp))
                                     AppIconButton(onClick = { move(e, -1) }, enabled = i > 0) {
                                         Icon(LineIcons.ChevronUp, "Move up", tint = if (i > 0) cs.onSurfaceVariant else cs.outlineVariant, modifier = Modifier.size(18.dp))
                                     }
@@ -218,23 +220,34 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 else { appLock = on; prefs.appLock = on; (ctx as? android.app.Activity)?.setRecentsScreenshotEnabled(!on) }
                             }
                             SwitchRow("Incognito", "Searches aren't kept in history. Also the ghost at the top of home.", Store.incognito) { on -> prefs.incognito = on }
+                            NavRow(LineIcons.Trash, "Clear engine data", null, chevron = false) { confirmClear = true }
                         }
+                        Hint("Clear engine data signs Trace out of Google, Bing and Yandex and removes their cookies and cache. History and saved pages stay.")
+                        if (confirmClear) AppDialog(
+                            onDismiss = { confirmClear = false }, title = "Clear engine data?",
+                            message = "You'll be signed out of Google, Bing and Yandex inside Trace, and their cookies, cache and stored data are removed.",
+                            confirm = "Clear", destructive = true,
+                            onConfirm = {
+                                confirmClear = false
+                                clearEngineData(ctx) { Toast.makeText(ctx, "Engine data cleared", Toast.LENGTH_SHORT).show() }
+                            },
+                        )
                         Gap()
                         Group {
                             Text(
                                 "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
                                     "date and all other hidden file details are left behind, so only the pixels are sent.",
-                                color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(16.dp),
+                                color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(16.dp),
                             )
                         }
                         Gap()
                         Group {
-                            Text("Where your photo goes", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+                            Text("Where your photo goes", color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
                             Text(
                                 "Google gets its own upload. When Bing or Yandex is on, the photo is uploaded once to Yandex, " +
                                     "and Bing searches that copy by its link, so Yandex receives every photo search even if you only look at Bing. " +
                                     "Switch Bing and Yandex off in Engines to send photos to Google only.",
-                                color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                                color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                             )
                         }
                     }
@@ -260,7 +273,7 @@ private fun Group(content: @Composable ColumnScope.() -> Unit) {
 private fun Gap() = Spacer(Modifier.height(22.dp))
 
 @Composable
-private fun Hint(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp))
+private fun Hint(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = TextSize.Footnote, lineHeight = 18.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp))
 
 /** A row that opens a page: icon, title, a grey value on the right. 58 dp, 17 sp, like Claude. */
 @Composable
@@ -272,8 +285,8 @@ private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector?, title
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)) }
-        Text(title, color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
-        if (value != null) Text(value, color = cs.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
+        Text(title, color = cs.onSurface, fontSize = TextSize.Headline, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, maxLines = 1)
         if (chevron && value == null) Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
     }
 }
@@ -290,8 +303,8 @@ private fun ChoiceRow(title: String, options: List<String>, selected: Int, onSel
                 .clickable(onClickLabel = title) { haptics.tap(); open = true }.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(title, color = cs.onSurface, fontSize = 17.sp)
-            Text(options.getOrElse(selected) { "" }, color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(title, color = cs.onSurface, fontSize = TextSize.Headline)
+            Text(options.getOrElse(selected) { "" }, color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(top = 2.dp))
         }
         ClaudeChoiceMenu(open, { open = false }, options, selected, onSelect)
     }
@@ -306,8 +319,8 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = cs.onSurface, fontSize = 17.sp)
-            Text(subtitle, color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(title, color = cs.onSurface, fontSize = TextSize.Headline)
+            Text(subtitle, color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.width(14.dp))
         ClaudeSwitch(checked, onChange)

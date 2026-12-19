@@ -166,7 +166,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // The title fades out while the incognito pill is stretched across the bar.
                 val titleAlpha by androidx.compose.animation.core.animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
                 Text(
-                    if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
                 if (Flags.newSearchButton && s.query != null) {
@@ -240,7 +240,7 @@ private fun ComposerViewfinder(act: HomeActions) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(LineIcons.Camera, null, tint = cs.surface, modifier = Modifier.size(20.dp))
-                Text(tx("takePhoto", "Take photo"), color = cs.surface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                Text(tx("takePhoto", "Take photo"), color = cs.surface, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
             Box(
                 Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
@@ -260,7 +260,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
         ScreenshotAccessCard()
         Text(
             Remote.config.text("composerGreeting", greeting()), color = cs.onSurface, fontFamily = ComposerSerif,
-            fontSize = 34.sp, lineHeight = 42.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
+            fontSize = TextSize.Display, lineHeight = 42.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
         )
         Spacer(Modifier.height(18.dp))
         HomeNotices(s, act, showClip = false)
@@ -288,44 +288,44 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(
                         when { clip is ClipOffer.Image && clip.screenshot -> "You took a screenshot"; clip is ClipOffer.Image -> "You copied an image"; else -> "You copied an image link" },
-                        color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         if (clip is ClipOffer.Link) clip.url else "Just now · tap Search to find it", color = cs.onSurfaceVariant,
-                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = TextSize.Footnote, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Box(
                     Modifier.height(40.dp).clip(CircleShape).background(cs.onSurface)
                         .clickable(onClickLabel = "Search it") { haptics.success(); act.clipSearch() }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text("Search", color = cs.surface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Search", color = cs.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold) }
                 IconButton(onClick = { haptics.tap(); act.clipDismiss() }) { Icon(LineIcons.Close, "Dismiss", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
             }
         }
         // Concept 6: saved collections as chips, then recent searches as a list (like Claude's sidebar).
         val ctx = LocalContext.current
-        val line = if (cs.surface.luminance() < 0.5f) androidx.compose.ui.graphics.Color(0xFF393939) else cs.outlineVariant
+        val line = Tok.line
         val collections = Store.collections()
         if (collections.isNotEmpty()) {
-            Text("Saved", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 10.dp))
+            Text("Saved", color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 collections.forEach { c ->
                     Row(
-                        Modifier.height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
+                        Modifier.androidx.compose.material3.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
                             .clickable(onClickLabel = "Open $c") { haptics.tap(); act.favorites() }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(15.dp))
-                        Text(c, color = cs.onSurface, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+                        Text(c, color = cs.onSurface, fontSize = TextSize.Subhead, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
                     }
                 }
             }
         }
         val recent = Store.history.take(6)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Recent", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            if (Store.history.size > recent.size) Text("See all", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { haptics.tap(); act.history() }.padding(4.dp))
+            Text("Recent", color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f))
+            if (Store.history.size > recent.size) Text("See all", color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { haptics.tap(); act.history() }.padding(4.dp))
         }
         if (recent.isEmpty()) {
             EmptyState("No searches yet", "Choose a photo or take one — your searches will show up here.", LineIcons.History, fill = false)
@@ -343,8 +343,8 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             ) {
                 HistoryThumb(item, Modifier.size(44.dp), RoundedCornerShape(12.dp))
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(itemTitle(item), color = cs.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(shortTime(ctx, item.time), color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
+                    Text(itemTitle(item), color = cs.onSurface, fontSize = TextSize.Callout, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shortTime(ctx, item.time), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, maxLines = 1)
                 }
             }
             }
@@ -387,7 +387,7 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
                     if (s.highlight != null) tx("circledChip", "Circled part · tap it to undo")
                     else if (s.found.isNotEmpty()) tx("dotHint", "Tap a dot, or circle anything")
                     else tx("circleHint", "Draw around anything to search just that"),
-                    color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp,
+                    color = androidx.compose.ui.graphics.Color.White, fontSize = TextSize.Footnote,
                 )
             }
         }
@@ -416,7 +416,7 @@ private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, e
     ) {
         val c = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f)
         Icon(icon, null, tint = c, modifier = Modifier.size(18.dp))
-        Text(label, color = c, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+        Text(label, color = c, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
     }
 }
 
@@ -461,11 +461,11 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                                 .then(if (on) Modifier else Modifier.border(1.dp, cs.outline, CircleShape)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(e.title.take(1), color = if (on) androidx.compose.ui.graphics.Color(0xFF111111) else cs.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(e.title.take(1), color = if (on) androidx.compose.ui.graphics.Color(0xFF111111) else cs.onSurfaceVariant, fontSize = TextSize.Caption, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                Text("${engines.size} of ${all.size}", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                Text("${engines.size} of ${all.size}", color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 10.dp))
                 Icon(LineIcons.ChevronDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp).size(14.dp))
             }
             if (picker) {
@@ -479,8 +479,8 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                     // Matches Claude's "+" menu: 220dp card, 28dp corners, #303030 with a #393939 hairline,
                     // 48dp rows, 20dp icon then 17sp label, no title, no shadow.
                     val dark = cs.surface.luminance() < 0.5f
-                    val cardBg = if (dark) androidx.compose.ui.graphics.Color(0xFF303030) else androidx.compose.ui.graphics.Color(0xFFF4F3EE)
-                    val cardLine = if (dark) androidx.compose.ui.graphics.Color(0xFF393939) else cs.outlineVariant
+                    val cardBg = Tok.popup
+                    val cardLine = Tok.popupLine
                     Column(
                         Modifier.width(220.dp).clip(RoundedCornerShape(28.dp))
                             .background(cardBg).border(1.dp, cardLine, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
@@ -497,7 +497,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 EngineBadge(e, 20.dp)
-                                Text(e.title, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                                Text(e.title, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = TextSize.Headline, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
                                 if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -514,10 +514,10 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             val c = if (s.ready) cs.surface else cs.onSurfaceVariant
-            if (s.busy) Text("Getting ready…", color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (s.busy) Text("Getting ready…", color = c, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, maxLines = 1)
             else {
                 Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(if (s.highlight != null) tx("searchPart", "Search circled part") else tx("searchShort", "Search"), color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+                Text(if (s.highlight != null) tx("searchPart", "Search circled part") else tx("searchShort", "Search"), color = c, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
             }
         }
     }
@@ -556,19 +556,19 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
             val recents = Store.history.filter { hit(itemTitle(it), it.link) }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 item {
-                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 10.dp))
+                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = TextSize.LargeTitle, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 10.dp))
                 }
                 if (needle.isEmpty() && !searching) {
                     // Library first, then the whole history by day. (Ways to search live under + on home.)
                     item { DrawerHeader("Library") }
                     item {
                         DrawerRow("History", { haptics.tap(); close(); act.history() }, lead = { DrawerIcon(LineIcons.History) }) {
-                            if (Store.history.isNotEmpty()) Text("${Store.history.size}", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                            if (Store.history.isNotEmpty()) Text("${Store.history.size}", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote)
                         }
                     }
                     item {
                         DrawerRow("Saved pages", { haptics.tap(); close(); act.favorites() }, lead = { DrawerIcon(LineIcons.Bookmark) }) {
-                            if (Store.favorites.isNotEmpty()) Text("${Store.favorites.size}", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                            if (Store.favorites.isNotEmpty()) Text("${Store.favorites.size}", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote)
                         }
                     }
                     val day = 24L * 60 * 60 * 1000
@@ -590,7 +590,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                     }
                     if (Store.history.size > 60) item {
                         Text(
-                            "Show all", color = cs.onSurfaceVariant, fontSize = 15.sp,
+                            "Show all", color = cs.onSurfaceVariant, fontSize = TextSize.Body,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { haptics.tap(); close(); act.history() }.padding(horizontal = 10.dp, vertical = 14.dp),
                         )
                     }
@@ -607,7 +607,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) }, history = item)
                     }
                     if (needle.isNotEmpty() && recents.isEmpty() && favs.isEmpty()) item {
-                        Text("No matches for \u201c${q.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
+                        Text("No matches for \u201c${q.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
                     }
                 }
                 item { Spacer(Modifier.height(12.dp)) }
@@ -625,17 +625,17 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                         BasicTextField(
                             value = q, onValueChange = { q = it }, singleLine = true,
-                            textStyle = TextStyle(color = cs.onSurface, fontSize = 17.sp), cursorBrush = SolidColor(FocusBlue),
+                            textStyle = TextStyle(color = cs.onSurface, fontSize = TextSize.Headline), cursorBrush = SolidColor(FocusBlue),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                             modifier = Modifier.weight(1f).focusRequester(focus),
-                            decorationBox = { f -> Box { if (q.isEmpty()) Text("Search history", color = cs.onSurfaceVariant, fontSize = 16.sp); f() } },
+                            decorationBox = { f -> Box { if (q.isEmpty()) Text("Search history", color = cs.onSurfaceVariant, fontSize = TextSize.Callout); f() } },
                         )
                         Box(
                             Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close search") { haptics.tap(); stopSearch() },
                             contentAlignment = Alignment.Center,
                         ) { Icon(LineIcons.Close, "Close search", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-                    } else Text("Search", color = cs.onSurfaceVariant, fontSize = 17.sp)
+                    } else Text("Search", color = cs.onSurfaceVariant, fontSize = TextSize.Headline)
                 }
                 // Claude's white compose button = start a new search.
                 if (!searching) Box(
@@ -653,7 +653,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
 private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) {
     // Claude: "Pinned", "Recents" — 15 sp grey, with air above.
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.weight(1f))
         trail?.invoke()
     }
 }
@@ -674,8 +674,8 @@ private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -
     ) {
         if (lead != null) { lead(); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+            Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1)
         }
         trail?.invoke()
     }
@@ -704,11 +704,11 @@ private fun IncognitoPill() {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val on = Store.incognito
-    val violet = Color(0xFFC9C0FF)
+    val violet = Tok.violet
     val width by androidx.compose.animation.core.animateDpAsState(
         if (on) 230.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
     )
-    val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFF2C2550) else ClaudeFill, tween(260), label = "pillBg")
+    val bg by androidx.compose.animation.animateColorAsState(if (on) Tok.violetBg else ClaudeFill, tween(260), label = "pillBg")
     val n = Store.incognitoCount
     Box(
         Modifier.padding(end = 8.dp).height(40.dp).width(width).clip(CircleShape).background(bg)
@@ -722,7 +722,7 @@ private fun IncognitoPill() {
             Text(
                 // Says what it does: searches made now are not added to History (wording can be changed OTA).
                 tx("incognitoPill", "History off · incognito"),
-                color = violet, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                color = violet, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
             )
         }
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -735,22 +735,44 @@ private fun IncognitoPill() {
 @Composable
 private fun ScreenshotAccessCard() {
     val ctx = LocalContext.current
-    fun granted() = listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-        .any { ctx.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
-    var has by remember { mutableStateOf(granted()) }
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { has = granted() }
-    if (has || Tips.seen("shotAccess")) return
+    fun ok(p: String) = ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    // Full access sees new screenshots; "Select photos" (partial access) only sees the photos picked back then.
+    fun full() = ok(android.Manifest.permission.READ_MEDIA_IMAGES)
+    fun partial() = !full() && ok(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    var hasFull by remember { mutableStateOf(full()) }
+    var hasPartial by remember { mutableStateOf(partial()) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        hasFull = full(); hasPartial = partial()
+    }
+    // Coming back from Android's settings: check again.
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { hasFull = full(); hasPartial = partial() } }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
     remember { Tips.init(ctx); 0 }
+    if (hasFull || Tips.seen(if (hasPartial) "shotPartial" else "shotAccess")) return
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClaudeRow).padding(16.dp)) {
-        Text("Open screenshots by themselves", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Text(
-            "Take a screenshot, open Trace, and it's ready to circle. Trace only looks at your newest screenshot, on your phone.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            if (hasPartial) "New screenshots can't show here" else "Open screenshots by themselves",
+            color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Callout, fontWeight = FontWeight.Medium,
+        )
+        Text(
+            if (hasPartial) "Trace can only see the photos you picked before. Allow all photos so new screenshots show up here; Trace only looks at your newest one, on your phone."
+            else "Take a screenshot, open Trace, and it's ready to circle. Trace only looks at your newest screenshot, on your phone.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = TextSize.Footnote, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ClaudeButton("Not now", { Tips.done("shotAccess") }, Modifier.weight(1f), true, null, false)
-            ClaudeButton("Allow", {
-                ask.launch(arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+            ClaudeButton("Not now", { Tips.done(if (hasPartial) "shotPartial" else "shotAccess") }, Modifier.weight(1f), true, null, false)
+            ClaudeButton(if (hasPartial) "Open settings" else "Allow", {
+                if (hasPartial) runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+                else ask.launch(arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
             }, Modifier.weight(1f), true, null, true)
         }
     }

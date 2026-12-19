@@ -97,7 +97,7 @@ private fun DockRow(e: MenuEntry) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (e.icon != null) Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(20.dp))
-        Text(e.text, color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.padding(start = 14.dp))
+        Text(e.text, color = cs.onSurface, fontSize = TextSize.Callout, modifier = Modifier.padding(start = 14.dp))
     }
 }
 
@@ -118,6 +118,6 @@ private fun WhitePill(text: String, onClick: () -> Unit, modifier: Modifier = Mo
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(LineIcons.Photo, null, tint = cs.surface, modifier = Modifier.size(21.dp))
-        Text(text, color = cs.surface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+        Text(text, color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
     }
 }

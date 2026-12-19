@@ -277,6 +277,8 @@ fun publishShareShortcut(ctx: Context) {
             .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_sc_gallery))
             .setCategories(setOf("com.lahcen.trace.SHARE_TARGET"))
             .setLongLived(true)
+            // Share menu only: on the app icon's long-press menu it did nothing useful.
+            .setExcludedFromSurfaces(android.content.pm.ShortcutInfo.SURFACE_LAUNCHER)
             .setIntent(Intent(Intent.ACTION_VIEW).setClass(ctx, MainActivity::class.java))
             .build()
         sm.pushDynamicShortcut(info)

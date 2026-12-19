@@ -258,7 +258,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                     }
                     Text(
                         when { playing -> "Drag on the video to seek"; highlight != null -> "Circled part · tap the photo to undo"; found.isNotEmpty() -> "Paused · tap a dot or circle"; else -> "Paused · circle anything" },
-                        color = Color.White, fontSize = 13.sp,
+                        color = Color.White, fontSize = TextSize.Footnote,
                         modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
@@ -274,13 +274,13 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                     if (playing) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
                         Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
-                    } else Text("▶", color = cs.onSurface, fontSize = 18.sp)
+                    } else Text("▶", color = cs.onSurface, fontSize = TextSize.Headline)
                 }
                 RoundIcon(LineIcons.ChevronRight, "Forward one frame") { haptics.tick(); seekTo(posMs + stepMs) }
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(timeLabel(posMs.toLong(), precise = true), color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("of " + timeLabel(durationMs, precise = false), color = cs.onSurfaceVariant, fontSize = 12.sp)
+                    Text(timeLabel(posMs.toLong(), precise = true), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold)
+                    Text("of " + timeLabel(durationMs, precise = false), color = cs.onSurfaceVariant, fontSize = TextSize.Caption)
                 }
             }
             // Filmstrip: tap or drag along it; the white frame shows where you are. Dots mark the clear moments.
@@ -312,7 +312,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                 Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Clear moments", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                Text("Clear moments", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote)
                 moments.forEach { m ->
                     val on = kotlin.math.abs(m - posMs.toLong()) < stepMs * 2
                     Box(
@@ -321,7 +321,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                             .clickable(onClickLabel = "Go to ${timeLabel(m, false)}") { haptics.tick(); seekTo(m.toFloat()) }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(timeLabel(m, false), color = if (on) cs.surface else cs.onSurface, fontSize = 13.sp) }
+                    ) { Text(timeLabel(m, false), color = if (on) cs.surface else cs.onSurface, fontSize = TextSize.Footnote) }
                 }
             }
         }
@@ -345,7 +345,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
             Icon(LineIcons.Search, null, tint = cs.surface, modifier = Modifier.size(20.dp))
             Text(
                 when { playing -> "Pause to circle"; highlight != null -> "Search circled part"; else -> "Search whole frame" },
-                color = cs.surface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp),
+                color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp),
             )
         }
     }

@@ -88,7 +88,7 @@ fun ScreenBar(title: String, onBack: () -> Unit, height: androidx.compose.ui.uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundIconButton(LineIcons.Back, "Back", onBack)
-        Text(title, color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        Text(title, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp).semantics { heading() })
         actions()

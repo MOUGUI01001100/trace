@@ -126,7 +126,7 @@ fun VideoFrameScreen(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text(formatTime(posMs.toLong()) + " / " + formatTime(durationMs), color = Muted, fontSize = 13.sp)
+            Text(formatTime(posMs.toLong()) + " / " + formatTime(durationMs), color = Muted, fontSize = TextSize.Footnote)
             AppSlider(
                 value = posMs,
                 onValueChange = { posMs = it },
@@ -303,7 +303,7 @@ fun CameraScreen(
         ) {
             Text(
                 if (found.isNotEmpty()) "Tap a dot to search that object" else "Tap to search",
-                color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.85f), fontSize = TextSize.Footnote,
                 modifier = Modifier.background(Color(0x55000000), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),
             )
             Box(

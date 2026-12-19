@@ -1,4 +1,10 @@
 package com.lahcen.trace
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
@@ -107,7 +113,7 @@ private const val NAME_JS = """(function(){
 })()"""
 private val BORING_NAMES = listOf("Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search")
 
-private object ResultsCache {
+internal object ResultsCache {
     class Entry {
         val progress = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
         val ready = androidx.compose.runtime.mutableStateListOf<Engine>()
@@ -134,6 +140,8 @@ private object ResultsCache {
         }
     }
     fun drop(q: Query) { entries.remove(q)?.destroy() }
+    /** Drops every kept search no screen is showing (Clear engine data). */
+    fun dropAllHidden() { entries.filterValues { it.shown == 0 }.keys.toList().forEach { drop(it) } }
     /** Drops a search's pages unless a results screen is showing them right now. */
     fun dropIfHidden(q: Query) { if ((entries[q]?.shown ?: 0) == 0) drop(q) }
 }
@@ -407,17 +415,39 @@ fun ResultsScreen(
         }
     }
     @Composable fun FloatingEngineSwitch() {
-        Row(
-            Modifier.clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
-                .border(1.dp, if (Palette.dark) Color(0xFF393939) else MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(4.dp),
+        // A white highlight slides under the chosen engine with a spring (and follows a swipe between pages).
+        val cs = MaterialTheme.colorScheme
+        val widths = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+        val target = pager.currentPage
+        val x by androidx.compose.animation.core.animateIntAsState(
+            (0 until target).sumOf { widths[it] ?: 0 },
+            androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlX",
+        )
+        val w by androidx.compose.animation.core.animateIntAsState(
+            widths[target] ?: 0, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlW",
+        )
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        Box(
+            Modifier.clip(CircleShape).background(Tok.popup)
+                .border(1.dp, Tok.popupLine, CircleShape).padding(4.dp),
         ) {
-            engines.forEachIndexed { i, en ->
-                val on = i == pager.currentPage
-                Text(
-                    en.title, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent)
-                        .clickable { haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } }.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
+            if (w > 0) Box(
+                Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(44.dp)
+                    .clip(CircleShape).background(cs.onSurface),
+            )
+            Row {
+                engines.forEachIndexed { i, en ->
+                    val on = i == target
+                    val color by androidx.compose.animation.animateColorAsState(if (on) cs.surface else cs.onSurfaceVariant, label = "engineText")
+                    Box(
+                        // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
+                        Modifier.height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
+                            .clickable(onClickLabel = "Show ${en.title}") { haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } }
+                            .semantics { selected = on }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(en.title, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium) }
+                }
             }
         }
     }
@@ -483,7 +513,7 @@ fun ResultsScreen(
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
-                Text(engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
+                Text(engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
                 SaveButton(); MoreButton()
             }
         }
@@ -504,6 +534,28 @@ fun ResultsScreen(
     }
     // The engine switch floats at the bottom.
     if (engines.size > 1) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
+    // A new photo search: the photo shrinks up into the top pill while the results open.
+    val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
+    val fly = remember(query) { androidx.compose.animation.core.Animatable(0f) }
+    var flown by remember(query) { mutableStateOf(!fresh) }
+    LaunchedEffect(query) {
+        if (!flown) { fly.animateTo(1f, androidx.compose.animation.core.tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing)); flown = true }
+    }
+    if (!flown) (query as? Query.Photo)?.let { p ->
+        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp.toPx() }
+        androidx.compose.foundation.Image(
+            p.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.82f)
+                .aspectRatio(p.preview.width.toFloat() / p.preview.height.coerceAtLeast(1))
+                .graphicsLayer {
+                    val t = fly.value
+                    scaleX = 1f - 0.86f * t; scaleY = 1f - 0.86f * t
+                    translationY = -lift * t
+                    alpha = 1f - t * t
+                    shape = RoundedCornerShape(20.dp); clip = true
+                },
+        )
+    }
     if (offline) Column(
         Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -606,7 +658,7 @@ private fun SummaryCard(
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("Looks like", color = Muted, fontSize = 11.sp)
+            Text("Looks like", color = Muted, fontSize = TextSize.Caption)
             if (l == null) {
                 Shimmer(Modifier.padding(top = 6.dp).width(160.dp).height(22.dp))
             } else {
@@ -628,7 +680,7 @@ private fun SummaryCard(
 @Composable
 private fun ResultsSkeleton(title: String) {
     Column(Modifier.fillMaxSize().background(Bg).padding(16.dp)) {
-        Text("Searching $title…", color = Muted, fontSize = 13.sp)
+        Text("Searching $title…", color = Muted, fontSize = TextSize.Footnote)
         Spacer(Modifier.height(14.dp))
         Shimmer(Modifier.fillMaxWidth().height(160.dp), RoundedCornerShape(20.dp))
         Spacer(Modifier.height(14.dp))

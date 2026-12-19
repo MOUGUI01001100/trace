@@ -149,12 +149,12 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             }
             if (looksEmpty && onSearchAgain != null) Column(
                 Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)).background(if (Palette.dark) Color(0xFF262626) else DialogBg)
-                    .border(1.dp, if (Palette.dark) Color(0xFF393939) else cs.outlineVariant, RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp)).background(Tok.popup)
+                    .border(1.dp, Tok.popupLine, RoundedCornerShape(24.dp))
                     .padding(20.dp),
             ) {
-                Text("This search has expired", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text("${fav.engine} no longer keeps this page. Run the same photo again to get fresh results.", color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                Text("This search has expired", color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.Medium)
+                Text("${fav.engine} no longer keeps this page. Run the same photo again to get fresh results.", color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ClaudeButton("Not now", { haptics.tap(); looksEmpty = false }, Modifier.weight(1f), true, null, false)
                     ClaudeButton("Search again", { haptics.success(); onSearchAgain() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
@@ -175,7 +175,7 @@ private fun AddressLine(url: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (secure) LineIcons.Lock else LineIcons.Info, if (secure) "Secure connection" else "Not secure",
-            tint = if (secure) cs.onSurfaceVariant else Color(0xFFE5A50A), modifier = Modifier.size(14.dp),
+            tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.size(14.dp),
         )
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
@@ -183,7 +183,7 @@ private fun AddressLine(url: String) {
                 pushStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurface)); append(host); pop()
                 append(rest)
             },
-            color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1,
+            color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
         )
     }
@@ -194,8 +194,8 @@ private fun AddressLine(url: String) {
 fun PageSkeleton() {
     val cs = MaterialTheme.colorScheme
     val dark = Palette.dark
-    val base = if (dark) Color(0xFF1F1F1F) else Color(0xFFECEAE4)
-    val shine = if (dark) Color(0xFF2E2E2E) else Color(0xFFF7F6F2)
+    val base = Tok.skeleton
+    val shine = Tok.skeletonShine
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
     val x: Float by t.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
     @Composable

@@ -74,8 +74,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
             val p = pages[i]
             // Claude-style art: white lines on soft dark cards.
             val accent = Ink
-            val card = if (Palette.dark) Color(0xFF1C1C1C) else Card
-            val line = if (Palette.dark) Color(0xFF2E2E2E) else Line
+            val card = Tok.raised
+            val line = Tok.raisedLine
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -83,9 +83,9 @@ fun OnboardingScreen(onDone: () -> Unit) {
             ) {
                 Canvas(Modifier.size(240.dp)) { p.art(this, accent, card, line) }
                 Spacer(Modifier.height(36.dp))
-                Text(p.title, color = Ink, fontSize = 26.sp, fontFamily = HeadFont, textAlign = TextAlign.Center)
+                Text(p.title, color = Ink, fontSize = TextSize.LargeTitle, fontFamily = HeadFont, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                Text(p.body, color = Muted, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+                Text(p.body, color = Muted, fontSize = TextSize.Body, lineHeight = 22.sp, textAlign = TextAlign.Center)
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) {
