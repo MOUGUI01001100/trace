@@ -375,8 +375,15 @@ fun ResultsScreen(
         ) { page ->
             val e = engines[page]
             Box(Modifier.fillMaxSize()) {
+                // While Trace's own list covers the page, the page is hidden and its videos paused: a playing video
+                // draws on its own layer, which showed through the list as a small flickering window.
+                val coverList = nativeOn && !fullPage
                 AndroidView(
                     factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
+                    update = { h ->
+                        h.visibility = if (coverList) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                        if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
                 // Hide only the upload step; the engine's page shows as soon as it starts drawing.
@@ -389,7 +396,7 @@ fun ResultsScreen(
                     NativeResultsView(
                         e, native[e], ua,
                         onOpenFull = { fullPage = true },
-                        onOpenItem = { item -> openItem = item },
+                        onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
                     )
                 }
             }
@@ -726,4 +733,19 @@ private class SwipeWatcher(ctx: Context, private val wv: WebView, private val on
 fun isEngineResultsUrl(url: String?): Boolean {
     val host = runCatching { android.net.Uri.parse(url ?: return false).host }.getOrNull()?.lowercase() ?: return false
     return listOf("google.", "bing.com", "yandex.", "ya.ru").any { host.contains(it) }
+}
+
+private const val PAUSE_MEDIA_JS = "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();m.muted=true}catch(e){}})"
+
+/** YouTube, Instagram, Facebook, TikTok… results open straight in their app (if it's installed). */
+fun openInItsApp(ctx: Context, url: String): Boolean {
+    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return false
+    val apps = listOf("youtube.com", "youtu.be", "instagram.com", "facebook.com", "fb.watch", "tiktok.com", "pinterest.com", "pin.it", "x.com", "twitter.com")
+    if (apps.none { host == it || host.endsWith(".$it") }) return false
+    return runCatching {
+        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+        ctx.startActivity(i)
+    }.isSuccess // no app installed: false, and it opens inside Trace instead
 }
