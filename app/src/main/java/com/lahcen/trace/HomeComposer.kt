@@ -806,13 +806,13 @@ private fun IncognitoPill() {
     val on = Store.incognito
     val violet = Color(0xFFC9C0FF)
     val width by androidx.compose.animation.core.animateDpAsState(
-        if (on) 196.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
+        if (on) 230.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
     )
     val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFF2C2550) else ClaudeFill, tween(260), label = "pillBg")
     val n = Store.incognitoCount
     Box(
         Modifier.padding(end = 8.dp).height(40.dp).width(width).clip(CircleShape).background(bg)
-            .clickable(onClickLabel = if (on) "Turn off incognito" else "Turn on incognito") { haptics.tick(); Prefs(ctx).incognito = !on },
+            .clickable(onClickLabel = if (on) "Turn off incognito, searches go to history again" else "Turn on incognito, searches won't be kept in history") { haptics.tick(); Prefs(ctx).incognito = !on },
         contentAlignment = Alignment.CenterEnd,
     ) {
         androidx.compose.animation.AnimatedVisibility(
@@ -820,7 +820,8 @@ private fun IncognitoPill() {
             enter = androidx.compose.animation.fadeIn(tween(200, delayMillis = 140)), exit = androidx.compose.animation.fadeOut(tween(120)),
         ) {
             Text(
-                if (n == 0) "Incognito · not saved" else "Incognito · $n not saved",
+                // Says what it does: searches made now are not added to History (wording can be changed OTA).
+                tx("incognitoPill", "History off · incognito"),
                 color = violet, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
             )
         }
