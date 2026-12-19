@@ -204,23 +204,6 @@ fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled:
     }
 }
 
-/** Claude's segmented choice: a grey track with the chosen option on a lighter pill. */
-@Composable
-fun ClaudeSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    Row(modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(ButtonDim).padding(4.dp)) {
-        options.forEachIndexed { i, l ->
-            val on = i == selected
-            Box(
-                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (on) ButtonGrey else Color.Transparent)
-                    .clickable(onClickLabel = l) { if (!on) { haptics.tick(); onSelect(i) } },
-                contentAlignment = Alignment.Center,
-            ) { Text(l, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
-        }
-    }
-}
-
 /** Claude's chip: a grey pill; the chosen one is bright. */
 @Composable
 fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier) {
@@ -229,4 +212,117 @@ fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: 
         modifier.height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (selected) cs.surface else cs.onSurface, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+}
+
+// ---- Parts matched to the Claude app tour (Dec 2026) ----
+
+/** Claude's grey for round top-bar buttons and filled rows. */
+val ClaudeFill: Color get() = if (Palette.dark) Color(0xFF2A2A2A) else Color(0xFFE9E7E0)
+/** Settings rows: a slightly lighter card on the page. */
+val ClaudeRow: Color get() = if (Palette.dark) Color(0xFF232323) else Color(0xFFF1EFE9)
+/** Claude's switch blue. */
+val ClaudeBlue: Color get() = if (Palette.dark) Color(0xFF3B82F6) else Color(0xFF2F6FD6)
+
+/** The round grey 40 dp button Claude uses in its top bars (menu, back, info…). */
+@Composable
+fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color? = null, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    Box(
+        modifier.size(size).clip(CircleShape).background(ClaudeFill).clickable(onClickLabel = label) { haptics.tap(); onClick() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = tint ?: cs.onSurface, modifier = Modifier.size(20.dp)) }
+}
+
+/** Claude's switch: blue track with a white knob when on, grey when off. */
+@Composable
+fun ClaudeSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptics = rememberHaptics()
+    val x by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 700f), label = "switch")
+    val track = androidx.compose.ui.graphics.lerp(if (Palette.dark) Color(0xFF3A3A3A) else Color(0xFFD5D3CC), ClaudeBlue, x)
+    Box(
+        Modifier.size(width = 44.dp, height = 26.dp).clip(CircleShape).background(track)
+            .clickable(onClickLabel = if (checked) "Turn off" else "Turn on") { haptics.tick(); onChange(!checked) }
+            .padding(3.dp),
+    ) {
+        Box(
+            Modifier.graphicsLayer { translationX = x * 18.dp.toPx() }.size(20.dp).clip(CircleShape)
+                .background(if (checked) Color.White else if (Palette.dark) Color(0xFFBDBDBD) else Color.White),
+        )
+    }
+}
+
+/**
+ * Claude's small choice menu (font style, code font…): a dark card with the chosen item tinted blue
+ * and a check on the right. Opens under the row it belongs to.
+ */
+@Composable
+fun ClaudeChoiceMenu(expanded: Boolean, onDismiss: () -> Unit, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    if (!expanded) return
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val d = LocalDensity.current
+    Popup(alignment = Alignment.TopStart, offset = with(d) { IntOffset(8.dp.roundToPx(), 44.dp.roundToPx()) }, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        val grow = remember { Animatable(0.9f) }
+        LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 700f)) }
+        Column(
+            Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value; transformOrigin = TransformOrigin(0f, 0f) }
+                .widthIn(min = 180.dp, max = 280.dp).clip(RoundedCornerShape(22.dp))
+                .background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg).padding(6.dp),
+        ) {
+            options.forEachIndexed { i, o ->
+                val on = i == selected
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (on) ClaudeBlue.copy(alpha = 0.18f) else Color.Transparent)
+                        .clickable(onClickLabel = o) { haptics.tick(); onDismiss(); onSelect(i) }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(o, color = if (on) ClaudeBlue else cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    if (on) Icon(LineIcons.Check, null, tint = ClaudeBlue, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Claude's "+" menu: a rounded card that pops up from the + button, groups split by a thin line.
+ * [fromEnd] = the button is on the right of the bar.
+ */
+@Composable
+fun ClaudePlusMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<MenuEntry>>, fromEnd: Boolean = true, lift: androidx.compose.ui.unit.Dp = 84.dp) {
+    if (!expanded) return
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val d = LocalDensity.current
+    Popup(
+        alignment = if (fromEnd) Alignment.BottomEnd else Alignment.BottomStart,
+        offset = with(d) { IntOffset((if (fromEnd) -16 else 16).dp.roundToPx(), -lift.roundToPx()) },
+        onDismissRequest = onDismiss, properties = PopupProperties(focusable = true),
+    ) {
+        val grow = remember { Animatable(0.85f) }
+        LaunchedEffect(Unit) { haptics.tick(); grow.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 650f)) }
+        Column(
+            Modifier.graphicsLayer {
+                scaleX = grow.value; scaleY = grow.value; alpha = ((grow.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                transformOrigin = TransformOrigin(if (fromEnd) 1f else 0f, 1f)
+            }.widthIn(min = 220.dp, max = 280.dp).clip(RoundedCornerShape(24.dp))
+                .background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
+                .border(1.dp, if (Palette.dark) Color(0xFF363636) else cs.outlineVariant, RoundedCornerShape(24.dp)).padding(vertical = 8.dp),
+        ) {
+            groups.filter { it.isNotEmpty() }.forEachIndexed { gi, g ->
+                if (gi > 0) Box(Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(if (Palette.dark) Color(0xFF3A3A3A) else cs.outlineVariant))
+                g.forEach { e ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }.padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (e.icon != null) { Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(14.dp)) }
+                        Text(e.text, color = cs.onSurface, fontSize = 16.sp)
+                    }
+                }
+            }
+        }
+    }
 }

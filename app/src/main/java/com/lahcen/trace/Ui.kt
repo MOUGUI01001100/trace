@@ -142,12 +142,14 @@ fun ScreenBar(title: String, onBack: () -> Unit, height: androidx.compose.ui.uni
         // Claude-style bar: back arrow, title, actions on the right.
         val cs = androidx.compose.material3.MaterialTheme.colorScheme
         Row(
-            Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = height).padding(horizontal = 4.dp),
+            Modifier.background(cs.surface).statusBarsPadding().fillMaxWidth().heightIn(min = maxOf(height, 60.dp)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.material3.IconButton(onClick = back) { Icon(LineIcons.Back, "Back", tint = cs.onSurface) }
-            Text(title, color = cs.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() })
+            // As in Claude: a round grey back button, the title in 17 sp beside it, round actions on the right.
+            RoundIconButton(LineIcons.Back, "Back", onBack)
+            Text(title, color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp).semantics { heading() })
             actions()
         }
         return

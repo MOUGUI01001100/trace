@@ -315,19 +315,16 @@ private fun Thumb(path: String?, fallback: ImageVector) {
  */
 @Composable
 fun EmptyState(title: String, body: String, icon: ImageVector, modifier: Modifier = Modifier, fill: Boolean = true) {
+    // As in Claude ("No projects yet"): a faint line icon, a short bold title, one grey line. No circles or art.
     Column(
         (if (fill) modifier.fillMaxSize() else modifier.fillMaxWidth()).padding(horizontal = 40.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        Box(
-            Modifier.size(56.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF262626) else Card),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = Muted, modifier = Modifier.size(24.dp)) }
-        Spacer(Modifier.height(16.dp))
-        Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
+        Icon(icon, null, tint = Muted.copy(alpha = 0.8f), modifier = Modifier.size(30.dp))
+        Spacer(Modifier.height(14.dp))
+        Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
         Text(body, color = Muted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
     }
 }

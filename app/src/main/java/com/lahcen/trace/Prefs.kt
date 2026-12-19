@@ -90,6 +90,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("nativeResults", false)
         set(value) = sp.edit().putBoolean("nativeResults", value).apply()
 
+    /** Small vibrations on taps and choices. */
+    var haptics: Boolean
+        get() = sp.getBoolean("haptics", true)
+        set(value) { sp.edit().putBoolean("haptics", value).apply(); HapticsPref.on = value }
+
     /** Ask for fingerprint, face or screen lock when Trace opens. */
     var appLock: Boolean
         get() = sp.getBoolean("appLock", false)

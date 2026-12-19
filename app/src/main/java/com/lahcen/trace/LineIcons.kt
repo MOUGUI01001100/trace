@@ -74,6 +74,10 @@ object LineIcons {
     val Refresh by lazy { line("refresh", "M20 12a8 8 0 1 1-2.3-5.6", "M20 4v4.5h-4.5") }
     /** Incognito: a little ghost, as in Claude's top bar. */
     val Incognito by lazy { line("incognito", "M5.5 20V11a6.5 6.5 0 0 1 13 0v9l-2.2-1.6-2.1 1.6-2.2-1.6-2.2 1.6-2.1-1.6z", "M9.6 10.5v1.2", "M14.4 10.5v1.2") }
+    val Palette by lazy { line("palette", "M12 3a9 9 0 0 0 0 18c1 0 1.6-.7 1.6-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z", "M7.5 11.5h.01", "M9.5 7.5h.01", "M14.5 7.5h.01") }
+    val Shield by lazy { line("shield", "M12 3l7 3v5.5c0 4.3-3 7.7-7 9.5-4-1.8-7-5.2-7-9.5V6z", "M9.5 12.5h5v3.5h-5z", "M10.5 12.5V11a1.5 1.5 0 0 1 3 0v1.5") }
+    val Phone by lazy { line("phone", "M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z", "M11 18.5h2") }
+    val Info by lazy { line("info", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 11v5", "M12 7.8h.01") }
     val Lock by lazy { line("lock", "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z", "M8 11V7.5a4 4 0 0 1 8 0V11") }
     val More by lazy { line("more", "M12 4.2a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 17.8a1 1 0 1 0 0 2a1 1 0 1 0 0-2z") }
     val Settings by lazy {
