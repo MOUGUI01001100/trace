@@ -403,27 +403,29 @@ object IncognitoWeb {
  */
 private const val LENS_BOX_JS = """(function(){
   var H=window.innerHeight,W=window.innerWidth;
-  var c=[].slice.call(document.querySelectorAll('img,canvas,div')).filter(function(e){
-    if(e.tagName=='DIV'){var bi=getComputedStyle(e).backgroundImage;if(!bi||bi.indexOf('url(')<0)return false;}
-    var r=e.getBoundingClientRect();return r.width>120&&r.height>120&&r.top<H*0.7&&r.bottom>0&&r.width<W*1.01;
-  }).map(function(e){return {e:e,r:e.getBoundingClientRect()}});
-  if(!c.length)return JSON.stringify({vw:W,why:'no photo'});
-  c.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
-  var im=c[0].r,A=im.width*im.height,best=null,bA=0;
+  function big(r){return r.width>120&&r.height>120&&r.top<H*0.75&&r.bottom>0&&r.width<W*0.99;}
+  // The photo: the largest picture (img or canvas) near the top; a block with a background picture only if there's none.
+  var pics=[].slice.call(document.querySelectorAll('img,canvas')).map(function(e){return {e:e,r:e.getBoundingClientRect()}}).filter(function(o){return big(o.r)});
+  if(!pics.length)pics=[].slice.call(document.querySelectorAll('div')).filter(function(e){var b=getComputedStyle(e).backgroundImage;return b&&b.indexOf('url(')>=0}).map(function(e){return {e:e,r:e.getBoundingClientRect()}}).filter(function(o){return big(o.r)});
+  if(!pics.length)return JSON.stringify({vw:W,why:'no photo'});
+  pics.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
+  var im=pics[0].r,A=im.width*im.height,best=null,bA=0,n=0;
+  // The box: the largest positioned element lying on the photo, between 1% and 90% of its area.
   [].slice.call(document.querySelectorAll('div,span,svg')).forEach(function(e){
     var s=getComputedStyle(e);if(s.position!='absolute'&&s.position!='fixed')return;
     var r=e.getBoundingClientRect();
-    if(r.left<im.left-6||r.top<im.top-6||r.right>im.right+6||r.bottom>im.bottom+6)return;
-    var a=r.width*r.height;if(a<A*0.05||a>A*0.9)return;
-    if(a>bA){bA=a;best=r;}
+    if(r.width<30||r.height<30)return;
+    if(r.left<im.left-8||r.top<im.top-8||r.right>im.right+8||r.bottom>im.bottom+8)return;
+    var a=r.width*r.height;if(a<A*0.01||a>A*0.9)return;
+    n++;if(a>bA){bA=a;best=r;}
   });
-  var o={vw:W,il:im.left,it:im.top,ir:im.right,ib:im.bottom,tag:c[0].e.tagName};
+  var o={vw:W,il:im.left,it:im.top,ir:im.right,ib:im.bottom,tag:pics[0].e.tagName,n:n,pw:Math.round(im.width),ph:Math.round(im.height)};
   if(best){o.bl=best.left;o.bt=best.top;o.br=best.right;o.bb=best.bottom;}
   return JSON.stringify(o);
 })()"""
 
 /** Photo and selection box on the Lens page, in view pixels (box null when it can't be found). */
-private class LensRects(val photo: android.graphics.RectF, val box: android.graphics.RectF?, val fromPage: Boolean)
+private class LensRects(val photo: android.graphics.RectF, val box: android.graphics.RectF?, val fromPage: Boolean, val info: String)
 
 private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     wv.evaluateJavascript(LENS_BOX_JS) { raw ->
@@ -433,7 +435,8 @@ private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspe
         fun p(key: String) = o.getDouble(key).toFloat() * k
         val photo = android.graphics.RectF(p("il"), p("it"), p("ir"), p("ib"))
         val box = if (o.has("bl")) android.graphics.RectF(p("bl"), p("bt"), p("br"), p("bb")) else bracketsIn(wv, photo)
-        if (cont.isActive) cont.resumeWith(Result.success(LensRects(photo, box, o.has("bl"))))
+        val info = "${o.optString("tag")} ${o.optInt("pw")}×${o.optInt("ph")}, ${o.optInt("n")} boxes"
+        if (cont.isActive) cont.resumeWith(Result.success(LensRects(photo, box, o.has("bl"), info)))
     }
 }
 
@@ -446,7 +449,7 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
         val photo = r?.photo
         if (r == null || photo == null) { note("page not read"); done(false); return@launch }
         var box = r.box
-        if (box == null) { note("no box"); done(false); return@launch }
+        if (box == null) { note("no box (photo ${r.info})"); done(false); return@launch }
         fun whole(b: android.graphics.RectF) = b.width() >= photo.width() * 0.93f && b.height() >= photo.height() * 0.93f
         if (whole(box)) { note("already whole"); done(false); return@launch }
         // 1. Move the box (dragging its middle moves it) so its top-left sits on the photo's top-left.
