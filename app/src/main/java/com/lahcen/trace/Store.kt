@@ -21,6 +21,8 @@ class HistoryItem(
     val link: String?,
     /** What's in the photo, named on the phone (e.g. "Cat"), shown instead of "Photo search". */
     val label: String? = null,
+    /** SHA-256 of the saved photo, so a repeat search is found without reading files. */
+    val hash: String? = null,
 )
 
 /** A saved results page, filed under a collection name. */
@@ -41,6 +43,31 @@ object Store {
     private lateinit var dir: File
     private val historyFile get() = File(dir, "history.json")
     private val favoritesFile get() = File(dir, "favorites.json")
+
+    /** One background thread for every disk write, so saves never block the screen and always land in order. */
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "trace-store").apply { isDaemon = true } }
+
+    /** Writes [text] safely: a copy is written first and swapped in, and the previous file is kept as a backup. */
+    private fun writeSafely(file: File, text: String) {
+        io.execute {
+            runCatching {
+                if (file.exists()) file.copyTo(File(file.path + ".bak"), overwrite = true)
+                val af = android.util.AtomicFile(file)
+                val out = af.startWrite()
+                try { out.write(text.toByteArray()); af.finishWrite(out) } catch (e: Exception) { af.failWrite(out); throw e }
+            }
+        }
+    }
+
+    /** Reads [file]; if it is missing or broken, falls back to the backup copy. */
+    private fun <T> readSafely(file: File, parse: (String) -> List<T>): List<T> {
+        val main = runCatching { parse(String(android.util.AtomicFile(file).readFully())) }.getOrNull()
+        if (main != null) return main
+        return runCatching { parse(File(file.path + ".bak").readText()) }.getOrDefault(emptyList())
+    }
+
+    private fun sha(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     val history = mutableStateListOf<HistoryItem>()
     val favorites = mutableStateListOf<Favorite>()
@@ -66,15 +93,17 @@ object Store {
         val item = when (q) {
             is Query.Photo -> {
                 // The same photo searched again moves its old entry to the top instead of adding a copy.
-                sameHistoryPhoto(q.jpeg)?.let { old ->
+                val hash = sha(q.jpeg)
+                sameHistoryPhoto(q.jpeg, hash)?.let { old ->
                     history.remove(old)
-                    val moved = HistoryItem(old.id, System.currentTimeMillis(), old.photoPath, null, old.label)
+                    val moved = HistoryItem(old.id, System.currentTimeMillis(), old.photoPath, null, old.label, hash)
                     history.add(0, moved); saveHistory(); ids[q] = old.id
                     return old.id
                 }
                 val f = File(dir, "h_$id.jpg")
-                runCatching { f.writeBytes(q.jpeg) }
-                HistoryItem(id, System.currentTimeMillis(), f.absolutePath, null)
+                val bytes = q.jpeg
+                io.execute { runCatching { f.writeBytes(bytes) } }
+                HistoryItem(id, System.currentTimeMillis(), f.absolutePath, null, null, hash)
             }
             is Query.Link -> {
                 history.firstOrNull { it.link == q.url }?.let { removeHistory(it.id) }
@@ -85,7 +114,7 @@ object Store {
         ids[q] = id
         while (history.size > MAX_HISTORY) {
             val old = history.removeAt(history.lastIndex)
-            old.photoPath?.let { File(it).delete() }
+            old.photoPath?.let { path -> io.execute { File(path).delete() } }
         }
         saveHistory()
         return id
@@ -95,9 +124,11 @@ object Store {
     private val ids = java.util.WeakHashMap<Query, String>()
     fun idOf(q: Query): String? = ids[q]
 
-    /** An entry whose saved photo has exactly these bytes (size compared first, so it's cheap). */
-    private fun sameHistoryPhoto(jpeg: ByteArray): HistoryItem? = history.take(30).firstOrNull { h ->
-        val f = h.photoPath?.let(::File) ?: return@firstOrNull false
+    /** An entry whose saved photo has exactly these bytes. Newer entries carry a hash; older ones fall back to a size + bytes check. */
+    private fun sameHistoryPhoto(jpeg: ByteArray, hash: String): HistoryItem? = history.take(30).firstOrNull { h ->
+        if (h.photoPath == null) return@firstOrNull false
+        if (h.hash != null) return@firstOrNull h.hash == hash
+        val f = File(h.photoPath)
         f.length() == jpeg.size.toLong() && runCatching { f.readBytes().contentEquals(jpeg) }.getOrDefault(false)
     }
 
@@ -109,14 +140,14 @@ object Store {
         val i = history.indexOfFirst { it.id == id }
         if (i < 0) return
         val h = history[i]
-        history[i] = HistoryItem(h.id, h.time, h.photoPath, h.link, label)
+        history[i] = HistoryItem(h.id, h.time, h.photoPath, h.link, label, h.hash)
         saveHistory()
     }
 
     fun removeHistory(id: String) {
         val item = history.firstOrNull { it.id == id } ?: return
         history.remove(item)
-        item.photoPath?.let { File(it).delete() }
+        item.photoPath?.let { path -> io.execute { File(path).delete() } }
         saveHistory()
     }
 
@@ -141,7 +172,8 @@ object Store {
     }
 
     fun clearHistory() {
-        history.forEach { h -> h.photoPath?.let { File(it).delete() } }
+        val paths = history.mapNotNull { it.photoPath }
+        io.execute { paths.forEach { File(it).delete() } }
         history.clear()
         saveHistory()
     }
@@ -165,13 +197,15 @@ object Store {
         val id = UUID.randomUUID().toString()
         val thumb = photo?.let { p ->
             val f = File(dir, "f_$id.jpg")
-            runCatching {
-                val src = p.bitmap
-                val s = minOf(1f, 1280f / maxOf(src.width, src.height)) // big enough to search again later
-                val small = Bitmap.createScaledBitmap(src, (src.width * s).toInt().coerceAtLeast(1), (src.height * s).toInt().coerceAtLeast(1), true)
-                FileOutputStream(f).use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-                f.absolutePath
-            }.getOrNull()
+            io.execute {
+                runCatching {
+                    val src = p.bitmap
+                    val s = minOf(1f, 1280f / maxOf(src.width, src.height)) // big enough to search again later
+                    val small = Bitmap.createScaledBitmap(src, (src.width * s).toInt().coerceAtLeast(1), (src.height * s).toInt().coerceAtLeast(1), true)
+                    FileOutputStream(f).use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                }
+            }
+            f.absolutePath
         }
         favorites.add(0, Favorite(id, System.currentTimeMillis(), title, url, engine.title, collection, thumb))
         saveFavorites()
@@ -220,22 +254,22 @@ object Store {
     private fun saveHistory() {
         val arr = JSONArray()
         history.forEach { h ->
-            arr.put(JSONObject().put("id", h.id).put("time", h.time).put("photo", h.photoPath ?: "").put("link", h.link ?: "").put("label", h.label ?: ""))
+            arr.put(JSONObject().put("id", h.id).put("time", h.time).put("photo", h.photoPath ?: "").put("link", h.link ?: "").put("label", h.label ?: "").put("hash", h.hash ?: ""))
         }
-        runCatching { historyFile.writeText(arr.toString()) }
+        writeSafely(historyFile, arr.toString())
     }
 
-    private fun readHistory(): List<HistoryItem> = runCatching {
-        val arr = JSONArray(historyFile.readText())
+    private fun readHistory(): List<HistoryItem> = readSafely(historyFile) { text ->
+        val arr = JSONArray(text)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             HistoryItem(
                 o.getString("id"), o.getLong("time"),
                 o.optString("photo").ifEmpty { null }, o.optString("link").ifEmpty { null },
-                o.optString("label").ifEmpty { null },
+                o.optString("label").ifEmpty { null }, o.optString("hash").ifEmpty { null },
             )
         }
-    }.getOrDefault(emptyList())
+    }
 
     private fun saveFavorites() {
         val arr = JSONArray()
@@ -245,11 +279,11 @@ object Store {
                     .put("engine", f.engine).put("collection", f.collection).put("thumb", f.thumbPath ?: "")
             )
         }
-        runCatching { favoritesFile.writeText(arr.toString()) }
+        writeSafely(favoritesFile, arr.toString())
     }
 
-    private fun readFavorites(): List<Favorite> = runCatching {
-        val arr = JSONArray(favoritesFile.readText())
+    private fun readFavorites(): List<Favorite> = readSafely(favoritesFile) { text ->
+        val arr = JSONArray(text)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Favorite(
@@ -257,7 +291,7 @@ object Store {
                 o.optString("engine"), o.optString("collection").ifEmpty { "Saved" }, o.optString("thumb").ifEmpty { null },
             )
         }
-    }.getOrDefault(emptyList())
+    }
 }
 
 

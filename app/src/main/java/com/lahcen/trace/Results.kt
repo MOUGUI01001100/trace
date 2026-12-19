@@ -731,12 +731,25 @@ private fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx
     webViewClient = object : WebViewClient() {
         private var cleared = false
 
+        /** Pages already reopened with SafeSearch (engine page → when). If the engine drops the setting again
+         *  (e.g. a country that forces Strict), the page is let through instead of reloading forever. */
+        private val safeTried = HashMap<String, Long>()
+        private fun safeOnce(url: String): String? {
+            val safe = withSafeSearch(url) ?: return null
+            // The same rewritten address asked for again means the engine stripped the setting: let it be.
+            val now = System.currentTimeMillis()
+            val last = safeTried[safe]
+            if (last != null && now - last < 15_000) return null
+            safeTried[safe] = now
+            return safe
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             return when (uri.scheme) {
                 "http", "https" -> {
                     // SafeSearch (Settings → Searching): engine pages always carry the chosen setting.
-                    val safe = if (request.isForMainFrame && request.method == "GET") withSafeSearch(uri.toString()) else null
+                    val safe = if (request.isForMainFrame && request.method == "GET") safeOnce(uri.toString()) else null
                     if (safe != null) { view.loadUrl(safe); true } else false
                 }
                 "trace" -> { events.onRetry(); true }
@@ -763,7 +776,7 @@ private fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             // Pages reached by an upload (a POST) or a redirect: reopen them with the SafeSearch setting.
-            val safe = url?.let { withSafeSearch(it) }
+            val safe = url?.let { safeOnce(it) }
             if (safe != null) { view.stopLoading(); view.loadUrl(safe) }
         }
 
@@ -888,3 +901,15 @@ fun applySafeSearchCookies() {
     cm.setCookie("https://www.bing.com", "SRCHHPGUSR=ADLT=$adlt; Domain=.bing.com; Path=/; Secure")
     cm.flush()
 }
+
+/**
+ * True when the phone has a working internet connection. A network Android hasn't validated yet
+ * (a hotel or café Wi-Fi that still wants its login page) counts as offline.
+ */
+fun isOnline(ctx: Context): Boolean = runCatching {
+    val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+        !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+}.getOrDefault(true)

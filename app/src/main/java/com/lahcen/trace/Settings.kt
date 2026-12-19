@@ -218,7 +218,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                         Group {
                             SwitchRow("App lock", "Protect your searches by requiring device unlock to open Trace", appLock) { on ->
                                 if (on && !canLock(ctx)) Toast.makeText(ctx, "Set up a screen lock on your phone first", Toast.LENGTH_SHORT).show()
-                                else { appLock = on; prefs.appLock = on }
+                                else { appLock = on; prefs.appLock = on; (ctx as? android.app.Activity)?.setRecentsScreenshotEnabled(!on) }
                             }
                             SwitchRow("Incognito", "Searches aren't kept in history. Also the ghost at the top of home.", Store.incognito) { on -> prefs.incognito = on }
                         }
@@ -228,6 +228,16 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
                                     "date and all other hidden file details are left behind, so only the pixels are sent.",
                                 color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                        Gap()
+                        Group {
+                            Text("Where your photo goes", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+                            Text(
+                                "Google gets its own upload. When Bing or Yandex is on, the photo is uploaded once to Yandex, " +
+                                    "and Bing searches that copy by its link, so Yandex receives every photo search even if you only look at Bing. " +
+                                    "Switch Bing and Yandex off in Engines to send photos to Google only.",
+                                color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                             )
                         }
                     }

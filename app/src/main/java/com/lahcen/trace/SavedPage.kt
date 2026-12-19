@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,8 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     // Concept 2: a shimmering page shape until the site draws its first content.
     var drawing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<String?>(null) }
+    // The address actually shown, so a look-alike or a redirect to another site is easy to spot.
+    var shownUrl by remember { mutableStateOf(fav.url) }
     val scope = rememberCoroutineScope()
     val surface = cs.surface.toArgb()
     // The WebView is made one frame after the screen appears, so the top bar and the skeleton show at once
@@ -83,14 +86,15 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 isAlgorithmicDarkeningAllowed = Palette.dark
                 userAgentString = browserUserAgent(ctx)
             }
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            // Engine pages need their own session; other sites get no third-party (tracking) cookies.
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, isEngineResultsUrl(fav.url))
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null }
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null; if (url != null) shownUrl = url }
                 override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) failed = "Check your connection and try again."
@@ -119,6 +123,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, "Search again", { onSearchAgain() }, Modifier.padding(end = 8.dp))
             RoundIconButton(LineIcons.Link, "Open in browser", { openInBrowser(ctx, web?.url ?: fav.url) })
         }
+        AddressLine(shownUrl)
         // Thin white line while loading, like the results page.
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (progress in 0..99 && failed == null) Box(
@@ -156,6 +161,31 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 }
             }
         }
+    }
+}
+
+/** The full address under the title: a lock for https, the site name in full colour and the rest dimmed. */
+@Composable
+private fun AddressLine(url: String) {
+    val cs = MaterialTheme.colorScheme
+    val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
+    val secure = u?.scheme == "https"
+    val host = u?.host.orEmpty().removePrefix("www.")
+    val rest = (u?.encodedPath.orEmpty() + (u?.encodedQuery?.let { "?$it" } ?: "")).take(200)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (secure) LineIcons.Lock else LineIcons.Info, if (secure) "Secure connection" else "Not secure",
+            tint = if (secure) cs.onSurfaceVariant else Color(0xFFE5A50A), modifier = Modifier.size(14.dp),
+        )
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                if (!secure) append("Not secure · ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurface)); append(host); pop()
+                append(rest)
+            },
+            color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }
 

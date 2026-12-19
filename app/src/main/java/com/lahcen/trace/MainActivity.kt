@@ -88,6 +88,8 @@ class MainActivity : ComponentActivity() {
         Store.incognito = Prefs(this).incognito
         HapticsPref.on = Prefs(this).haptics
         locked.value = Prefs(this).appLock
+        // With App lock on, Recent apps shows a blank card instead of the last screen.
+        setRecentsScreenshotEnabled(!Prefs(this).appLock)
         Palette.load(Prefs(this))
         Palette.refresh(this)
         enableEdgeToEdge()
@@ -223,18 +225,21 @@ class MainActivity : ComponentActivity() {
             putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
             putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
         }
-        contentResolver.query(
-            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(android.provider.MediaStore.Images.Media._ID, android.provider.MediaStore.Images.Media.DATE_ADDED), args, null,
-        )?.use { c ->
-            if (!c.moveToFirst()) return
-            val id = c.getLong(0)
-            val added = c.getLong(1) // seconds
-            if (id == sp.getLong("shotId", -1L)) return
+        // The photo library is asked on a background thread, so coming back to Trace never stutters.
+        Thread {
+            val found = runCatching {
+                contentResolver.query(
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(android.provider.MediaStore.Images.Media._ID, android.provider.MediaStore.Images.Media.DATE_ADDED), args, null,
+                )?.use { c -> if (c.moveToFirst()) c.getLong(0) to c.getLong(1) else null }
+            }.getOrNull() ?: return@Thread
+            val (id, added) = found // added: seconds
+            if (id == sp.getLong("shotId", -1L)) return@Thread
             sp.edit().putLong("shotId", id).apply()
-            if (System.currentTimeMillis() / 1000 - added > 60) return // only fresh screenshots (last minute)
-            clip.value = ClipOffer.Image(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), screenshot = true)
-        }
+            if (System.currentTimeMillis() / 1000 - added > 60) return@Thread // only fresh screenshots (last minute)
+            val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            runOnUiThread { clip.value = ClipOffer.Image(uri, screenshot = true) }
+        }.start()
     }
 
     private fun checkClipboard() {
@@ -246,7 +251,7 @@ class MainActivity : ComponentActivity() {
         if (desc.timestamp == lastClipStamp) return // nothing new since last time
         lastClipStamp = desc.timestamp
         sp.edit().putLong("stamp", desc.timestamp).apply()
-        // Only fresh clips (copied in the last 3 minutes) count; the timestamp is time since boot.
+        // Only fresh clips (copied in the last minute) count; the timestamp is time since boot.
         if (android.os.SystemClock.elapsedRealtime() - desc.timestamp > 60_000L) return
         val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return
         clip.value = when {
@@ -261,7 +266,8 @@ class MainActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         when (i?.action) {
             Intent.ACTION_SEND -> {
-                val uri = i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                // Only content:// shares: a file:// address could point Trace at its own private files.
+                val uri = i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { it.scheme == "content" }
                 val text = i.getStringExtra(Intent.EXTRA_TEXT)
                 shared.value = when {
                     uri != null -> SharedInput.Image(uri)
@@ -321,7 +327,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         found = emptyList()
         highlight = if (Batch.photos.getOrNull(Batch.index) === query) Batch.marks[Batch.index] else null
         val p = query as? Query.Photo ?: return@LaunchedEffect
-        if (prefs.instantUpload) Uploads.prefetch(p, browserUserAgent(ctx))
+        // Only engines that use the Yandex upload (Yandex itself, and Bing through its copy) need it.
+        val needsYandex = listOf(Engine.YANDEX, Engine.BING).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
+        if (prefs.instantUpload && needsYandex) Uploads.prefetch(p, browserUserAgent(ctx))
         if (!Remote.config.feature("objectDots")) return@LaunchedEffect
         found = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5)
     }
@@ -657,7 +665,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         AppDialog(
             onDismiss = { CrashReports.clear(ctx); crash = null },
             title = "Trace closed unexpectedly",
-            message = "Send a short error report so the problem can be fixed? It contains no photos.",
+            message = "Send a short error report so the problem can be fixed? It opens as a public GitHub issue you can read before sending. Links and search details are removed, and it contains no photos.",
             confirm = "Send report", onConfirm = { CrashReports.send(ctx, report); crash = null },
             dismiss = "Not now",
         )
