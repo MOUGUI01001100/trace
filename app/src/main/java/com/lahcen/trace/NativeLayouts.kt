@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.launch
 
 /**
@@ -224,7 +225,9 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
     val withAds = Flags.ads && Flags.adsNative && !Ads.adFree(ctx) && items.size >= 6
     LaunchedEffect(withAds) { if (withAds) Ads.fillNatives() }
     val adSlots = if (withAds && Ads.natives.isNotEmpty()) generateSequence(4) { it + 12 }.takeWhile { it < items.size }.toList() else emptyList()
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cs = MaterialTheme.colorScheme
+    // The ad tile takes the grid's own colours: title like a result's, label like a site line, button like a chip.
+    val adInk = cs.onSurface.toArgb(); val adMuted = cs.onSurfaceVariant.toArgb(); val adChip = ClaudeFill.toArgb()
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
         // Room at the bottom for the floating engine switch.
@@ -246,7 +249,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             if (o is Int) {
                 val ad = Ads.nativeFor(o)
                 if (ad != null) androidx.compose.ui.viewinterop.AndroidView(
-                    factory = { c -> Ads.tileView(c, ad, dark) }, modifier = Modifier.fillMaxWidth(),
+                    factory = { c -> Ads.tileView(c, ad, adInk, adMuted, adChip) }, modifier = Modifier.fillMaxWidth(),
                 )
                 return@items
             }
