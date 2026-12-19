@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+import androidx.compose.animation.using
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import android.widget.Toast
@@ -175,9 +177,19 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
             }
-            Box(Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))) {
-                if (active) ComposerReadyDock(s, act)
-                else if (Finder.open) ComposerViewfinder(act)
+            // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
+            // the old content fades out first, the new one fades in once the size has settled.
+            val mode = when { active -> 2; Finder.open -> 1; else -> 0 }
+            androidx.compose.animation.AnimatedContent(
+                mode, contentAlignment = Alignment.BottomCenter, label = "dock",
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(tween(220, delayMillis = 170)) togetherWith
+                        androidx.compose.animation.fadeOut(tween(110)) using
+                        androidx.compose.animation.SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.9f, stiffness = 380f) }
+                },
+            ) { m ->
+                if (m == 2) ComposerReadyDock(s, act)
+                else if (m == 1) ComposerViewfinder(act)
                 // One home bar for everyone (the picker in Settings was removed).
                 else TraceDock(
                     onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
@@ -794,13 +806,13 @@ private fun IncognitoPill() {
     val on = Store.incognito
     val violet = Color(0xFFC9C0FF)
     val width by androidx.compose.animation.core.animateDpAsState(
-        if (on) 196.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
+        if (on) 230.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
     )
     val bg by androidx.compose.animation.animateColorAsState(if (on) Color(0xFF2C2550) else ClaudeFill, tween(260), label = "pillBg")
     val n = Store.incognitoCount
     Box(
         Modifier.padding(end = 8.dp).height(40.dp).width(width).clip(CircleShape).background(bg)
-            .clickable(onClickLabel = if (on) "Turn off incognito" else "Turn on incognito") { haptics.tick(); Prefs(ctx).incognito = !on },
+            .clickable(onClickLabel = if (on) "Turn off incognito, searches go to history again" else "Turn on incognito, searches won't be kept in history") { haptics.tick(); Prefs(ctx).incognito = !on },
         contentAlignment = Alignment.CenterEnd,
     ) {
         androidx.compose.animation.AnimatedVisibility(
@@ -808,7 +820,8 @@ private fun IncognitoPill() {
             enter = androidx.compose.animation.fadeIn(tween(200, delayMillis = 140)), exit = androidx.compose.animation.fadeOut(tween(120)),
         ) {
             Text(
-                if (n == 0) "Incognito · not saved" else "Incognito · $n not saved",
+                // Says what it does: searches made now are not added to History (wording can be changed OTA).
+                tx("incognitoPill", "History off · incognito"),
                 color = violet, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
             )
         }

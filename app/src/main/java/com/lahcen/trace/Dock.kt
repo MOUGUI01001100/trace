@@ -63,11 +63,20 @@ fun TraceDock(
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
     Column(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 14.dp)
-            .clip(shape).background(cs.surfaceContainerHigh).border(1.dp, cs.surfaceContainerHighest, shape)
-            .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 420f)),
+            .clip(shape).background(cs.surfaceContainerHigh).border(1.dp, cs.surfaceContainerHighest, shape),
     ) {
-        if (open && unfold != null) Column(Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp)) {
-            unfold.forEachIndexed { i, e -> StaggerIn(i) { DockRow(e) } }
+        // Smooth grow: the rows open upward from the bar (the bar itself never moves), fade in after the
+        // height, and on close fade out first, then the panel shrinks back down.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = open && unfold != null,
+            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f), expandFrom = Alignment.Bottom) +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, delayMillis = 140)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110)) +
+                androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(260, delayMillis = 70, easing = androidx.compose.animation.core.FastOutSlowInEasing), shrinkTowards = Alignment.Bottom),
+        ) {
+            Column(Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp)) {
+                unfold.orEmpty().forEach { e -> DockRow(e) }
+            }
         }
         Row(
             Modifier.fillMaxWidth().height(68.dp).padding(7.dp),
