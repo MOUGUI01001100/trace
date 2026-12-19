@@ -10,6 +10,10 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Trace"
         android:theme="@style/Theme.Trace">
+        <!-- Ask Google Play to download the on-phone models when Trace is installed (text, labels, cut-out). -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr,ica,subject_segment" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

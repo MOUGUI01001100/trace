@@ -1,5 +1,7 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -50,7 +52,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** One result read out of an engine's page: a picture, where it links to, and a short title. */
-class NativeItem(val href: String, val img: String, val title: String, val site: String)
+class NativeItem(val href: String, val img: String, val title: String, val site: String, val price: String = "")
 
 /**
  * Native results (beta, Settings → "Native results"). The engine pages still load in the background;
@@ -83,7 +85,10 @@ private val DEFAULT_JS = """
     var img=imgs[i];var w=img.naturalWidth||parseInt(img.getAttribute('width')||'0')||img.getBoundingClientRect().width;
     var h=img.naturalHeight||parseInt(img.getAttribute('height')||'0')||img.getBoundingClientRect().height;
     if(w&&w<56)continue; if(h&&h<56)continue;
-    var a=img.closest('a[href]');if(!a)continue;
+    var a=img.closest('a[href]');
+    // Yandex (and some Bing cards) put the picture next to the link, not inside it: look a few levels up.
+    if(!a){var p=img.parentElement;for(var k=0;k<4&&p&&!a;k++){var c=p.querySelectorAll('a[href]');for(var j=0;j<c.length;j++){var hh=unwrap(c[j].getAttribute('href'));try{if(hh&&!isEngine(new URL(hh).hostname)){a=c[j];break;}}catch(e){}}p=p.parentElement;}}
+    if(!a)continue;
     var href=unwrap(a.getAttribute('href'));if(!href||href.indexOf('http')!=0)continue;
     var src=srcOf(img);if(!src)continue;
     var key=href.split('#')[0];if(seen[key])continue;seen[key]=1;
@@ -91,7 +96,8 @@ private val DEFAULT_JS = """
     var box=a.closest('div,li,article')||a;
     var t=(a.getAttribute('aria-label')||a.getAttribute('title')||a.innerText||img.alt||box.innerText||'').replace(/\s+/g,' ').trim();
     if(t.length>140)t=t.slice(0,140);
-    out.push({href:href,img:src,title:t,site:isEngine(host)?'':host});
+    var pm=(box.innerText||'').match(/(?:[$€£¥₹₽]|MAD|DH|Dhs|USD|EUR)\s?\d[\d\s.,]{0,9}\d|\d[\d\s.,]{0,9}\s?(?:€|\$|MAD|DH|Dhs|руб\.?|₽|zł|TL)/i);
+    out.push({href:href,img:src,title:t,site:isEngine(host)?'':host,price:pm?pm[0].replace(/\s+/g,' ').trim():''});
   }
   return JSON.stringify(out);
 })()
@@ -108,7 +114,7 @@ fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
                 val arr = JSONArray(text)
                 (0 until arr.length()).map { i ->
                     val o = arr.getJSONObject(i)
-                    NativeItem(o.optString("href"), o.optString("img"), o.optString("title"), o.optString("site"))
+                    NativeItem(o.optString("href"), o.optString("img"), o.optString("title"), o.optString("site"), o.optString("price"))
                 }.filter { it.href.isNotBlank() && it.img.isNotBlank() }
             }.getOrDefault(emptyList())
             done(items)
@@ -159,6 +165,12 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
+    // Results whose picture can't be loaded are left out, so the grid has no empty grey tiles.
+    val failed = androidx.compose.runtime.remember(list) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    // V2 filters: All · Shopping (has a price) · Sites (pages on other websites).
+    var filter by androidx.compose.runtime.remember(engine) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val loaded = list?.filter { failed[it.img] != true }
+    val shown = loaded?.filter { when (filter) { 1 -> it.price.isNotBlank(); 2 -> it.site.isNotBlank(); else -> true } }
     Box(Modifier.fillMaxSize().background(cs.surface)) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -169,9 +181,9 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when {
-                            list == null -> "Reading ${engine.title} results…"
-                            list.isEmpty() -> "Couldn't read ${engine.title} here"
-                            else -> "${list.size} results from ${engine.title}"
+                            shown == null -> "Reading ${engine.title} results…"
+                            shown.isEmpty() -> "Couldn't read ${engine.title} here"
+                            else -> "${shown.size} results from ${engine.title}"
                         },
                         color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.weight(1f),
                     )
@@ -182,11 +194,27 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
                     ) { Text("Open full page", color = cs.onSurface, fontSize = 14.sp) }
                 }
             }
-            if (list != null) items(list, key = { it.href }) { it ->
+            if (!loaded.isNullOrEmpty()) item(span = { GridItemSpan(2) }) {
+                val shops = loaded.count { it.price.isNotBlank() }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("All", "Shopping" + if (shops > 0) " · $shops" else "", "Sites").forEachIndexed { i, label ->
+                        AppChip(selected = filter == i, onClick = { if (filter != i) { haptics.tick(); filter = i } }, label = label)
+                    }
+                }
+            }
+            if (shown != null && shown.isEmpty() && !loaded.isNullOrEmpty()) item(span = { GridItemSpan(2) }) {
+                EmptyState(if (filter == 1) "No prices found" else "No other sites", "Try All, or open the full page.", if (filter == 1) LineIcons.Search else LineIcons.Link, fill = false)
+            }
+            if (shown != null) items(shown, key = { it.href }) { it ->
                 Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${it.site}") { haptics.tap(); onOpenItem(it) }) {
-                    val bmp by produceState<ImageBitmap?>(null, it.img) { value = loadThumb(it.img, ua) }
+                    val bmp by produceState<ImageBitmap?>(null, it.img) { value = loadThumb(it.img, ua); if (value == null) failed[it.img] = true }
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHigh)) {
                         bmp?.let { b -> Image(b, it.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                        if (it.price.isNotBlank()) Text(
+                            it.price, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CircleShape)
+                                .background(Color(0xCC1A1A1A)).padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
                     }
                     if (it.title.isNotBlank()) Text(
                         it.title, color = cs.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2,
@@ -196,5 +224,53 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
                 }
             }
         }
+    }
+}
+
+/**
+ * Share results: one picture (your photo on top, the first matches under it) plus the links as text,
+ * so the person you send it to can open the same search and the top pages.
+ */
+fun shareResults(ctx: android.content.Context, photo: ImageBitmap, items: List<NativeItem>, searchLink: String?, engineTitle: String) {
+    runCatching {
+        val src = photo.asAndroidBitmap()
+        val w = 1080
+        val thumbs = items.mapNotNull { thumbCache.get(it.img)?.asAndroidBitmap() }.take(6)
+        val photoH = (src.height * w / src.width.toFloat()).toInt().coerceIn(400, 1000)
+        val cell = (w - 4 * 24) / 3
+        val rows = (thumbs.size + 2) / 3
+        val h = photoH + (if (rows > 0) 24 + rows * (cell + 24) else 0) + 90
+        val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        c.drawColor(0xFF1A1A1A.toInt())
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+        fun drawCrop(b: android.graphics.Bitmap, dst: android.graphics.RectF, r: Float) {
+            val k = maxOf(dst.width() / b.width, dst.height() / b.height)
+            val sw = dst.width() / k; val sh = dst.height() / k
+            val srcR = android.graphics.Rect(((b.width - sw) / 2).toInt(), ((b.height - sh) / 2).toInt(), ((b.width + sw) / 2).toInt(), ((b.height + sh) / 2).toInt())
+            c.save(); c.clipPath(android.graphics.Path().apply { addRoundRect(dst, r, r, android.graphics.Path.Direction.CW) })
+            c.drawBitmap(b, srcR, dst, paint); c.restore()
+        }
+        drawCrop(src, android.graphics.RectF(0f, 0f, w.toFloat(), photoH.toFloat()), 0f)
+        thumbs.forEachIndexed { i, t ->
+            val x = 24f + (i % 3) * (cell + 24); val y = photoH + 24f + (i / 3) * (cell + 24)
+            drawCrop(t, android.graphics.RectF(x, y, x + cell, y + cell), 28f)
+        }
+        paint.color = 0xFFB0B0B0.toInt(); paint.textSize = 34f
+        c.drawText("Found with Trace · $engineTitle", 24f, h - 36f, paint)
+        val f = java.io.File(java.io.File(ctx.filesDir, "store").apply { mkdirs() }, "share_results.jpg")
+        java.io.FileOutputStream(f).use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        val text = buildString {
+            append("Found with Trace")
+            if (searchLink != null) append("\n").append(engineTitle).append(": ").append(searchLink)
+            items.filter { it.site.isNotBlank() }.take(5).forEachIndexed { i, it ->
+                append("\n").append(i + 1).append(". ").append(it.title.ifBlank { it.site }.take(70)).append(" — ").append(it.href)
+            }
+        }
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/jpeg")
+            .putExtra(android.content.Intent.EXTRA_STREAM, uri).putExtra(android.content.Intent.EXTRA_TEXT, text)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ctx.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

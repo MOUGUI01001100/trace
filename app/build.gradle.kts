@@ -63,15 +63,14 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
-    // Read text in photos, on the phone (bundled model, works offline)
-    implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Read text in photos, on the phone. Play-services version: the model comes with Google Play
+    // (downloaded at install, see the manifest), not inside the APK — several MB smaller.
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     // Spot objects and describe photos, on the phone
     implementation("com.google.mlkit:object-detection:17.0.2")
-    implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
     // "Plain background" in the editor: cuts the main object out, on the phone.
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
-    // Real background blur for Liquid Glass (RenderEffect on Android 12+)
-    implementation("dev.chrisbanes.haze:haze:1.1.1")
 }

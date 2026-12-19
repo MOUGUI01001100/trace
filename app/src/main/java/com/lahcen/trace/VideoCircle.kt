@@ -123,6 +123,23 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         runCatching {
             mp.setDataSource(ctx, uri)
             mp.setOnPreparedListener { it.seekTo(0, MediaPlayer.SEEK_CLOSEST); player = it }
+            // Some phones hand a TextureView the frames unrotated (sideways video). The player reports the
+            // decoded size: if it's the "wrong way round" for the video's rotation, turn the view ourselves.
+            // OTA texts.videoRotate: "off" (default), "auto" (only when the size looks sideways), "force".
+            mp.setOnVideoSizeChangedListener { _, vw, vh ->
+                val mode = Remote.config.text("videoRotate", "off")
+                val rot = runCatching { retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() }.getOrNull() ?: 0
+                val sideways = rot % 180 != 0 && ((vw > vh) == (videoRatio > 1f))
+                if (mode == "off" || rot == 0 || !(sideways || mode == "force")) return@setOnVideoSizeChangedListener
+                texture.post {
+                    val w = texture.width.toFloat(); val h = texture.height.toFloat()
+                    if (w <= 0f || h <= 0f) return@post
+                    texture.setTransform(android.graphics.Matrix().apply {
+                        postRotate(rot.toFloat(), w / 2f, h / 2f)
+                        postScale(w / h, h / w, w / 2f, h / 2f)
+                    })
+                }
+            }
             mp.setOnCompletionListener { playing = false }
             mp.prepareAsync()
         }

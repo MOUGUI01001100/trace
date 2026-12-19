@@ -72,6 +72,8 @@ object LineIcons {
     val Trash by lazy { line("trash", "M4 7h16", "M9.5 7V4.5h5V7", "M6.5 7l1 13h9l1-13", "M10 11v5.5", "M14 11v5.5") }
     val Share by lazy { line("share", "M12 3v12", "M7.5 7.5L12 3l4.5 4.5", "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5") }
     val Refresh by lazy { line("refresh", "M20 12a8 8 0 1 1-2.3-5.6", "M20 4v4.5h-4.5") }
+    /** Incognito: a little ghost, as in Claude's top bar. */
+    val Incognito by lazy { line("incognito", "M5.5 20V11a6.5 6.5 0 0 1 13 0v9l-2.2-1.6-2.1 1.6-2.2-1.6-2.2 1.6-2.1-1.6z", "M9.6 10.5v1.2", "M14.4 10.5v1.2") }
     val Lock by lazy { line("lock", "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z", "M8 11V7.5a4 4 0 0 1 8 0V11") }
     val More by lazy { line("more", "M12 4.2a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 17.8a1 1 0 1 0 0 2a1 1 0 1 0 0-2z") }
     val Settings by lazy {

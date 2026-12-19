@@ -1,4 +1,10 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.lahcen.trace
+import androidx.compose.ui.graphics.Color
+import android.widget.Toast
+
+import androidx.compose.foundation.combinedClickable
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
@@ -119,14 +125,6 @@ fun engineTint(e: Engine): androidx.compose.ui.graphics.Color = when (e) {
     else -> androidx.compose.ui.graphics.Color(0xFFD9C8FF)
 }
 
-/** What each engine is best at (shown on the results overview). */
-fun engineBlurb(e: Engine): String = when (e) {
-    Engine.GOOGLE -> "Best for products and shops"
-    Engine.BING -> "Visually similar pictures"
-    Engine.YANDEX -> "Faces, places and look-alikes"
-    else -> "Pages that use this picture"
-}
-
 @Composable
 fun EngineBadge(e: Engine, size: androidx.compose.ui.unit.Dp = 22.dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(engineTint(e)), contentAlignment = Alignment.Center) {
@@ -158,7 +156,20 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // (features.newSearchButton = true in config/remote.json brings it back). The spacer keeps the title centred.
                 if (Remote.config.feature("newSearchButton", false)) IconButton(onClick = { haptics.tap(); act.clear() }, enabled = s.query != null) {
                     Icon(LineIcons.Plus, "New search", tint = if (s.query != null) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f))
-                } else Spacer(Modifier.width(48.dp))
+                } else {
+                    // Incognito, as in Claude: the ghost turns it on; while on, searches skip history.
+                    val ctx2 = LocalContext.current
+                    val on = Store.incognito
+                    IconButton(onClick = {
+                        haptics.tick(); Prefs(ctx2).incognito = !on
+                        Toast.makeText(ctx2, if (!on) "Incognito on — searches won't be kept" else "Incognito off", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(if (on) cs.onSurface else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(LineIcons.Incognito, if (on) "Turn off incognito" else "Incognito", tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(22.dp)) }
+                    }
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
@@ -166,11 +177,10 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))) {
                 if (active) ComposerReadyDock(s, act)
                 else if (Finder.open) ComposerViewfinder(act)
-                else if (DockStyles.current == 0) ComposerDock(act, ui, onMore = { haptics.tap(); sheet = true })
+                // One home bar for everyone (the picker in Settings was removed).
                 else TraceDock(
-                    DockStyles.current,
                     onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
-                    onMore = { haptics.tap(); sheet = true }, onLink = { haptics.success(); act.link(it) },
+                    onMore = { haptics.tap(); sheet = true },
                 )
             }
         }
@@ -285,11 +295,17 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             if (Store.history.size > recent.size) Text("See all", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { haptics.tap(); act.history() }.padding(4.dp))
         }
         if (recent.isEmpty()) {
-            Text("Your searches will show up here.", color = cs.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            EmptyState("No searches yet", "Choose a photo or take one — your searches will show up here.", LineIcons.History, fill = false)
         } else recent.forEach { item ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
+            Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(item, menu, { menu = false }, ::deleteHistoryQuietly) }
             Row(
                 Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(14.dp))
-                    .clickable(onClickLabel = "Search again") { haptics.tap(); act.openHistory(item) }.padding(horizontal = 4.dp),
+                    .combinedClickable(
+                        onClickLabel = "Search again", onClick = { haptics.tap(); act.openHistory(item) },
+                        onLongClick = { haptics.longPress(); menu = true },
+                    ).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HistoryThumb(item, Modifier.size(44.dp), RoundedCornerShape(12.dp))
@@ -297,6 +313,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
                     Text(itemTitle(item), color = cs.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(shortTime(ctx, item.time), color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
                 }
+            }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -363,66 +380,6 @@ private fun Modifier.dock(): Modifier {
     return this.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp).fillMaxWidth()
         .shadow(14.dp, DockShape).clip(DockShape).background(cs.surfaceContainerHigh)
         .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), DockShape)
-}
-
-/** The dock before a search: Photos (main), Camera, more ways, and a field to paste an image link. */
-@Composable
-private fun ComposerDock(act: HomeActions, ui: HomeUi, onMore: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    var link by rememberSaveable { mutableStateOf("") }
-    // Button order and the highlighted one can be changed over the air (dock / dockMain in config/remote.json).
-    val order = Remote.config.dock.ifEmpty { listOf("camera", "photos", "more") }
-    val main = Remote.config.dockMain?.takeIf { it in order } ?: "photos"
-    Column(Modifier.dock().padding(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            order.forEach { key ->
-                val icon = when (key) { "camera" -> LineIcons.Camera; "photos" -> LineIcons.Photo; else -> null }
-                val label = when (key) { "camera" -> tx("dockCamera", "Camera"); "photos" -> tx("dockPhotos", "Photos"); else -> tx("dockMore", "") }
-                val action: () -> Unit = when (key) {
-                    "camera" -> { { haptics.tap(); Finder.camera(act) } }
-                    "photos" -> { { haptics.success(); act.gallery() } }
-                    else -> onMore
-                }
-                val isMain = key == main
-                val small = key == "more" && !isMain && label.isBlank()
-                Row(
-                    (if (small) Modifier.size(56.dp) else Modifier.weight(if (isMain) 1.2f else 1f).height(56.dp))
-                        .clip(RoundedCornerShape(18.dp)).background(if (isMain) cs.primary else cs.surfaceContainerHighest)
-                        .clickable(onClickLabel = if (key == "more") "More ways to search" else label, onClick = action),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                ) {
-                    val c = if (isMain) cs.onPrimary else cs.onSurface
-                    if (icon != null) Icon(icon, null, tint = c, modifier = Modifier.size(22.dp))
-                    else Icon(LineIcons.Plus, "More ways to search", tint = c)
-                    if (!small) Text(
-                        label.ifBlank { "More" }, color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 10.dp), maxLines = 1,
-                    )
-                }
-            }
-        }
-        // Copied links already show up as a card, and + has "Image link", so the field is off by default.
-        // features.linkField = true in config/remote.json brings it back.
-        if (Remote.config.feature("linkField", false)) Row(
-            Modifier.padding(top = 8.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer).padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(17.dp))
-            BasicTextField(
-                value = link, onValueChange = { link = it }, singleLine = true,
-                textStyle = TextStyle(color = cs.onSurface, fontSize = 15.sp), cursorBrush = SolidColor(cs.primary),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (link.isNotBlank()) { haptics.success(); act.link(link.trim()); link = "" } }),
-                modifier = Modifier.weight(1f).padding(start = 10.dp),
-                decorationBox = { f -> Box { if (link.isEmpty()) Text("Paste an image link", color = cs.onSurfaceVariant, fontSize = 15.sp); f() } },
-            )
-            if (link.isNotBlank()) Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(cs.primary).clickable(onClickLabel = "Search this link") { haptics.success(); act.link(link.trim()); link = "" },
-                contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.Search, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp)) }
-        }
-    }
 }
 
 /** The dock once a photo or link is chosen: which engines will run, and one big Search button. */
@@ -512,7 +469,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             if (s.busy) Text("Getting ready…", color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             else {
                 Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(tx("searchShort", "Search"), color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+                Text(if (s.highlight != null) tx("searchPart", "Search circled part") else tx("searchShort", "Search"), color = c, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
             }
         }
     }
@@ -521,7 +478,8 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
 /** Engines chosen on the home screen for the next search only (null = the usual ones from Settings). */
 object SearchSession {
     var engines: List<Engine>? = null
-    fun take(): List<Engine>? = engines.also { engines = null }
+    // With several photos the chosen engines stay for every photo in the set; otherwise they're used once.
+    fun take(): List<Engine>? = engines.also { if (!Batch.active) engines = null }
 }
 
 /** B3: the ☰ drawer: New search, History, saved collections, recent searches, Settings. */
@@ -552,16 +510,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                     Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, modifier = Modifier.padding(start = 10.dp, top = 16.dp, bottom = 8.dp))
                 }
                 if (needle.isEmpty() && !searching) {
-                    // Concept 1: every way to start a search, then the library. (Recent and Saved are on home.)
-                    item { DrawerHeader("Search with") }
-                    item { DrawerRow("Latest screenshot", { haptics.tap(); close(); act.screenshot() }, lead = { DrawerIcon(LineIcons.Screenshot) }, sub = "Newest first, then crop") }
-                    val clip = s.clip
-                    if (clip != null) item {
-                        DrawerRow(if (clip is ClipOffer.Image) "Copied image" else "Copied image link", { haptics.tap(); close(); act.clipSearch() }, lead = { DrawerIcon(LineIcons.Photo) }, sub = "On your clipboard now")
-                    }
-                    item { DrawerRow("Frame from a video", { haptics.tap(); close(); act.video() }, lead = { DrawerIcon(LineIcons.Video) }) }
-                    item { DrawerRow("Several photos", { haptics.tap(); close(); act.batch() }, lead = { DrawerIcon(LineIcons.Several) }) }
-                    item { DrawerRow("Image link", { haptics.tap(); close(); ui.askLink() }, lead = { DrawerIcon(LineIcons.Link) }) }
+                    // Library first, then the whole history by day. (Ways to search live under + on home.)
                     item { DrawerHeader("Library") }
                     item {
                         DrawerRow("History", { haptics.tap(); close(); act.history() }, lead = { DrawerIcon(LineIcons.History) }) {
@@ -573,6 +522,29 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                             if (Store.favorites.isNotEmpty()) Text("${Store.favorites.size}", color = cs.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
+                    val day = 24L * 60 * 60 * 1000
+                    val startToday = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+                    val groups = Store.history.take(60).groupBy { h ->
+                        when {
+                            h.time >= startToday -> "Today"
+                            h.time >= startToday - day -> "Yesterday"
+                            h.time >= startToday - 6 * day -> "This week"
+                            else -> "Earlier"
+                        }
+                    }
+                    listOf("Today", "Yesterday", "This week", "Earlier").forEach { g ->
+                        val list = groups[g] ?: return@forEach
+                        item(key = "g_$g") { DrawerHeader(g) }
+                        items(list, key = { "h_" + it.id }) { item ->
+                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(36.dp), RoundedCornerShape(10.dp)) }, sub = shortTime(ctx, item.time), history = item)
+                        }
+                    }
+                    if (Store.history.size > 60) item {
+                        Text(
+                            "Show all", color = cs.onSurfaceVariant, fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { haptics.tap(); close(); act.history() }.padding(horizontal = 10.dp, vertical = 14.dp),
+                        )
+                    }
                 } else {
                     // Searching your searches: saved pages and past searches that match.
                     if (favs.isNotEmpty()) {
@@ -583,7 +555,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                     }
                     if (recents.isNotEmpty()) item { DrawerHeader("Searches") }
                     items(recents.take(50), key = { it.id }) { item ->
-                        DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) })
+                        DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) }, history = item)
                     }
                     if (needle.isNotEmpty() && recents.isEmpty() && favs.isEmpty()) item {
                         Text("No matches for \u201c${q.trim()}\u201d", color = cs.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
@@ -635,9 +607,16 @@ private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) 
 
 /** A sidebar row: 48dp (56 with a second line), 21dp line icon, 16sp text. */
 @Composable
-private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, trail: (@Composable () -> Unit)? = null) {
+private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, trail: (@Composable () -> Unit)? = null, history: HistoryItem? = null) {
+    val haptics = rememberHaptics()
+    var menu by remember { mutableStateOf(false) }
+    Box {
     Row(
-        Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 48.dp).clip(RoundedCornerShape(16.dp))
+            .combinedClickable(
+                onClickLabel = text, onClick = onClick,
+                onLongClick = if (history != null) ({ haptics.longPress(); menu = true }) else null,
+            ).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
@@ -647,7 +626,12 @@ private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -
         }
         trail?.invoke()
     }
+    if (history != null) Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(history, menu, { menu = false }, ::deleteHistoryQuietly) }
+    }
 }
+
+/** Delete a past search from a menu outside the History screen. */
+internal fun deleteHistoryQuietly(item: HistoryItem) { Store.takeHistory(item.id)?.let { Store.dropFile(it.second.photoPath) } }
 
 @Composable
 private fun DrawerIcon(icon: ImageVector) = Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
@@ -672,7 +656,6 @@ private fun ComposerMoreSheet(s: HomeState, act: HomeActions, ui: HomeUi, onDism
                 if (clip is ClipOffer.Image) "Copied image" else "Copied image link", "On your clipboard now", highlight = true) { go(act.clipSearch) }
             SourceRow(LineIcons.Screenshot, "Screenshot", "Opens your newest screenshots") { go(act.screenshot) }
             SourceRow(LineIcons.Video, "Frame from a video", "Pick the exact moment") { go(act.video) }
-            SourceRow(LineIcons.Several, "Several photos", "Search them one by one") { go(act.batch) }
             SourceRow(LineIcons.Link, "Image link", "Paste the address of a picture") { go(ui.askLink) }
         }
     }
@@ -699,110 +682,3 @@ private fun SourceRow(icon: ImageVector, title: String, sub: String, highlight: 
     }
 }
 
-/**
- * B6: the first thing after searching: your photo and what it looks like (tap a word to search it),
- * one card per engine with what it is best at and its loading state, and Save / Share / Translate.
- */
-@Composable
-fun ComposerOverview(
-    query: Query,
-    engines: List<Engine>,
-    progress: Map<Engine, Int>,
-    ready: List<Engine>,
-    onClose: () -> Unit,
-    onOpen: (Int) -> Unit,
-    onLabel: (String) -> Unit,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onTranslate: () -> Unit,
-    batch: BatchInfo? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val photo = query as? Query.Photo
-    var labels by remember(query) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(query) { if (photo != null) labels = runCatching { labelImage(photo.bitmap) }.getOrDefault(emptyList()).take(4) }
-    Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.ChevronLeft, "Back", tint = cs.onSurface) }
-            Text("Results", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(48.dp))
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            // Concept 5: Claude artifact-style cards. Hairline #393939 on #262626, an icon tile, and a white "Open" pill when ready.
-            val dark = cs.surface.luminance() < 0.5f
-            val cardBg = if (dark) androidx.compose.ui.graphics.Color(0xFF262626) else cs.surfaceContainer
-            val tileBg = if (dark) androidx.compose.ui.graphics.Color(0xFF303030) else cs.surfaceContainerHigh
-            val line = if (dark) androidx.compose.ui.graphics.Color(0xFF393939) else cs.outlineVariant
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                if (photo != null) Image(photo.preview, "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)))
-                else Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(tileBg), contentAlignment = Alignment.Center) {
-                    Icon(LineIcons.Link, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(26.dp))
-                }
-                Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    val first = labels.firstOrNull()
-                    Text(if (first != null) "Looks like" else if (photo != null) "Your photo" else "Image link", color = cs.onSurfaceVariant, fontSize = 14.sp)
-                    Text(
-                        first?.let { "${article(it).replaceFirstChar { c -> c.uppercase() }} ${it.lowercase()}" } ?: (query as? Query.Link)?.url ?: "Searching…",
-                        color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 26.sp, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (labels.isNotEmpty()) Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                labels.forEach { l ->
-                    Box(
-                        Modifier.height(34.dp).clip(CircleShape).border(1.dp, line, CircleShape)
-                            .clickable(onClickLabel = "Search the word $l") { haptics.tap(); onLabel(l) }.padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(l, color = cs.onSurface, fontSize = 14.sp) }
-                }
-            }
-            // Several photos: the same strip as on the circle screen; tap one to see its results.
-            if (batch != null) BatchStrip(batch, Modifier.padding(top = 14.dp))
-            Spacer(Modifier.height(18.dp))
-            engines.forEachIndexed { i, e ->
-                val p = progress[e] ?: 0
-                val isReady = e in ready
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)).background(cardBg)
-                        .border(1.dp, line, RoundedCornerShape(20.dp))
-                        .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(tileBg).border(1.dp, line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        EngineBadge(e, 24.dp)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Text(
-                            if (isReady) engineBlurb(e) else if (p in 1..99) "Loading · $p%" else "Starting…",
-                            color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (isReady) Box(
-                        Modifier.padding(start = 10.dp).height(36.dp).clip(CircleShape).background(cs.onSurface)
-                            .clickable(onClickLabel = "Open ${e.title}") { haptics.tap(); onOpen(i) }.padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("Open", color = cs.surface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                    else MorphLoader(Modifier.padding(start = 10.dp, end = 8.dp), size = 20.dp, color = cs.onSurface)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        // Save / Share / Translate act on one engine's page, so they live on that page (bookmark and ⋯ menu), not here.
-        // features.overviewActions = true in config/remote.json brings them back.
-        if (Remote.config.feature("overviewActions", false)) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Triple(LineIcons.Bookmark, "Save", onSave), Triple(TraceIcons.Link, "Share", onShare), Triple(TraceIcons.Translate, "Translate", onTranslate)).forEach { (icon, label, a) ->
-                Row(
-                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHigh).clickable(onClickLabel = label) { haptics.tap(); a() },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
-                    Text(label, color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
-private fun article(word: String): String = if (word.firstOrNull()?.lowercaseChar() in setOf('a', 'e', 'i', 'o', 'u')) "an" else "a"

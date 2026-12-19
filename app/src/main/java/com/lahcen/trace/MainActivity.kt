@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
         Store.init(this)
         Remote.load(this)
         Prefs(this).applyNewDefaults()
+        Store.incognito = Prefs(this).incognito
+        locked.value = Prefs(this).appLock
         Palette.load(Prefs(this))
         Palette.refresh(this)
         enableEdgeToEdge()
@@ -142,12 +144,43 @@ class MainActivity : ComponentActivity() {
                     extraSmall = sh(4), small = sh(8), medium = sh(12), large = sh(16), extraLarge = sh(28),
                 )
             }
-            MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) { TraceApp(shared, clip) }
+            MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
+                if (locked.value) LockScreen(onUnlock = ::unlock) else TraceApp(shared, clip)
+            }
         }
+    }
+
+    // ---- App lock: fingerprint / face / screen lock, asked when Trace opens or comes back after a minute ----
+    private val locked = mutableStateOf(false)
+    private var leftAt = 0L
+    private var asking = false
+
+    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis() }
+
+    override fun onStart() {
+        super.onStart()
+        if (Prefs(this).appLock && leftAt > 0 && System.currentTimeMillis() - leftAt > 60_000) locked.value = true
+    }
+
+    fun unlock() {
+        if (asking) return
+        if (!canLock(this)) { locked.value = false; return } // the lock was removed from the phone: don't trap the user
+        asking = true
+        val auth = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        runCatching {
+            android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Unlock Trace").setAllowedAuthenticators(auth).build()
+                .authenticate(android.os.CancellationSignal(), mainExecutor, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) { asking = false; locked.value = false }
+                    override fun onAuthenticationError(code: Int, msg: CharSequence) { asking = false }
+                })
+        }.onFailure { asking = false; locked.value = false }
     }
 
     override fun onResume() {
         super.onResume()
+        if (locked.value) window.decorView.post { unlock() }
         lifecycleScope.launch {
             Remote.refresh(this@MainActivity)
             // The remote default style applies right away to anyone who hasn't picked a style.
@@ -286,11 +319,17 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     /** Search a past entry again (from History or a recent thumbnail on home). */
-    fun openHistoryItem(item: HistoryItem) {
+    fun openHistoryItem(item: HistoryItem, engine: Engine? = null) {
         val q = Store.queryOf(item)
         if (q == null) toast("That search is no longer available")
-        else { Batch.clear(); query = q; push(Screen.Results(q)) }
+        else {
+            Batch.clear(); query = q
+            SearchSession.engines = engine?.let { listOf(it) } // "Search on…" one engine only
+            val s = Screen.Results(q)
+            if (stack.last() is Screen.Results) stack[stack.lastIndex] = s else push(s)
+        }
     }
+    HistoryNav.open = { item, engine -> openHistoryItem(item, engine) }
 
     fun usePhoto(uri: Uri, after: After, quiet: Boolean = false) {
         Batch.clear() // a single new photo replaces a set of several
@@ -378,12 +417,21 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
     Batch.remove = { i ->
         if (i in Batch.photos.indices) {
-            val keep = Batch.marks.toMap()
+            // Free the removed photo's result pages, then shift everything after it down by one.
+            ResultsCacheHook.drop(Batch.photos[i]); Batch.parts[i]?.let { ResultsCacheHook.drop(it.second) }
+            fun <V> shift(m: Map<Int, V>): Map<Int, V> = m.filterKeys { it != i }.mapKeys { (k, _) -> if (k > i) k - 1 else k }
+            val marks = shift(Batch.marks.toMap()); val parts = shift(Batch.parts.toMap())
             Batch.photos.removeAt(i)
-            Batch.marks.clear()
-            keep.forEach { (k, v) -> if (k < i) Batch.marks[k] = v else if (k > i) Batch.marks[k - 1] = v }
+            Batch.marks.clear(); Batch.marks.putAll(marks)
+            Batch.parts.clear(); Batch.parts.putAll(parts)
             if (Batch.photos.isEmpty()) { Batch.clear(); query = null }
-            else { Batch.index = Batch.index.coerceAtMost(Batch.photos.lastIndex).let { if (it > i) it - 1 else it }.coerceIn(0, Batch.photos.lastIndex); query = Batch.photos[Batch.index] }
+            else {
+                Batch.index = when {
+                    Batch.index > i -> Batch.index - 1
+                    else -> Batch.index.coerceAtMost(Batch.photos.lastIndex)
+                }
+                query = Batch.photos[Batch.index]
+            }
         }
     }
     Batch.searchAt = { i ->
@@ -408,6 +456,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         val append = batchAppend
         batchAppend = false
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        // "Choose a photo" lets you pick one or several: one goes straight to the circle screen.
+        if (uris.size == 1 && !append) { usePhoto(uris[0], After.NOTHING); return@rememberLauncherForActivityResult }
         busy = true
         scope.launch {
             val photos = uris.mapNotNull { u -> runCatching { loadPhoto(ctx, u) }.getOrNull() }
@@ -480,7 +530,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 highlight = highlight,
                 clip = clip.value,
                 act = HomeActions(
-                    gallery = { pickImage() },
+                    gallery = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     camera = { push(Screen.Camera) },
                     video = { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                     batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },

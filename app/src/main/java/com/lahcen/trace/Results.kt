@@ -102,6 +102,12 @@ private class PageEvents(
  * Result pages of the last few photos, kept alive: switching between photos of a set shows the pages
  * already loaded instead of searching again. A single search is closed as before when you leave it.
  */
+private const val NAME_JS = """(function(){
+  var q=document.querySelector('textarea[name=q],input[name=q]'); if(q&&q.value&&q.value.length<60) return q.value;
+  var h=document.querySelector('[data-attrid="title"], [role=heading][aria-level="2"], h2'); return h?h.innerText:'';
+})()"""
+private val BORING_NAMES = listOf("Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search")
+
 private object ResultsCache {
     class Entry {
         val progress = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
@@ -111,12 +117,18 @@ private object ResultsCache {
         val events = mutableMapOf<Engine, PageEvents>()
         val native = androidx.compose.runtime.mutableStateMapOf<Engine, List<NativeItem>>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        /** How many results screens show this entry right now (never destroyed while on screen). */
+        var shown = 0
         fun destroy() { scope.cancel(); views.values.forEach { runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
     }
+    init { ResultsCacheHook.drop = { q -> if ((entries[q]?.shown ?: 0) == 0) drop(q) } }
     private const val KEEP = 4
     private val entries = LinkedHashMap<Query, Entry>(8, 0.75f, true)
     fun get(q: Query): Entry = entries.getOrPut(q) { Entry() }.also {
-        while (entries.size > KEEP) { val oldest = entries.keys.first(); entries.remove(oldest)?.destroy() }
+        while (entries.size > KEEP) {
+            val oldest = entries.entries.firstOrNull { it.value.shown == 0 && it.value !== entries[q] }?.key ?: break
+            entries.remove(oldest)?.destroy()
+        }
     }
     fun drop(q: Query) { entries.remove(q)?.destroy() }
 }
@@ -151,8 +163,11 @@ fun ResultsScreen(
     var celebrated by remember { mutableStateOf(false) }
 
     DisposableEffect(query) {
+        cached.shown++
         // Photos of a set stay loaded so switching back is instant; anything else is closed as before.
-        onDispose { if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query) }
+        onDispose {
+            cached.shown--
+            if (!Batch.contains(query) && !Batch.contains(source)) ResultsCache.drop(query) }
     }
 
     fun restart(e: Engine) {
@@ -165,7 +180,8 @@ fun ResultsScreen(
     // Native results (beta): what was read from each engine's page, and whether its full page is showing.
     val nativeOn = remember { prefs.nativeResults }
     val native = cached.native
-    val showWeb = remember { mutableStateMapOf<Engine, Boolean>() }
+    // One choice for every tab: once you open the full page, the other engines show their full page too.
+    var fullPage by remember { mutableStateOf(false) }
     fun readNative(e: Engine) {
         if (!nativeOn) return
         uiScope.launch {
@@ -178,6 +194,23 @@ fun ResultsScreen(
         }
     }
 
+    // Better history names: once Google has answered, use its guess ("Nike Air Max 90") instead of the
+    // phone's rough label ("Shoe"). The reader is tunable OTA as texts.nameJs.
+    var named by remember(query) { mutableStateOf(false) }
+    fun nameFromGoogle() {
+        if (named || query !is Query.Photo) return
+        val id = Store.idOf(query) ?: return
+        val wv = views[Engine.GOOGLE] ?: return
+        named = true
+        uiScope.launch {
+            kotlinx.coroutines.delay(1200)
+            wv.evaluateJavascript(Remote.config.text("nameJs", NAME_JS)) { raw ->
+                val name = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()?.trim()?.lines()?.firstOrNull()?.trim()
+                if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) Store.setLabel(id, name)
+            }
+        }
+    }
+
     fun eventsFor(e: Engine) = PageEvents(
             onProgress = { p ->
                 progress[e] = p
@@ -185,7 +218,8 @@ fun ResultsScreen(
             },
             onReady = {
                 if (e !in ready) ready.add(e)
-                if (showWeb[e] != true) readNative(e)
+                readNative(e)
+                if (e == Engine.GOOGLE) nameFromGoogle()
                 if (!celebrated && e == engines[pager.currentPage]) { celebrated = true; haptics.success() }
             },
             onRetry = { restart(e) },
@@ -234,16 +268,10 @@ fun ResultsScreen(
         if (wv != null && canGoBackSafely(wv)) wv.goBack() else onClose()
     }
 
-    // Composer styles: an overview first (photo, "Looks like…", one card per engine).
-    var overview by remember(query) { mutableStateOf(engines.size > 1 && Remote.config.feature("resultsOverview", true)) }
-    BackHandler(enabled = !overview && engines.size > 1 && Remote.config.feature("resultsOverview", true)) {
-        val wv = views[engine]
-        if (wv != null && canGoBackSafely(wv)) wv.goBack() else overview = true
-    }
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
-    BackHandler(enabled = nativeOn && showWeb[engine] == true) {
+    BackHandler(enabled = nativeOn && fullPage) {
         val wv = views[engine]
-        if (wv != null && canGoBackSafely(wv) && wv.copyBackForwardList().currentIndex > 1) wv.goBack() else showWeb[engine] = false
+        if (wv != null && canGoBackSafely(wv) && wv.copyBackForwardList().currentIndex > 1) wv.goBack() else fullPage = false
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -284,6 +312,10 @@ fun ResultsScreen(
                             }
                             add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
                             add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
+                            add(MenuEntry("Share results", LineIcons.Share) {
+                                val items = native[engine].orEmpty()
+                                withBrowserLink { link -> shareResults(ctx, photoQ.bitmap, items, link, engine.title) }
+                            })
                             add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
                         } else {
                             add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
@@ -346,29 +378,17 @@ fun ResultsScreen(
                     if (Pixel) Box(Modifier.fillMaxSize().background(Bg))
                     else ResultsSkeleton(e.title)
                 }
-                if (nativeOn && showWeb[e] != true) {
+                if (nativeOn && !fullPage) {
                     val ua = remember { browserUserAgent(ctx) }
                     NativeResultsView(
                         e, native[e], ua,
-                        onOpenFull = { showWeb[e] = true },
-                        onOpenItem = { item -> showWeb[e] = true; views[e]?.loadUrl(item.href) },
+                        onOpenFull = { fullPage = true },
+                        onOpenItem = { item -> fullPage = true; views[e]?.loadUrl(item.href) },
                     )
                 }
             }
         }
     }
-    if (overview) ComposerOverview(
-        query, engines, progress, ready, onClose = onClose,
-        onOpen = { i -> overview = false; uiScope.launch { pager.scrollToPage(i) } },
-        onLabel = { label ->
-            overview = false
-            views[engine]?.loadUrl("https://www.google.com/search?tbm=isch&q=" + URLEncoder.encode(label, "UTF-8"))
-        },
-        onSave = { withPage { saveDialog = true } },
-        onShare = { withPage { shareLink(ctx, it) } },
-        onTranslate = { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } },
-        batch = batch,
-    )
     }
 
     if (saveDialog) {
