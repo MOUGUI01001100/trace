@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.launch
 
 /**
@@ -138,9 +139,9 @@ fun NativeResultsView(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
             if (list == null) ReadingSkeleton()
-            if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail) { r ->
+            if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail, badge = { r ->
                 if (sameness != null && (sameness[r.img] ?: 99) <= ImageHash.SAME) str(R.string.exact_copy) else null
-            }
+            })
             }
             // Nothing could be read: say what to do instead of a dead end.
             if (all != null && all.isEmpty()) Column(
@@ -217,20 +218,24 @@ private fun copyLink(ctx: android.content.Context, url: String) {
 
 // ---- 1 · Masonry ----
 @Composable
-private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> Unit, onFail: (NativeItem) -> Unit, badge: (NativeItem) -> String? = { null }) {
+private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> Unit, onFail: (NativeItem) -> Unit, badge: (NativeItem) -> String? = { null }, header: (@Composable () -> Unit)? = null) {
     val appeared = remember { mutableSetOf<String>() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // Ad tiles sit among the results like one more result: the 5th tile, then every 12th.
     val withAds = Flags.ads && Flags.adsNative && !Ads.adFree(ctx) && items.size >= 6
     LaunchedEffect(withAds) { if (withAds) Ads.fillNatives() }
     val adSlots = if (withAds && Ads.natives.isNotEmpty()) generateSequence(4) { it + 12 }.takeWhile { it < items.size }.toList() else emptyList()
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cs = MaterialTheme.colorScheme
+    // The ad tile takes the grid's own colours: title like a result's, label like a site line, button like a chip.
+    val adInk = cs.onSurface.toArgb(); val adMuted = cs.onSurfaceVariant.toArgb(); val adChip = ClaudeFill.toArgb()
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
         // Room at the bottom for the floating engine switch.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 14.dp,
     ) {
+        // A header across both columns that scrolls away with the grid (the "All" calm-grid top).
+        if (header != null) item(key = "header", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { header() }
         // Each ad tile goes right before the result whose place it takes.
         val order = buildList<Any> {
             var next = 0
@@ -244,7 +249,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             if (o is Int) {
                 val ad = Ads.nativeFor(o)
                 if (ad != null) androidx.compose.ui.viewinterop.AndroidView(
-                    factory = { c -> Ads.tileView(c, ad, dark) }, modifier = Modifier.fillMaxWidth(),
+                    factory = { c -> Ads.tileView(c, ad, adInk, adMuted, adChip) }, modifier = Modifier.fillMaxWidth(),
                 )
                 return@items
             }
@@ -317,39 +322,68 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
 
 
 /**
- * The "All" list: every engine's results in one grid, each page once; a badge shows which engines found it.
- * When the results were compared with your photo, [merged] comes sorted by likeness and only the first
- * [closeCount] (the close matches) show, with a switch to show every result.
+ * The "All" list, "calm grid": a name for the photo (serif), Google's short overview, filter chips (All,
+ * Exact copies, Shops), then every engine's results in one grid, each page once; a badge shows which engines
+ * found it. When the results were compared with your photo, [merged] comes sorted by likeness and "All" shows
+ * the first [closeCount] (close matches) with a switch to show every result. The header scrolls with the grid.
  */
 @Composable
-fun MergedResultsView(merged: List<Merged>, stillReading: Boolean, ua: String, closeCount: Int = merged.size, comparing: Boolean = false, onOpenItem: (NativeItem) -> Unit) {
+fun MergedResultsView(
+    merged: List<Merged>, stillReading: Boolean, ua: String, closeCount: Int = merged.size, comparing: Boolean = false,
+    title: String? = null, overview: String? = null, copies: Set<String> = emptySet(), engineCount: Int = 3,
+    onOpenItem: (NativeItem) -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     val failed = remember(merged) { mutableStateMapOf<String, Boolean>() }
     var everything by remember { mutableStateOf(false) }
-    val limited = closeCount < merged.size && !everything
-    val shown = (if (limited) merged.take(closeCount) else merged).filter { failed[it.item.img] != true }
+    var filter by remember { mutableStateOf(0) } // 0 all · 1 exact copies · 2 shops
+    val byFilter = when (filter) {
+        1 -> merged.filter { it.item.img in copies }
+        2 -> merged.filter { it.item.price.isNotBlank() }
+        else -> merged
+    }
+    val limited = filter == 0 && closeCount < merged.size && !everything
+    val shown = (if (limited) byFilter.take(closeCount) else byFilter).filter { failed[it.item.img] != true }
     val byItem = remember(merged) { merged.associateBy({ it.item }, { it.engines }) }
     var preview by remember { mutableStateOf<NativeItem?>(null) }
     preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
-    Column(Modifier.fillMaxSize().background(cs.surface)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                when {
-                    shown.isEmpty() && stillReading -> str(R.string.reading_all_engines)
-                    limited -> str(R.string.x_close_matches, shown.size)
-                    else -> plural(R.plurals.merged_results, shown.size)
-                } + if (comparing && shown.isNotEmpty()) " · " + str(R.string.comparing_with_your_photo) else "",
-                color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+    val haptics = rememberHaptics()
+    val header: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!title.isNullOrBlank()) Text(
+                title, color = cs.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Medium, maxLines = 2,
             )
-            if (closeCount < merged.size) androidx.compose.material3.TextButton(onClick = { everything = !everything }) {
-                Text(if (everything) str(R.string.close_matches_only) else str(R.string.show_all_x, merged.size), fontSize = TextSize.Subhead)
+            if (!overview.isNullOrBlank()) Text(overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(str(R.string.all_engines), str(R.string.exact_copies), str(R.string.shops)).forEachIndexed { i, label ->
+                    val n = when (i) { 1 -> merged.count { it.item.img in copies }; 2 -> merged.count { it.item.price.isNotBlank() }; else -> 1 }
+                    if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = label)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        shown.isEmpty() && stillReading -> str(R.string.reading_all_engines)
+                        limited -> str(R.string.x_close_matches, shown.size)
+                        else -> plural(R.plurals.merged_results, shown.size)
+                    } + if (comparing && shown.isNotEmpty()) " · " + str(R.string.comparing_with_your_photo) else "",
+                    color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                )
+                if (filter == 0 && closeCount < merged.size) androidx.compose.material3.TextButton(onClick = { everything = !everything }) {
+                    Text(if (everything) str(R.string.close_matches_only) else str(R.string.show_all_x, merged.size), fontSize = TextSize.Subhead)
+                }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
-                if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, onOpenItem, { failed[it.img] = true }) { item ->
-                    byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
-                }
+    }
+    Box(Modifier.fillMaxSize().background(cs.surface)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
+            if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, onOpenItem, { failed[it.img] = true }, { item ->
+                byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
+            }, header = header)
+            else Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                header()
+                if (stillReading) ReadingSkeleton()
             }
         }
     }

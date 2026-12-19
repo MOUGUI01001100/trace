@@ -332,4 +332,6 @@
     <string name="show_all_x">عرض الكل (%1$d)</string>
     <string name="close_matches_only">النتائج المشابهة فقط</string>
     <string name="comparing_with_your_photo">جارٍ المقارنة مع صورتك…</string>
+    <string name="exact_copies">نسخ مطابقة</string>
+    <string name="shops">متاجر</string>
 </resources>

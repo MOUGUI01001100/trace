@@ -160,12 +160,14 @@ object Ads {
      * A native ad drawn like a Trace result tile: picture, title, advertiser, a small "Ad" tag and the button.
      * Built from plain views because AdMob needs its own NativeAdView.
      */
-    fun tileView(ctx: Context, ad: NativeAd, dark: Boolean): View {
+    /**
+     * An ad drawn like one more result in the grid: rounded picture, title (same size and weight as a result's),
+     * then a small "Ad" label with the advertiser where a result has its site, and a quiet button.
+     * [ink], [muted] and [chip] are the app's own colours, so it follows the theme.
+     */
+    fun tileView(ctx: Context, ad: NativeAd, ink: Int, muted: Int, chip: Int): View {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
-        val ink = if (dark) 0xFFF2F2F2.toInt() else 0xFF1F1E1D.toInt()
-        val muted = if (dark) 0xFF9B9B9B.toInt() else 0xFF6B6860.toInt()
-        val chip = if (dark) 0xFF2B2B2B.toInt() else 0xFFE9E7E0.toInt()
         val root = NativeAdView(ctx)
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val media = MediaView(ctx).apply {
@@ -176,21 +178,25 @@ object Ads {
             }
         }
         col.addView(media, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(150)))
-        val headline = TextView(ctx).apply { setTextColor(ink); textSize = 14f; maxLines = 2; setPadding(px(2), px(6), px(2), 0); paint.isFakeBoldText = true }
+        val headline = TextView(ctx).apply {
+            setTextColor(ink); textSize = 14f; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setPadding(px(2), px(6), px(2), 0)
+        }
         col.addView(headline)
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(px(2), px(3), px(2), 0) }
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(px(2), px(4), px(2), 0) }
         val tag = TextView(ctx).apply {
-            text = ctx.getString(R.string.ad_label); textSize = 11f; setTextColor(ink)
+            text = ctx.getString(R.string.ad_label); textSize = 11f; setTextColor(muted)
             setPadding(px(6), px(1), px(6), px(1))
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 6 * d; setColor(chip) }
         }
         row.addView(tag)
-        val advertiser = TextView(ctx).apply { setTextColor(muted); textSize = 12f; maxLines = 1; setPadding(px(6), 0, 0, 0) }
+        val advertiser = TextView(ctx).apply { setTextColor(muted); textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(px(6), 0, 0, 0) }
         row.addView(advertiser)
         col.addView(row)
         val cta = TextView(ctx).apply {
-            textSize = 13f; setTextColor(ink); gravity = android.view.Gravity.CENTER
-            setPadding(0, px(7), 0, px(7))
+            textSize = 13f; setTextColor(ink); gravity = android.view.Gravity.CENTER; maxLines = 1
+            minHeight = px(40); setPadding(px(8), px(9), px(8), px(9))
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 99 * d; setColor(chip) }
         }
         col.addView(cta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
