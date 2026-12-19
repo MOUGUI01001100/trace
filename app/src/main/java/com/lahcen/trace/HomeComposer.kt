@@ -1,7 +1,6 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
-import androidx.compose.animation.using
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
@@ -183,9 +182,11 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             androidx.compose.animation.AnimatedContent(
                 mode, contentAlignment = Alignment.BottomCenter, label = "dock",
                 transitionSpec = {
-                    androidx.compose.animation.fadeIn(tween(220, delayMillis = 170)) togetherWith
-                        androidx.compose.animation.fadeOut(tween(110)) using
-                        androidx.compose.animation.SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.9f, stiffness = 380f) }
+                    androidx.compose.animation.ContentTransform(
+                        androidx.compose.animation.fadeIn(tween(220, delayMillis = 170)),
+                        androidx.compose.animation.fadeOut(tween(110)),
+                        sizeTransform = androidx.compose.animation.SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.9f, stiffness = 380f) },
+                    )
                 },
             ) { m ->
                 if (m == 2) ComposerReadyDock(s, act)
