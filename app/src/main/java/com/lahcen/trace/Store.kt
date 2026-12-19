@@ -51,7 +51,7 @@ object Store {
     private fun writeSafely(file: File, text: String) {
         io.execute {
             runCatching {
-                if (file.exists()) file.copyTo(File(file.path + ".bak"), overwrite = true)
+                if (file.exists()) file.copyTo(File(file.path + ".prev"), overwrite = true)
                 val af = android.util.AtomicFile(file)
                 val out = af.startWrite()
                 try { out.write(text.toByteArray()); af.finishWrite(out) } catch (e: Exception) { af.failWrite(out); throw e }
@@ -63,7 +63,7 @@ object Store {
     private fun <T> readSafely(file: File, parse: (String) -> List<T>): List<T> {
         val main = runCatching { parse(String(android.util.AtomicFile(file).readFully())) }.getOrNull()
         if (main != null) return main
-        return runCatching { parse(File(file.path + ".bak").readText()) }.getOrDefault(emptyList())
+        return runCatching { parse(File(file.path + ".prev").readText()) }.getOrDefault(emptyList())
     }
 
     private fun sha(bytes: ByteArray): String =

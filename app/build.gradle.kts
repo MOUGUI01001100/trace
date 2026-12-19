@@ -56,6 +56,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
     lint { checkReleaseBuilds = false; abortOnError = false; textReport = true; textOutput = file("stdout") }
 }
@@ -92,4 +93,7 @@ dependencies {
 
     // Unit tests (app/src/test): plain JVM, run by CI before each build.
     testImplementation("junit:junit:4.13.2")
+    // Starts the real MainActivity in a simulated Android, to catch start-up crashes in CI.
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }
