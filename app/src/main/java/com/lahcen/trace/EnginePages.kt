@@ -501,12 +501,13 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
     lensNote.value = null
     val k = wv.resources.displayMetrics.density
     scope.launch {
-        // Lens may still be drawing: look up to three times, 2.5 s apart.
+        // Lens may still be drawing: look often (every 0.4 s, up to about 6 s) so we start as soon as the box shows.
         var first = readLens(wv)
         var tries = 1
-        while ((first == null || first.box == null) && tries < 3) {
-            note(if (first == null) lastWhy else "no box yet (${first.info})")
-            kotlinx.coroutines.delay(2500); first = readLens(wv); tries++
+        var told = false
+        while ((first == null || first.box == null) && tries < 15) {
+            if (!told) { note(if (first == null) lastWhy else "no box yet (${first.info})"); told = true }
+            kotlinx.coroutines.delay(400); first = readLens(wv); tries++
         }
         if (first == null) { note(lastWhy); done(false); return@launch }
         val photo = first.photo
@@ -518,11 +519,11 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
         // the box's corner (several tries). After each pull, look again: stop once that side reached the photo.
         // After a touch Lens may redraw or search again, so the box can vanish for a moment: keep looking.
         suspend fun readSoon(): LensRects? {
-            repeat(5) { i ->
+            repeat(12) { i ->
                 val r = readLens(wv)
                 if (r?.box != null) return r
                 if (i == 0) note("box gone, waiting")
-                kotlinx.coroutines.delay(900)
+                kotlinx.coroutines.delay(350)
             }
             return null
         }
@@ -534,24 +535,32 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
                     else b.left <= photo.left + 6 * k && b.top <= photo.top + 6 * k
                 if (reached) return true
                 val h = if (bottomRight) now.bottomRight else now.topLeft
-                val inset = listOf(0f, 9f, 14f, 5f)[attempt] * k
+                // Bottom-right: the found handle works first time. Top-left: a point just inside the corner works best.
+                val useHandle = if (bottomRight) attempt == 0 else attempt == 1
+                val inset = (if (bottomRight) listOf(0f, 9f, 14f, 5f) else listOf(9f, 0f, 14f, 5f))[attempt] * k
                 val (sx, sy) = when {
-                    h != null && attempt == 0 -> h.x to h.y
+                    h != null && useHandle -> h.x to h.y
                     bottomRight -> (b.right - inset) to (b.bottom - inset)
                     else -> (b.left + inset) to (b.top + inset)
                 }
                 val tx = if (bottomRight) photo.right else photo.left
                 val ty = if (bottomRight) photo.bottom else photo.top
                 drag(wv, sx, sy, sx + (tx - (if (bottomRight) b.right else b.left)), sy + (ty - (if (bottomRight) b.bottom else b.top)))
-                kotlinx.coroutines.delay(700)
-                val after = readSoon()?.box ?: run { note("box lost"); return false }
+                // Look right away and stop as soon as the box changed (up to about 1 s).
+                var after = readSoon()?.box ?: run { note("box lost"); return false }
+                repeat(4) {
+                    if (kotlin.math.abs(after.width() - b.width()) > 3 * k || kotlin.math.abs(after.height() - b.height()) > 3 * k ||
+                        kotlin.math.abs(after.left - b.left) > 3 * k || kotlin.math.abs(after.top - b.top) > 3 * k) return@repeat
+                    kotlinx.coroutines.delay(250)
+                    after = readSoon()?.box ?: run { note("box lost"); return false }
+                }
                 val moved = kotlin.math.abs(after.width() - b.width()) < 3 * k && kotlin.math.abs(after.height() - b.height()) < 3 * k &&
                     (kotlin.math.abs(after.left - b.left) > 3 * k || kotlin.math.abs(after.top - b.top) > 3 * k)
                 note("${if (bottomRight) "BR" else "TL"}${attempt + 1} ${if (moved) "moved" else if (after.width() > b.width() + 3 * k || after.height() > b.height() + 3 * k) "grew" else "no change"}")
                 if (moved) {
                     // That touch moved the whole box: put it back where it was before trying another point.
                     drag(wv, after.centerX(), after.centerY(), after.centerX() + (b.left - after.left), after.centerY() + (b.top - after.top))
-                    kotlinx.coroutines.delay(600)
+                    kotlinx.coroutines.delay(300)
                 }
             }
             return false

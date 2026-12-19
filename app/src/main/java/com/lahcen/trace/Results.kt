@@ -310,7 +310,7 @@ fun ResultsScreen(
 
     var widened by remember(query) { mutableStateOf(false) }
     fun delay2Reread(e: Engine) = uiScope.launch {
-        delay(1500) // Lens searches again after the box moves
+        delay(1000) // Lens searches again after the box moves
         native.remove(e); lastSig.remove(e)
         views[e]?.evaluateJavascript("window.__traceScrolled=0;", null)
         readNative(e, replace = true)
@@ -328,7 +328,7 @@ fun ResultsScreen(
                 if (e == Engine.GOOGLE && Flags.googleWholePhoto && !widened && query is Query.Photo) {
                     widened = true
                     uiScope.launch {
-                        delay(2500) // after Lens's own glow animation settles
+                        delay(600) // let Lens draw its box (expandLensBox keeps looking until it shows)
                         val wv = views[e] ?: return@launch
                         if (!isEngineResultsUrl(currentUrl(wv))) return@launch
                         expandLensBox(wv, uiScope) { ok -> if (ok && !isFull(e)) { delay2Reread(e) } }
