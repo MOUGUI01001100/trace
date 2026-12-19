@@ -228,34 +228,6 @@ fun AppChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Mod
     ) { Text(label, color = if (selected) TintText else Ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }
 
-/** A choice of a few options. iOS: a segmented control (the selected segment lifts out); otherwise chips. */
-@Composable
-fun AppSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    if (!IsIos && options.size <= 4) { ClaudeSegmented(options, selected, onSelect, modifier); return }
-    if (!IsIos || options.size > 4) {
-        Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEachIndexed { i, l -> AppChip(selected == i, { onSelect(i) }, l) }
-        }
-        return
-    }
-    val haptics = rememberHaptics()
-    var w by remember { mutableStateOf(0) }
-    val d = LocalDensity.current
-    val seg = if (w == 0) 0.dp else with(d) { (w / options.size).toDp() }
-    val x by animateDpAsState(seg * selected, spring(dampingRatio = 0.8f, stiffness = 600f), label = "seg")
-    Box(modifier.fillMaxWidth().height(36.dp).clip(CircleShape).background(IosFill).padding(2.dp).onSizeChanged { w = it.width }) {
-        if (w > 0) Box(Modifier.offset(x = x).width(seg).fillMaxHeight().shadow(3.dp, CircleShape).clip(CircleShape).background(if (Palette.dark) Color(0xFF636366) else Color.White))
-        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
-            options.forEachIndexed { i, l ->
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { if (i != selected) { haptics.tick(); onSelect(i) } },
-                    contentAlignment = Alignment.Center,
-                ) { Text(l, color = Ink, fontSize = 13.sp, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
-            }
-        }
-    }
-}
-
 /** A thin loading bar. */
 @Composable
 fun AppLinearProgress(progress: Float, modifier: Modifier = Modifier) {

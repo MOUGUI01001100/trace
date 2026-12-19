@@ -1,4 +1,7 @@
 package com.lahcen.trace
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.widget.Toast
 
 import androidx.compose.foundation.layout.ColumnScope
@@ -54,11 +57,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class SettingsPage(val title: String) { MAIN("Settings"), APPEARANCE("Appearance"), SEARCHING("Searching"), ENGINES("Search engines"), PRIVACY("Privacy"), APP("App") }
+
+/**
+ * Settings laid out like the Claude app: a big "Settings" title, groups of rows with an icon each,
+ * and every group opening its own page with a round back button.
+ */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
+    var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     var order by remember { mutableStateOf(prefs.order) }
     var appLock by remember { mutableStateOf(prefs.appLock) }
     var hidden by remember { mutableStateOf(prefs.hidden) }
@@ -66,7 +75,8 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     var lang by remember { mutableStateOf(prefs.translateLang) }
     var instant by remember { mutableStateOf(prefs.instantUpload) }
     var native by remember { mutableStateOf(prefs.nativeResults) }
-    val haptics = rememberHaptics()
+    var haptic by remember { mutableStateOf(prefs.haptics) }
+    val cs = MaterialTheme.colorScheme
 
     fun move(e: Engine, by: Int) {
         val list = order.toMutableList()
@@ -77,134 +87,211 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
         order = list; prefs.order = list
     }
 
-    val cs = MaterialTheme.colorScheme
+    androidx.activity.compose.BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+    val back = { if (page == SettingsPage.MAIN) onBack() else page = SettingsPage.MAIN }
+    val scroll = rememberScrollState()
+    val shownEngines = order.filter { it !in Remote.config.hiddenEngines }
+
     Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
-        ScreenBar("Settings", onBack, height = 52.dp)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-            Section("Appearance")
-            AppSegmented(ThemeMode.entries.map { it.label }, ThemeMode.entries.indexOf(Palette.mode), { i ->
-                val m = ThemeMode.entries[i]; haptics.tick(); Palette.mode = m; prefs.themeMode = m
-            })
-
-            Section("Searching")
-            Group {
-                SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> haptics.tick(); instant = on; prefs.instantUpload = on }
-                GroupLine()
-                SwitchRow("Native results (beta)", "Trace's own list first, with Open full page", native) { on -> haptics.tick(); native = on; prefs.nativeResults = on }
+        // Top bar: round button, and the page title once the big one has scrolled away (main page).
+        val bigGone = page != SettingsPage.MAIN || scroll.value > 60
+        Row(Modifier.statusBarsPadding().fillMaxWidth().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(LineIcons.Back, "Back", back)
+            androidx.compose.animation.AnimatedVisibility(bigGone, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                Text(page.title, color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
             }
-
-            Section("Search engines")
-            Group {
-                // Engines turned off remotely (e.g. Sources, now inside Yandex) aren't offered here.
-                order.filter { it !in Remote.config.hiddenEngines }.forEachIndexed { i, e ->
-                    if (i > 0) GroupLine()
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = e !in hidden,
-                            onCheckedChange = { show ->
-                                val next = if (show) hidden - e else hidden + e
-                                // Keep at least one engine visible.
-                                if (next.size < Engine.entries.size) { hidden = next; prefs.hidden = next }
-                            },
-                            colors = CheckboxDefaults.colors(checkedColor = cs.onSurface, checkmarkColor = cs.surface, uncheckedColor = cs.onSurfaceVariant),
-                        )
-                        Text(e.title, color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        if (first == e) Text("Opens first", color = cs.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
-                        RadioButton(
-                            selected = first == e,
-                            onClick = { haptics.tick(); first = e; prefs.defaultEngine = e },
-                            colors = RadioButtonDefaults.colors(selectedColor = cs.onSurface, unselectedColor = cs.onSurfaceVariant),
-                        )
-                        AppIconButton(onClick = { move(e, -1) }, enabled = i > 0) {
-                            Icon(LineIcons.ChevronUp, "Move up", tint = if (i > 0) cs.onSurface else cs.outlineVariant, modifier = Modifier.size(20.dp))
+        }
+        androidx.compose.animation.AnimatedContent(page, label = "settingsPage", transitionSpec = {
+            val forward = targetState != SettingsPage.MAIN
+            (androidx.compose.animation.slideInHorizontally { if (forward) it / 4 else -it / 4 } + androidx.compose.animation.fadeIn()) togetherWith
+                (androidx.compose.animation.slideOutHorizontally { if (forward) -it / 4 else it / 4 } + androidx.compose.animation.fadeOut())
+        }) { p ->
+            Column(Modifier.fillMaxSize().verticalScroll(if (p == SettingsPage.MAIN) scroll else rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+                when (p) {
+                    SettingsPage.MAIN -> {
+                        Text("Settings", color = cs.onSurface, fontSize = 30.sp, fontFamily = HeadFont, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 18.dp))
+                        Group {
+                            NavRow(LineIcons.Palette, "Appearance", Palette.mode.label) { page = SettingsPage.APPEARANCE }
+                            NavRow(LineIcons.Search, "Searching", if (native) "Native results on" else null) { page = SettingsPage.SEARCHING }
+                            NavRow(LineIcons.Lens, "Search engines", "${shownEngines.count { it !in hidden }} of ${shownEngines.size}") { page = SettingsPage.ENGINES }
                         }
-                        AppIconButton(onClick = { move(e, 1) }, enabled = i < order.lastIndex) {
-                            Icon(LineIcons.ChevronDown, "Move down", tint = if (i < order.lastIndex) cs.onSurface else cs.outlineVariant, modifier = Modifier.size(20.dp))
+                        Gap()
+                        Group {
+                            NavRow(LineIcons.Shield, "Privacy", if (appLock) "Locked" else if (Store.incognito) "Incognito" else null) { page = SettingsPage.PRIVACY }
+                            NavRow(LineIcons.Phone, "App", null) { page = SettingsPage.APP }
+                        }
+                        Gap()
+                        val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+                        Group {
+                            NavRow(LineIcons.Share, "Share Trace", null) { shareLink(ctx, "https://github.com/MOUGUI01001100/trace/releases/latest") }
+                            NavRow(LineIcons.Info, "Version", version, chevron = false) {}
+                        }
+                    }
+                    SettingsPage.APPEARANCE -> {
+                        Group {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Color mode", color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                                ThemeMode.entries.forEach { m -> ModeTile(m, Palette.mode == m) { Palette.mode = m; prefs.themeMode = m } }
+                            }
+                            ChoiceRow("Translate pages into", TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang)) { i ->
+                                val l = TranslateLang.entries[i]; lang = l; prefs.translateLang = l
+                            }
+                        }
+                    }
+                    SettingsPage.SEARCHING -> {
+                        Group {
+                            SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> instant = on; prefs.instantUpload = on }
+                            SwitchRow("Native results (beta)", "Trace's own list first, with prices and filters", native) { on -> native = on; prefs.nativeResults = on }
+                        }
+                        Hint("Native results read the engine pages and show them in Trace's own grid. Open full page any time.")
+                    }
+                    SettingsPage.ENGINES -> {
+                        Group {
+                            ChoiceRow("Opens first", shownEngines.map { it.title }, shownEngines.indexOf(first).coerceAtLeast(0)) { i ->
+                                first = shownEngines[i]; prefs.defaultEngine = first
+                            }
+                        }
+                        Hint("The tab you see first on the results page.")
+                        Gap()
+                        Group {
+                            shownEngines.forEachIndexed { i, e ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(engineTint(e)))
+                                    Text(e.title, color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                                    AppIconButton(onClick = { move(e, -1) }, enabled = i > 0) {
+                                        Icon(LineIcons.ChevronUp, "Move up", tint = if (i > 0) cs.onSurfaceVariant else cs.outlineVariant, modifier = Modifier.size(18.dp))
+                                    }
+                                    AppIconButton(onClick = { move(e, 1) }, enabled = i < shownEngines.lastIndex) {
+                                        Icon(LineIcons.ChevronDown, "Move down", tint = if (i < shownEngines.lastIndex) cs.onSurfaceVariant else cs.outlineVariant, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    ClaudeSwitch(e !in hidden) { show ->
+                                        val next = if (show) hidden - e else hidden + e
+                                        if (shownEngines.any { it !in next }) { hidden = next; prefs.hidden = next } // keep at least one
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                            }
+                        }
+                        Hint("Switch engines on or off; the arrows set the order of the tabs.")
+                    }
+                    SettingsPage.PRIVACY -> {
+                        Group {
+                            SwitchRow("App lock", "Protect your searches by requiring device unlock to open Trace", appLock) { on ->
+                                if (on && !canLock(ctx)) Toast.makeText(ctx, "Set up a screen lock on your phone first", Toast.LENGTH_SHORT).show()
+                                else { appLock = on; prefs.appLock = on }
+                            }
+                            SwitchRow("Incognito", "Searches aren't kept in history. Also the ghost at the top of home.", Store.incognito) { on -> prefs.incognito = on }
+                        }
+                        Gap()
+                        Group {
+                            Text(
+                                "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
+                                    "date and all other hidden file details are left behind, so only the pixels are sent.",
+                                color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(16.dp),
+                            )
+                        }
+                    }
+                    SettingsPage.APP -> {
+                        Group {
+                            SwitchRow("Haptic feedback", "Small vibrations when you tap and choose", haptic) { on -> haptic = on; prefs.haptics = on }
+                            NavRow(null, "Show welcome screens again", null) { prefs.onboarded = false; onShowWelcome() }
                         }
                     }
                 }
             }
-            Hint("Tick the tabs to show, the round button picks the one that opens first, arrows reorder.")
-
-            Section("Translate into")
-            AppSegmented(TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang), { i ->
-                val l = TranslateLang.entries[i]; haptics.tick(); lang = l; prefs.translateLang = l
-            })
-
-            Section("Privacy")
-            Group {
-                SwitchRow("Lock Trace", "Ask for fingerprint, face or screen lock when it opens", appLock) { on ->
-                    haptics.tick()
-                    if (on && !canLock(ctx)) Toast.makeText(ctx, "Set up a screen lock on your phone first", Toast.LENGTH_SHORT).show()
-                    else { appLock = on; prefs.appLock = on }
-                }
-                GroupLine()
-                SwitchRow("Incognito", "Don't keep searches in history (the ghost at the top of home)", Store.incognito) { on -> haptics.tick(); prefs.incognito = on }
-                GroupLine()
-                Text(
-                    "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
-                        "date and all other hidden file details are left behind, so only the pixels are sent.",
-                    color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(16.dp),
-                )
-                GroupLine()
-                Row(
-                    Modifier.fillMaxWidth().height(52.dp).clickable(onClickLabel = "Show welcome screens again") { haptics.tap(); prefs.onboarded = false; onShowWelcome() }.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Show welcome screens again", color = cs.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                }
-            }
         }
     }
 }
 
-/** Claude-style settings group: one rounded card with hairline dividers between rows. */
+/** Claude-style settings group: rows on their own lighter cards, 2 dp apart, rounded as one block. */
 @Composable
 private fun Group(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(groupBg()).border(1.dp, groupLine(), RoundedCornerShape(20.dp)), content = content)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
 }
 
 @Composable
-private fun GroupLine() = Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(groupLine()))
+private fun Gap() = Spacer(Modifier.height(22.dp))
 
 @Composable
-private fun groupBg() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) androidx.compose.ui.graphics.Color(0xFF1C1C1C) else MaterialTheme.colorScheme.surfaceContainer
+private fun Hint(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp))
 
+/** A row that opens a page: icon, title, a grey value on the right. 58 dp, 17 sp, like Claude. */
 @Composable
-private fun groupLine() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) androidx.compose.ui.graphics.Color(0xFF2E2E2E) else MaterialTheme.colorScheme.outlineVariant
+private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, value: String?, chevron: Boolean = true, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).background(ClaudeRow).clickable(onClickLabel = title) { haptics.tap(); onClick() }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)) }
+        Text(title, color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, color = cs.onSurfaceVariant, fontSize = 14.sp, maxLines = 1)
+        if (chevron && value == null) Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+    }
+}
 
+/** Title with the current choice under it; tap opens Claude's small choice menu. */
 @Composable
-private fun Hint(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+private fun ChoiceRow(title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).background(if (open) ClaudeFill else ClaudeRow)
+                .clickable(onClickLabel = title) { haptics.tap(); open = true }.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(title, color = cs.onSurface, fontSize = 17.sp)
+            Text(options.getOrElse(selected) { "" }, color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+        ClaudeChoiceMenu(open, { open = false }, options, selected, onSelect)
+    }
+}
 
 @Composable
 private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = title) { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).background(ClaudeRow).clickable(onClickLabel = title) { haptics.tick(); onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = cs.onSurface, fontSize = 16.sp)
-            Text(subtitle, color = cs.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(title, color = cs.onSurface, fontSize = 17.sp)
+            Text(subtitle, color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = checked, onCheckedChange = onChange, thumbContent = null,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = cs.onSurface, checkedThumbColor = cs.surface, checkedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                uncheckedTrackColor = cs.surfaceContainerHighest, uncheckedThumbColor = cs.onSurfaceVariant, uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-            ),
-        )
+        Spacer(Modifier.width(14.dp))
+        ClaudeSwitch(checked, onChange)
     }
 }
 
+/** Claude's colour-mode tiles: a tiny picture of the page in that mode; the chosen one has a blue ring. */
 @Composable
-private fun Section(title: String) {
-    Text(
-        title, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-        modifier = Modifier.padding(start = 6.dp, top = 24.dp, bottom = 8.dp),
-    )
+private fun ModeTile(m: ThemeMode, on: Boolean, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
+    val light = androidx.compose.ui.graphics.Color(0xFFF7F6F2); val dark = androidx.compose.ui.graphics.Color(0xFF1E1E1E)
+    Box(
+        Modifier.padding(start = 8.dp).size(width = 44.dp, height = 32.dp).clip(RoundedCornerShape(9.dp))
+            .border(if (on) 2.dp else 1.dp, if (on) ClaudeBlue else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp))
+            .clickable(onClickLabel = m.label) { haptics.tick(); onClick() },
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            when (m) {
+                ThemeMode.LIGHT -> drawRect(light)
+                ThemeMode.DARK -> drawRect(dark)
+                ThemeMode.SYSTEM -> {
+                    drawRect(light)
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, dark)
+                }
+            }
+            val ink = if (m == ThemeMode.LIGHT) dark else light
+            drawRoundRect(ink.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.3f), androidx.compose.ui.geometry.Size(size.width * 0.45f, size.height * 0.1f), androidx.compose.ui.geometry.CornerRadius(4f))
+            drawCircle(androidx.compose.ui.graphics.Color(0xFFD97757), size.height * 0.1f, androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.72f))
+        }
+    }
 }
 
 /** A small picture of each style, drawn from its own colours, font and shapes. */

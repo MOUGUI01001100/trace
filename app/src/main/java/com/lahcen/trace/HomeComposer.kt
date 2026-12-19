@@ -146,30 +146,28 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
     ) {
         Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { haptics.tap(); scope.launch { drawer.open() } }) { Icon(LineIcons.Menu, "Menu", tint = cs.onSurface) }
+            Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
+                RoundIconButton(LineIcons.Menu, "Menu", { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
                 Text(
-                    if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    if (s.photo != null) "Circle what to search" else "Trace", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp),
                 )
-                // The photo's ✕ and the drawer's new-search button already start over, so the pen is off by default
-                // (features.newSearchButton = true in config/remote.json brings it back). The spacer keeps the title centred.
-                if (Remote.config.feature("newSearchButton", false)) IconButton(onClick = { haptics.tap(); act.clear() }, enabled = s.query != null) {
-                    Icon(LineIcons.Plus, "New search", tint = if (s.query != null) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f))
-                } else {
-                    // Incognito, as in Claude: the ghost turns it on; while on, searches skip history.
-                    val ctx2 = LocalContext.current
-                    val on = Store.incognito
-                    IconButton(onClick = {
-                        haptics.tick(); Prefs(ctx2).incognito = !on
-                        Toast.makeText(ctx2, if (!on) "Incognito on — searches won't be kept" else "Incognito off", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(if (on) cs.onSurface else Color.Transparent),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(LineIcons.Incognito, if (on) "Turn off incognito" else "Incognito", tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(22.dp)) }
-                    }
+                if (Remote.config.feature("newSearchButton", false) && s.query != null) {
+                    RoundIconButton(LineIcons.Plus, "New search", { act.clear() }, Modifier.padding(end = 8.dp))
                 }
+                // Incognito, as in Claude: the ghost turns it on; while on it's white and searches skip history.
+                val ctx2 = LocalContext.current
+                val on = Store.incognito
+                val hap = rememberHaptics()
+                Box(
+                    Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(if (on) cs.onSurface else ClaudeFill)
+                        .clickable(onClickLabel = if (on) "Turn off incognito" else "Incognito") {
+                            hap.tick(); Prefs(ctx2).incognito = !on
+                            Toast.makeText(ctx2, if (!on) "Incognito on — searches won't be kept" else "Incognito off", Toast.LENGTH_SHORT).show()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LineIcons.Incognito, null, tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(21.dp)) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
@@ -500,14 +498,14 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
     val sheetShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     ModalDrawerSheet(
         drawerContainerColor = cs.surface, drawerShape = sheetShape,
-        modifier = Modifier.border(1.dp, cs.outlineVariant, sheetShape),
+        modifier = Modifier,
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             val favs = Store.favorites.filter { hit(it.title, it.collection, it.url) }
             val recents = Store.history.filter { hit(itemTitle(it), it.link) }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 item {
-                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, modifier = Modifier.padding(start = 10.dp, top = 16.dp, bottom = 8.dp))
+                    Text("Trace", color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 10.dp))
                 }
                 if (needle.isEmpty() && !searching) {
                     // Library first, then the whole history by day. (Ways to search live under + on home.)
@@ -536,7 +534,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         val list = groups[g] ?: return@forEach
                         item(key = "g_$g") { DrawerHeader(g) }
                         items(list, key = { "h_" + it.id }) { item ->
-                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(36.dp), RoundedCornerShape(10.dp)) }, sub = shortTime(ctx, item.time), history = item)
+                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(28.dp), RoundedCornerShape(8.dp)) }, history = item)
                         }
                     }
                     if (Store.history.size > 60) item {
@@ -565,12 +563,9 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
             }
             // Bottom bar, like Claude's sidebar: settings · search · new. While searching, the field takes the row.
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!searching) Box(
-                    Modifier.padding(end = 8.dp).size(52.dp).clip(CircleShape).background(cs.surfaceContainer).border(1.dp, cs.surfaceContainerHighest, CircleShape).clickable(onClickLabel = "Settings") { haptics.tap(); close(); act.settings() },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(LineIcons.Settings, "Settings", tint = cs.onSurface) }
+                if (!searching) RoundIconButton(LineIcons.Settings, "Settings", { close(); act.settings() }, Modifier.padding(end = 8.dp), size = 48.dp)
                 Row(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(cs.surfaceContainer).border(1.dp, cs.surfaceContainerHighest, CircleShape)
+                    Modifier.weight(1f).height(48.dp).clip(CircleShape).background(ClaudeFill)
                         .clickable(enabled = !searching, onClickLabel = "Search your searches") { haptics.tap(); searching = true }
                         .padding(start = 18.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -589,8 +584,14 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                             Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = "Close search") { haptics.tap(); stopSearch() },
                             contentAlignment = Alignment.Center,
                         ) { Icon(LineIcons.Close, "Close search", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-                    } else Text("Search history", color = cs.onSurfaceVariant, fontSize = 16.sp)
+                    } else Text("Search", color = cs.onSurfaceVariant, fontSize = 17.sp)
                 }
+                // Claude's white compose button = start a new search.
+                if (!searching) Box(
+                    Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape).background(cs.onSurface)
+                        .clickable(onClickLabel = "New search") { haptics.tap(); close(); act.clear() },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LineIcons.Plus, "New search", tint = cs.surface, modifier = Modifier.size(22.dp)) }
 
             }
         }
@@ -599,8 +600,9 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
 
 @Composable
 private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    // Claude: "Pinned", "Recents" — 15 sp grey, with air above.
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.weight(1f))
         trail?.invoke()
     }
 }
@@ -612,16 +614,16 @@ private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -
     var menu by remember { mutableStateOf(false) }
     Box {
     Row(
-        Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 48.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().height(if (sub != null) 58.dp else 48.dp).clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 onClickLabel = text, onClick = onClick,
                 onLongClick = if (history != null) ({ haptics.longPress(); menu = true }) else null,
-            ).padding(horizontal = 10.dp),
+            ).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
+        if (lead != null) { lead(); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
         }
         trail?.invoke()
@@ -645,40 +647,14 @@ private fun shortTime(ctx: android.content.Context, t: Long): String =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ComposerMoreSheet(s: HomeState, act: HomeActions, ui: HomeUi, onDismiss: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    fun go(a: () -> Unit) { haptics.tap(); onDismiss(); a() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cs.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 24.dp)) {
-            Text("Search with", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, bottom = 10.dp))
-            val clip = s.clip
-            if (clip != null) SourceRow(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link,
-                if (clip is ClipOffer.Image) "Copied image" else "Copied image link", "On your clipboard now", highlight = true) { go(act.clipSearch) }
-            SourceRow(LineIcons.Screenshot, "Screenshot", "Opens your newest screenshots") { go(act.screenshot) }
-            SourceRow(LineIcons.Video, "Frame from a video", "Pick the exact moment") { go(act.video) }
-            SourceRow(LineIcons.Link, "Image link", "Paste the address of a picture") { go(ui.askLink) }
-        }
-    }
+    // Claude's "+" menu: a small card that pops up from the + button (no bottom sheet).
+    val clip = s.clip
+    ClaudePlusMenu(true, onDismiss, listOf(
+        listOfNotNull(clip?.let { MenuEntry(if (it is ClipOffer.Image) "Copied image" else "Copied image link", LineIcons.Photo) { act.clipSearch() } }),
+        listOf(
+            MenuEntry("Screenshot", LineIcons.Screenshot) { act.screenshot() },
+            MenuEntry("Frame from a video", LineIcons.Video) { act.video() },
+        ),
+        listOf(MenuEntry("Image link", LineIcons.Link) { ui.askLink() }),
+    ), fromEnd = true, lift = 84.dp)
 }
-
-@Composable
-private fun SourceRow(icon: ImageVector, title: String, sub: String, highlight: Boolean = false, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp))
-            .background(if (highlight) cs.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClickLabel = title, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (highlight) cs.primary.copy(alpha = 0.2f) else cs.surfaceContainerHighest),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = if (highlight) cs.primary else cs.onSurface, modifier = Modifier.size(21.dp)) }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(title, color = cs.onSurface, fontSize = 16.sp)
-            Text(sub, color = cs.onSurfaceVariant, fontSize = 13.sp)
-        }
-        Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant)
-    }
-}
-

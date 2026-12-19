@@ -107,12 +107,16 @@ val LabelFont: FontFamily get() = Palette.style.labelFont
 val Fam: Family get() = Palette.style.family
 
 /** Light, consistent haptic feedback. */
+/** Settings → App → Haptic feedback (mirrors Prefs.haptics). */
+object HapticsPref { var on = true }
+
 class Haptics(private val view: View) {
-    fun tap() { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
-    fun tick() { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
-    fun success() { view.performHapticFeedback(HapticFeedbackConstants.CONFIRM) }
-    fun longPress() { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
-    fun reject() { view.performHapticFeedback(HapticFeedbackConstants.REJECT) }
+    private fun buzz(k: Int) { if (HapticsPref.on) view.performHapticFeedback(k) }
+    fun tap() = buzz(HapticFeedbackConstants.VIRTUAL_KEY)
+    fun tick() = buzz(HapticFeedbackConstants.CLOCK_TICK)
+    fun success() = buzz(HapticFeedbackConstants.CONFIRM)
+    fun longPress() = buzz(HapticFeedbackConstants.LONG_PRESS)
+    fun reject() = buzz(HapticFeedbackConstants.REJECT)
 }
 
 /** Wrap a click so it gives the standard light tap (used where a part had none). */

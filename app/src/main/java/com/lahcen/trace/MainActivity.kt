@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         Remote.load(this)
         Prefs(this).applyNewDefaults()
         Store.incognito = Prefs(this).incognito
+        HapticsPref.on = Prefs(this).haptics
         locked.value = Prefs(this).appLock
         Palette.load(Prefs(this))
         Palette.refresh(this)
