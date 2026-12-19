@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -258,7 +259,7 @@ fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled:
 fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     Box(
-        modifier.androidx.compose.material3.minimumInteractiveComponentSize().height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
+        modifier.minimumInteractiveComponentSize().height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (selected) cs.surface else cs.onSurface, fontSize = TextSize.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }

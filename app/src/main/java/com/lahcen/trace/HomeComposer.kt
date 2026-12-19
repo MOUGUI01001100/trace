@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
@@ -312,7 +313,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 collections.forEach { c ->
                     Row(
-                        Modifier.androidx.compose.material3.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
+                        Modifier.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
                             .clickable(onClickLabel = "Open $c") { haptics.tap(); act.favorites() }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

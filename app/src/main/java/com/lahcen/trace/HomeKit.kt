@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,7 +116,7 @@ fun PhotoPanel(
         if (s.query != null && !s.busy) {
             AppIconButton(
                 onClick = { haptics.tap(); act.clear() },
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).androidx.compose.material3.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(Tok.scrim),
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(Tok.scrim),
             ) { Icon(LineIcons.Close, "Remove photo", tint = Color.White) }
         }
     }

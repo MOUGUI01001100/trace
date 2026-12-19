@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
 
@@ -98,7 +99,7 @@ fun NativeResultsView(
                 color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f),
             )
             Box(
-                Modifier.androidx.compose.material3.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
+                Modifier.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
                     .clickable(onClickLabel = "Open full page") { haptics.tap(); onOpenFull() }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("Open full page", color = cs.onSurface, fontSize = TextSize.Subhead) }
