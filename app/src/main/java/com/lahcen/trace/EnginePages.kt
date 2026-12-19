@@ -396,44 +396,85 @@ object IncognitoWeb {
 
 /**
  * Google Lens picks the main object and searches only that box. To search the whole photo, Trace finds the
- * photo and Lens's selection box on the page, then drags the box's corners out to the photo's corners with
- * real touches (Lens then searches again). Returns false when the page doesn't look as expected.
- * features.googleWholePhoto = false turns it off.
+ * photo on the page, then finds Lens's selection box: first from the page's own elements, otherwise from a
+ * picture of the page (the four white corner brackets). It then drags the box's corners out to the photo's
+ * corners with real touches, and Lens searches again. features.googleWholePhoto = false turns it off;
+ * texts.lensDebug = "on" shows a short note of what was found (for testing over the air).
  */
 private const val LENS_BOX_JS = """(function(){
-  var H=window.innerHeight;
-  var imgs=[].slice.call(document.querySelectorAll('img,canvas')).map(function(e){return {e:e,r:e.getBoundingClientRect()}})
-    .filter(function(o){return o.r.width>80&&o.r.height>80&&o.r.top<H*0.8&&o.r.bottom>0});
-  if(!imgs.length)return '';
-  imgs.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
-  var im=imgs[0].r,A=im.width*im.height,best=null,bA=0;
-  [].slice.call(document.querySelectorAll('div,span')).forEach(function(e){
+  var H=window.innerHeight,W=window.innerWidth;
+  var c=[].slice.call(document.querySelectorAll('img,canvas,div')).filter(function(e){
+    if(e.tagName=='DIV'){var bi=getComputedStyle(e).backgroundImage;if(!bi||bi.indexOf('url(')<0)return false;}
+    var r=e.getBoundingClientRect();return r.width>120&&r.height>120&&r.top<H*0.7&&r.bottom>0&&r.width<W*1.01;
+  }).map(function(e){return {e:e,r:e.getBoundingClientRect()}});
+  if(!c.length)return JSON.stringify({vw:W,why:'no photo'});
+  c.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
+  var im=c[0].r,A=im.width*im.height,best=null,bA=0;
+  [].slice.call(document.querySelectorAll('div,span,svg')).forEach(function(e){
     var s=getComputedStyle(e);if(s.position!='absolute'&&s.position!='fixed')return;
     var r=e.getBoundingClientRect();
-    if(r.left<im.left-4||r.top<im.top-4||r.right>im.right+4||r.bottom>im.bottom+4)return;
-    var a=r.width*r.height;if(a<A*0.05||a>A*0.95)return;
+    if(r.left<im.left-6||r.top<im.top-6||r.right>im.right+6||r.bottom>im.bottom+6)return;
+    var a=r.width*r.height;if(a<A*0.05||a>A*0.9)return;
     if(a>bA){bA=a;best=r;}
   });
-  if(!best)return '';
-  return JSON.stringify({vw:window.innerWidth,il:im.left,it:im.top,ir:im.right,ib:im.bottom,bl:best.left,bt:best.top,br:best.right,bb:best.bottom});
+  var o={vw:W,il:im.left,it:im.top,ir:im.right,ib:im.bottom,tag:c[0].e.tagName};
+  if(best){o.bl=best.left;o.bt=best.top;o.br=best.right;o.bb=best.bottom;}
+  return JSON.stringify(o);
 })()"""
 
 internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -> Unit) {
+    val debug = Remote.config.text("lensDebug", "off") == "on"
+    fun note(t: String) { if (debug) android.widget.Toast.makeText(wv.context, "Lens: $t", android.widget.Toast.LENGTH_LONG).show() }
     wv.evaluateJavascript(LENS_BOX_JS) { raw ->
         val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw).nextValue() as String) }.getOrNull()
-        if (o == null || wv.width <= 0) { done(false); return@evaluateJavascript }
+        if (o == null || wv.width <= 0 || !o.has("il")) { note(o?.optString("why") ?: "page not read"); done(false); return@evaluateJavascript }
         val k = wv.width / o.getDouble("vw").toFloat() // page pixels → view pixels
         fun p(key: String) = o.getDouble(key).toFloat() * k
-        val inset = 3f * k
+        val photo = android.graphics.RectF(p("il"), p("it"), p("ir"), p("ib"))
+        // The box: from the page's elements, or else from the white corner brackets in a picture of the page.
+        val box = if (o.has("bl")) android.graphics.RectF(p("bl"), p("bt"), p("br"), p("bb")) else bracketsIn(wv, photo)
+        if (box == null) { note("no box (photo ${o.optString("tag")})"); done(false); return@evaluateJavascript }
+        if (box.width() >= photo.width() * 0.95f && box.height() >= photo.height() * 0.95f) { note("already whole"); done(false); return@evaluateJavascript }
+        note(if (o.has("bl")) "box from page" else "box from brackets")
         scope.launch {
-            // Top-left handle to the photo's top-left, then bottom-right handle to its bottom-right.
-            drag(wv, p("bl") + inset, p("bt") + inset, p("il") + inset, p("it") + inset)
-            kotlinx.coroutines.delay(250)
-            drag(wv, p("br") - inset, p("bb") - inset, p("ir") - inset, p("ib") - inset)
+            // Top-left corner to the photo's top-left, then bottom-right corner to its bottom-right.
+            val inset = 4f * k
+            drag(wv, box.left + inset, box.top + inset, photo.left + inset, photo.top + inset)
+            kotlinx.coroutines.delay(300)
+            drag(wv, box.right - inset, box.bottom - inset, photo.right - inset, photo.bottom - inset)
             done(true)
         }
     }
 }
+
+/**
+ * Finds Lens's selection box in a picture of the page: the bounding box of the bright white corner brackets
+ * inside the photo area (thick pure-white strokes; single white specks in the photo are ignored).
+ */
+private fun bracketsIn(wv: WebView, photo: android.graphics.RectF): android.graphics.RectF? = runCatching {
+    val scale = 0.5f
+    val bw = (wv.width * scale).toInt().coerceAtLeast(1); val bh = (photo.bottom * scale + 8).toInt().coerceIn(1, (wv.height * scale).toInt().coerceAtLeast(1))
+    val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp); c.scale(scale, scale); wv.draw(c)
+    val x0 = (photo.left * scale).toInt().coerceIn(1, bw - 2); val x1 = (photo.right * scale).toInt().coerceIn(1, bw - 2)
+    val y0 = (photo.top * scale).toInt().coerceIn(1, bh - 2); val y1 = (photo.bottom * scale).toInt().coerceIn(1, bh - 2)
+    val w = x1 - x0 + 3; val h = y1 - y0 + 3
+    val px = IntArray(w * h); bmp.getPixels(px, 0, w, x0 - 1, y0 - 1, w, h)
+    fun white(i: Int): Boolean { val v = px[i]; return (v shr 16 and 255) >= 245 && (v shr 8 and 255) >= 245 && (v and 255) >= 245 }
+    var l = Int.MAX_VALUE; var t = Int.MAX_VALUE; var r = -1; var b = -1
+    for (y in 1 until h - 1) for (x in 1 until w - 1) {
+        val i = y * w + x
+        if (!white(i)) continue
+        // Part of a thick stroke: most neighbours are white too.
+        var n = 0
+        for (dy in -1..1) for (dx in -1..1) if (white(i + dy * w + dx)) n++
+        if (n < 6) continue
+        if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y
+    }
+    bmp.recycle()
+    if (r < 0 || r - l < 20 || b - t < 20) null
+    else android.graphics.RectF((x0 - 1 + l) / scale, (y0 - 1 + t) / scale, (x0 - 1 + r) / scale, (y0 - 1 + b) / scale)
+}.getOrNull()
 
 /** A real finger drag on [wv] from (x1, y1) to (x2, y2), in view pixels. */
 private suspend fun drag(wv: WebView, x1: Float, y1: Float, x2: Float, y2: Float) {

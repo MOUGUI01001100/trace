@@ -321,7 +321,7 @@ fun ResultsScreen(
                 if (e == Engine.GOOGLE && Flags.googleWholePhoto && !widened && query is Query.Photo) {
                     widened = true
                     uiScope.launch {
-                        delay(1200)
+                        delay(2500) // after Lens's own glow animation settles
                         val wv = views[e] ?: return@launch
                         if (!isEngineResultsUrl(currentUrl(wv))) return@launch
                         expandLensBox(wv, uiScope) { ok -> if (ok && !isFull(e)) { delay2Reread(e) } }
