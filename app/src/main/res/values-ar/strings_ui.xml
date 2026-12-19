@@ -334,4 +334,12 @@
     <string name="comparing_with_your_photo">جارٍ المقارنة مع صورتك…</string>
     <string name="exact_copies">نسخ مطابقة</string>
     <string name="shops">متاجر</string>
+    <plurals name="ads_blocked">
+        <item quantity="one">تم حظر %1$d إعلان</item>
+        <item quantity="zero">تم حظر %1$d إعلانات</item>
+        <item quantity="two">تم حظر %1$d إعلانات</item>
+        <item quantity="few">تم حظر %1$d إعلانات</item>
+        <item quantity="many">تم حظر %1$d إعلانات</item>
+        <item quantity="other">تم حظر %1$d إعلانات</item>
+    </plurals>
 </resources>

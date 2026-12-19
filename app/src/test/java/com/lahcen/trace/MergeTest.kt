@@ -51,3 +51,26 @@ class RankTest {
         org.junit.Assert.assertEquals(list, same); org.junit.Assert.assertEquals(2, close)
     }
 }
+
+class PictureLinkTest {
+    @Test fun pictureFilesLeftOut() {
+        val page = NativeItem("https://www.dm.de/p/1635250", "https://i/1", "t", "dm.de")
+        val pic = NativeItem("https://media.dm-static.com/images/a.JPG?w=600", "https://i/2", "t", "media.dm-static.com")
+        org.junit.Assert.assertTrue(Merge.isPicture(pic.href))
+        org.junit.Assert.assertFalse(Merge.isPicture(page.href))
+        org.junit.Assert.assertEquals(listOf(page.href), Merge.merge(listOf("Yandex" to listOf(pic, page))).map { it.item.href })
+    }
+}
+
+class AdBlockTest {
+    @Test fun blocksAdServersNotSites() {
+        org.junit.Assert.assertTrue(AdBlock.blocks("securepubads.g.doubleclick.net"))
+        org.junit.Assert.assertTrue(AdBlock.blocks("www.googletagmanager.com"))
+        org.junit.Assert.assertTrue(AdBlock.blocks("cdn.taboola.com"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("www.jumia.ma"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("fonts.googleapis.com"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("www.google.com"))
+        org.junit.Assert.assertFalse(AdBlock.blocks("net"))
+        org.junit.Assert.assertFalse(AdBlock.blocks(null))
+    }
+}

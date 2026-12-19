@@ -71,6 +71,9 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     // The WebView is made one frame after the screen appears, so the top bar and the skeleton show at once
     // (making a WebView takes a moment; before, the whole screen stayed black meanwhile).
     var web by remember { mutableStateOf<WebView?>(null) }
+    // Ads blocked on this page (only on sites, never on the engines' own result pages).
+    var blocked by remember { mutableStateOf(0) }
+    val blockAds = remember(fav.url) { Flags.adBlockSites && !isEngineResultsUrl(fav.url) }
     LaunchedEffect(Unit) {
         androidx.compose.runtime.withFrameNanos { }
         kotlinx.coroutines.delay(16)
@@ -93,6 +96,12 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
             }
             webViewClient = object : WebViewClient() {
+                // Ad blocker for opened sites: ad and tracking servers get an empty answer (counted for the top bar).
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                    if (!blockAds || request.isForMainFrame || !AdBlock.blocks(request.url.host)) return null
+                    view.post { blocked++ }
+                    return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null; if (url != null) shownUrl = url }
@@ -106,6 +115,9 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
                     drawing = true
+                    // Cookie walls that freeze the page: say no where the site offers it, and let the page scroll.
+                    if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(UNLOCK_PAGE_JS, null)
+                    if (blockAds) view.evaluateJavascript(AdBlock.HIDE_JS, null)
                     scope.launch {
                         kotlinx.coroutines.delay(2500)
                         view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
@@ -124,7 +136,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, str(R.string.search_again), { onSearchAgain() }, Modifier.padding(end = 8.dp))
             RoundIconButton(LineIcons.Link, str(R.string.open_in_browser), { openInBrowser(ctx, web?.url ?: fav.url) })
         }
-        AddressLine(shownUrl)
+        AddressLine(shownUrl, blocked)
         // Thin white line while loading, like the results page.
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (progress in 0..99 && failed == null) Box(
@@ -167,7 +179,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
 
 /** The full address under the title: a lock for https, the site name in full colour and the rest dimmed. */
 @Composable
-private fun AddressLine(url: String) {
+private fun AddressLine(url: String, blocked: Int = 0) {
     val cs = MaterialTheme.colorScheme
     val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
     val secure = u?.scheme == "https"
@@ -185,7 +197,12 @@ private fun AddressLine(url: String) {
                 append(rest)
             },
             color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp),
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
+        )
+        // How many ads and trackers the blocker stopped on this page.
+        if (blocked > 0) Text(
+            plural(R.plurals.ads_blocked, blocked), color = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF6CCB94) else androidx.compose.ui.graphics.Color(0xFF2E7D4F), fontSize = TextSize.Caption, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            maxLines = 1, modifier = Modifier.padding(start = 10.dp),
         )
     }
 }
@@ -227,3 +244,30 @@ private const val EMPTY_JS = """(function(){
   var words=(document.body&&document.body.innerText||'').trim().length;
   return (imgs<3&&words<400)?'empty':'ok';
 })()"""
+
+/**
+ * Sites opened from the results: many show a cookie or sign-up wall that stops the page from scrolling.
+ * Choose the most private answer when the wall offers one (only buttons inside a cookie / consent box or dialog,
+ * by their exact words), and if the page is taller than the screen but its scrolling is switched off,
+ * switch it back on. Runs a few times while the page settles.
+ */
+internal const val UNLOCK_PAGE_JS = """(function(){try{
+  if(window.__traceUnlock)return;window.__traceUnlock=1;
+  var words=['reject all','refuse all','reject','decline','only necessary','necessary only','tout refuser','refuser','continuer sans accepter','ablehnen','alle ablehnen','nur notwendige','rechazar todo','rifiuta tutto','\u0631\u0641\u0636','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644'];
+  var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[role=dialog],[aria-modal=true]';
+  function run(){
+    [].slice.call(document.querySelectorAll('button,a,[role=button]')).forEach(function(b){
+      var t=(b.innerText||'').trim().toLowerCase();
+      if(t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent&&b.closest(box))b.click();
+    });
+    var d=document.documentElement,b=document.body;if(!b)return;
+    var H=Math.max(d.scrollHeight,b.scrollHeight);
+    if(H>innerHeight+50)[d,b].forEach(function(e){
+      var s=getComputedStyle(e);
+      if(s.overflowY==='hidden'||s.overflow==='hidden')e.style.setProperty('overflow-y','auto','important');
+      if(e===b&&s.position==='fixed'){e.style.setProperty('position','static','important');}
+      e.style.setProperty('touch-action','auto','important');
+    });
+  }
+  run();var n=0,id=setInterval(function(){run();if(++n>=10)clearInterval(id);},800);
+}catch(e){}})()"""

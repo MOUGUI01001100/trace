@@ -1,0 +1,50 @@
+package com.lahcen.trace
+
+/**
+ * Ad blocking for the sites you open from the results (not the engines' own pages, and not Trace's own ads):
+ * requests to known ad and tracking servers get an empty answer, and common ad boxes are hidden.
+ * Plain Kotlin for the host check (unit-tested). features.adBlockSites = false turns it off.
+ */
+object AdBlock {
+    /** Ad, pop-up and tracking servers. A host is blocked if it is one of these or ends with "." + one. */
+    private val HOSTS = setOf(
+        // Google ad serving (not search, maps or fonts)
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "pagead2.googlesyndication.com",
+        "googletagservices.com", "google-analytics.com", "googletagmanager.com", "imasdk.googleapis.com",
+        // Ad exchanges and networks
+        "adnxs.com", "amazon-adsystem.com", "pubmatic.com", "rubiconproject.com", "openx.net", "adsrvr.org", "casalemedia.com",
+        "criteo.com", "criteo.net", "smartadserver.com", "adform.net", "teads.tv", "yieldmo.com", "sharethrough.com", "33across.com",
+        "indexww.com", "contextweb.com", "lijit.com", "sovrn.com", "media.net", "bidswitch.net", "adsafeprotected.com", "moatads.com",
+        "doubleverify.com", "serving-sys.com", "adroll.com", "taboola.com", "outbrain.com", "mgid.com", "revcontent.com",
+        "zemanta.com", "yandexadexchange.net", "an.yandex.ru", "adfox.ru", "ad.mail.ru", "adriver.ru", "betweendigital.com",
+        // Pop-ups and push-ad networks
+        "popads.net", "popcash.net", "propellerads.com", "adsterra.com", "exoclick.com", "juicyads.com", "trafficjunky.net",
+        "hilltopads.net", "onclickads.net", "pushwhy.com", "richpush.co", "admaven.com", "clickadu.com",
+        // Trackers
+        "scorecardresearch.com", "quantserve.com", "hotjar.com", "mouseflow.com", "clarity.ms", "chartbeat.com", "chartbeat.net",
+        "newrelic.com", "nr-data.net", "segment.io", "mixpanel.com", "amplitude.com", "branch.io", "adjust.com", "appsflyer.com",
+        "bat.bing.com", "analytics.tiktok.com", "ads-twitter.com", "static.ads-twitter.com", "px.ads.linkedin.com", "snap.licdn.com",
+        "connect.facebook.net", "pixel.facebook.com", "an.facebook.com", "tr.snapchat.com", "sc-static.net", "mc.yandex.ru",
+    )
+
+    fun blocks(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        var h = host.lowercase().removePrefix("www.")
+        while (true) {
+            if (h in HOSTS) return true
+            val dot = h.indexOf('.')
+            if (dot < 0 || h.indexOf('.', dot + 1) < 0) return false
+            h = h.substring(dot + 1)
+        }
+    }
+
+    /** Hides the usual ad boxes (Google ads, ad slots, sponsored widgets) and keeps hiding them for a few seconds. */
+    const val HIDE_JS = """(function(){try{
+  if(window.__traceAds)return;window.__traceAds=1;
+  var css='ins.adsbygoogle,.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],[id*="gpt-ad"],[data-ad-slot],[data-ad-unit],[data-google-query-id],'+
+    'iframe[src*="doubleclick"],iframe[src*="googlesyndication"],iframe[id^="google_ads"],[class*="taboola"],[id*="taboola"],[class*="outbrain"],[id*="outbrain"],'+
+    '.ad-slot,.ad-container,.ad-wrapper,.ad-banner,.adbox,.advert,.advertisement,[aria-label="Advertisement"],[aria-label="Publicité"]'+
+    '{display:none!important}';
+  var s=document.createElement('style');s.id='trace-adblock';s.textContent=css;(document.head||document.documentElement).appendChild(s);
+}catch(e){}})()"""
+}

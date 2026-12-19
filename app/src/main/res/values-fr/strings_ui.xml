@@ -322,4 +322,8 @@
     <string name="comparing_with_your_photo">comparaison avec votre photo…</string>
     <string name="exact_copies">Copies exactes</string>
     <string name="shops">Boutiques</string>
+    <plurals name="ads_blocked">
+        <item quantity="one">%1$d pub bloquée</item>
+        <item quantity="other">%1$d pubs bloquées</item>
+    </plurals>
 </resources>

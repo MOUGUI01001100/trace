@@ -66,11 +66,26 @@ private val DEFAULT_JS = """
 (function(){
   var se=['google.','gstatic.','bing.','microsoft.','msn.','yandex.','yastatic.','ya.ru','tineye.'];
   function isEngine(h){for(var i=0;i<se.length;i++){if(h.indexOf(se[i])>=0)return true;}return false;}
+  // A direct picture file (…/photo.jpg), not a web page.
+  function isPic(h){try{var p=new URL(h).pathname.toLowerCase();return /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/.test(p);}catch(e){return false;}}
   function unwrap(h){
     try{var u=new URL(h,location.href);
-      var keys=['imgrefurl','url','u','q','target','purl','rurl','mediaurl','img_url'];
+      // The page first; the picture file only if the link names nothing else.
+      var keys=['imgrefurl','purl','rurl','url','u','q','target','mediaurl','img_url'];
       if(isEngine(u.hostname)){for(var i=0;i<keys.length;i++){var v=u.searchParams.get(keys[i]);if(v&&v.indexOf('http')==0)return v;}}
       return u.href;}catch(e){return '';}
+  }
+  // Bing and Yandex keep the page's address in data on the card (Bing: m={purl,…}; Yandex: data-state…).
+  function pageNear(el){
+    var names=['m','data-state','data-bem','data-props','data-m','data-meta'];
+    for(var k=0;k<7&&el;k++,el=el.parentElement){
+      for(var n=0;n<names.length;n++){var v=el.getAttribute&&el.getAttribute(names[n]);if(!v||v.indexOf('http')<0)continue;
+        v=v.replace(/\\u002F/g,'/').replace(/\\\//g,'/');
+        var re=/"(purl|pageUrl|page_url|origUrl|url|href)"\s*:\s*"(https?:[^"]+)"/g,m;
+        while((m=re.exec(v))){var u=m[2];try{var hn=new URL(u).hostname;if(!isEngine(hn)&&!isPic(u))return u;}catch(e){}}
+      }
+    }
+    return '';
   }
   function srcOf(img){
     var s=img.currentSrc||img.getAttribute('src')||'';
@@ -92,7 +107,10 @@ private val DEFAULT_JS = """
     // Yandex (and some Bing cards) put the picture next to the link, not inside it: look a few levels up.
     if(!a){var p=img.parentElement;for(var k=0;k<4&&p&&!a;k++){var c=p.querySelectorAll('a[href]');for(var j=0;j<c.length;j++){var hh=unwrap(c[j].getAttribute('href'));try{if(hh&&!isEngine(new URL(hh).hostname)){a=c[j];break;}}catch(e){}}p=p.parentElement;}}
     if(!a)continue;
-    var href=unwrap(a.getAttribute('href'));if(!href||href.indexOf('http')!=0)continue;
+    var href=unwrap(a.getAttribute('href'));
+    // Only a picture file (or the engine's own page): look for the real web page in the card's data.
+    if(!href||isPic(href)||(function(){try{return isEngine(new URL(href).hostname)}catch(e){return true}})()){var pg=pageNear(a);if(pg)href=pg;}
+    if(!href||href.indexOf('http')!=0)continue;
     var src=srcOf(img);if(!src)continue;
     // Key on link + picture: Yandex's similar-images grid gives many cards the same link.
     var key=href.split('#')[0]+'|'+src.split('?')[0];if(seen[key])continue;seen[key]=1;
