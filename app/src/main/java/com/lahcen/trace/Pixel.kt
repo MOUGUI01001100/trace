@@ -78,17 +78,6 @@ fun MorphLoader(modifier: Modifier = Modifier, size: Dp = 48.dp, color: Color = 
     }
 }
 
-/** Material 3 Expressive wavy progress bar. [progress] null = moving waves without a fill amount. */
-@Composable
-fun WavyProgress(progress: Float?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, track: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-    // A thin rounded bar (Claude keeps progress quiet).
-    val shown by animateFloatAsState(progress ?: 0.35f, spring(stiffness = Spring.StiffnessLow), label = "fill")
-    Box(modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(track))
-        Box(Modifier.fillMaxWidth(shown.coerceIn(0f, 1f)).height(3.dp).clip(CircleShape).background(color))
-    }
-}
-
 /** An icon button that squishes when pressed (spring motion). */
 @Composable
 fun SpringIcon(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color, bg: Color, size: Dp = 48.dp) {

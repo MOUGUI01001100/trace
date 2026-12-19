@@ -66,25 +66,10 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putBoolean("wallpaper", value).apply()
 
     /** Glass styles: which "+" menu design (0–11). */
-    /** Results page style (ResultsStyles.names). */
-    var resultsStyle: Int
-        get() = sp.getInt("resultsStyle", 0)
-        set(value) { sp.edit().putInt("resultsStyle", value).apply(); Palette.resultsStyle = value }
-
     /** SafeSearch for all engines: 0 Strict, 1 Moderate, 2 Off. */
     var safeSearch: Int
         get() = sp.getInt("safeSearch", 1)
         set(value) { sp.edit().putInt("safeSearch", value).apply(); Palette.safeSearch = value }
-
-    /** Native results layout (NativeLayouts.names). */
-    var nativeLayout: Int
-        get() = sp.getInt("nativeLayout", 0)
-        set(value) { sp.edit().putInt("nativeLayout", value).apply(); Palette.nativeLayout = value }
-
-    /** How the home "+" menu opens (PlusStyles.names). */
-    var plusStyle: Int
-        get() = sp.getInt("plusStyle", 0)
-        set(value) { sp.edit().putInt("plusStyle", value).apply(); Palette.plusStyle = value }
 
     var plusMenu: Int
         get() = sp.getInt("plusMenu", 0)

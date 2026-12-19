@@ -54,8 +54,6 @@ fun TraceDock(
     open: Boolean = false,
     /** "Bar unfolds": these rows appear inside the bar, above the buttons, while open. */
     unfold: List<MenuEntry>? = null,
-    /** "Swap in the bar": these become tiles in place of the white pill while open. */
-    tiles: List<MenuEntry>? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f), label = "plusTurn")
@@ -83,29 +81,10 @@ fun TraceDock(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledCircle(LineIcons.Camera, "Camera", onCamera)
-            val swap = open && tiles != null
-            androidx.compose.animation.AnimatedContent(swap, Modifier.weight(1f), label = "swap", transitionSpec = {
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, 90)) + androidx.compose.animation.slideInHorizontally { it / 3 }) togetherWith
-                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.slideOutHorizontally { -it / 3 })
-            }) { sw ->
-                if (sw && tiles != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    tiles.forEach { e -> DockTile(e, Modifier.weight(1f)) }
-                } else WhitePill("Choose a photo", onPhotos, Modifier.fillMaxWidth(), height = 54.dp)
-            }
+            WhitePill("Choose a photo", onPhotos, Modifier.weight(1f), height = 54.dp)
             FilledCircle(LineIcons.Plus, if (open) "Close" else "More ways to search", onMore, rotate = turn)
         }
     }
-}
-
-/** Slides and fades a row in, a little after the one before it. */
-@Composable
-fun StaggerIn(index: Int, content: @Composable () -> Unit) {
-    val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(40L + index * 55L)
-        p.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 380f))
-    }
-    Box(Modifier.graphicsLayer { alpha = p.value.coerceIn(0f, 1f); translationY = (1f - p.value) * 24.dp.toPx() }) { content() }
 }
 
 @Composable
@@ -119,20 +98,6 @@ private fun DockRow(e: MenuEntry) {
     ) {
         if (e.icon != null) Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(20.dp))
         Text(e.text, color = cs.onSurface, fontSize = 16.sp, modifier = Modifier.padding(start = 14.dp))
-    }
-}
-
-@Composable
-private fun DockTile(e: MenuEntry, modifier: Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    Column(
-        modifier.height(54.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(cs.surfaceContainerHighest)
-            .clickable(onClickLabel = e.text) { haptics.tap(); e.onClick() },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        if (e.icon != null) Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
-        Text(e.text.substringBefore(" ").replaceFirstChar { it.uppercase() }, color = cs.onSurfaceVariant, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

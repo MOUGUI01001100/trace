@@ -286,47 +286,6 @@ fun ClaudeChoiceMenu(expanded: Boolean, onDismiss: () -> Unit, options: List<Str
     }
 }
 
-/**
- * Claude's "+" menu: a rounded card that pops up from the + button, groups split by a thin line.
- * [fromEnd] = the button is on the right of the bar.
- */
-@Composable
-fun ClaudePlusMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<MenuEntry>>, fromEnd: Boolean = true, lift: androidx.compose.ui.unit.Dp = 84.dp) {
-    if (!expanded) return
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val d = LocalDensity.current
-    Popup(
-        alignment = if (fromEnd) Alignment.BottomEnd else Alignment.BottomStart,
-        offset = with(d) { IntOffset((if (fromEnd) -16 else 16).dp.roundToPx(), -lift.roundToPx()) },
-        onDismissRequest = onDismiss, properties = PopupProperties(focusable = true),
-    ) {
-        val grow = remember { Animatable(0.85f) }
-        LaunchedEffect(Unit) { haptics.tick(); grow.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 650f)) }
-        Column(
-            Modifier.graphicsLayer {
-                scaleX = grow.value; scaleY = grow.value; alpha = ((grow.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
-                transformOrigin = TransformOrigin(if (fromEnd) 1f else 0f, 1f)
-            }.widthIn(min = 220.dp, max = 280.dp).clip(RoundedCornerShape(24.dp))
-                .background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
-                .border(1.dp, if (Palette.dark) Color(0xFF363636) else cs.outlineVariant, RoundedCornerShape(24.dp)).padding(vertical = 8.dp),
-        ) {
-            groups.filter { it.isNotEmpty() }.forEachIndexed { gi, g ->
-                if (gi > 0) Box(Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(if (Palette.dark) Color(0xFF3A3A3A) else cs.outlineVariant))
-                g.forEach { e ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(onClickLabel = e.text) { haptics.tap(); onDismiss(); e.onClick() }.padding(horizontal = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (e.icon != null) { Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(14.dp)) }
-                        Text(e.text, color = cs.onSurface, fontSize = 16.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Claude's segmented choice: a grey track with the chosen option on a lighter pill. */
 @Composable
 fun ClaudeSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {

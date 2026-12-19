@@ -228,15 +228,6 @@ fun AppChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Mod
     ) { Text(label, color = if (selected) TintText else Ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }
 
-/** A thin loading bar. */
-@Composable
-fun AppLinearProgress(progress: Float, modifier: Modifier = Modifier) {
-    if (!IsIos) { LinearProgressIndicator(progress = { progress }, modifier = modifier.height(2.dp), color = Accent, trackColor = Line); return }
-    Box(modifier.height(2.dp).background(Color.Transparent)) {
-        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(Accent))
-    }
-}
-
 /** A spinner. iOS: the activity indicator (eight fading spokes). */
 @Composable
 fun AppSpinner(modifier: Modifier = Modifier) {

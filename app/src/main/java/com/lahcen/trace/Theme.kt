@@ -31,10 +31,7 @@ object Palette {
     var useWallpaper by mutableStateOf(false)
     /** Glass styles: "+" menu design, press & slide, glass look (0 Clear, 1 Default, 2 Tinted). */
     var plusMenu by mutableStateOf(0)
-    var plusStyle by mutableStateOf(0)
-    var nativeLayout by mutableStateOf(0)
     var safeSearch by mutableStateOf(1)
-    var resultsStyle by mutableStateOf(0)
     var pressSlide by mutableStateOf(true)
     var glassLook by mutableStateOf(1)
     private var wallDark by mutableStateOf<Color?>(null)
@@ -96,10 +93,7 @@ object Palette {
         useWallpaper = prefs.wallpaperColors
         style = prefs.appStyle
         plusMenu = prefs.plusMenu
-        plusStyle = prefs.plusStyle
-        nativeLayout = prefs.nativeLayout
         safeSearch = prefs.safeSearch
-        resultsStyle = prefs.resultsStyle
         pressSlide = prefs.pressSlide
         glassLook = prefs.glassLook
     }

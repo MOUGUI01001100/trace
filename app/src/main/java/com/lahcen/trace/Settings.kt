@@ -63,11 +63,8 @@ private enum class SettingsPage(val title: String) { MAIN("Settings"), APPEARANC
 private val SettingsIndex = listOf(
     Triple("Color mode", SettingsPage.APPEARANCE, listOf("theme", "dark", "light", "system", "night")),
     Triple("Translate pages into", SettingsPage.APPEARANCE, listOf("language", "arabic", "french", "english", "translate")),
-    Triple("+ menu animation", SettingsPage.APPEARANCE, listOf("plus", "menu", "animation", "sheet")),
-    Triple("Results page", SettingsPage.APPEARANCE, listOf("layout", "full screen", "compare", "dock", "cards", "thumb")),
     Triple("SafeSearch", SettingsPage.SEARCHING, listOf("explicit", "adult", "filter", "strict", "nsfw", "safe")),
     Triple("Native results", SettingsPage.SEARCHING, listOf("list", "beta", "own results")),
-    Triple("Results layout", SettingsPage.SEARCHING, listOf("masonry", "grid", "summary", "compare list", "by site")),
     Triple("Start uploading right away", SettingsPage.SEARCHING, listOf("upload", "faster", "instant")),
     Triple("Opens first", SettingsPage.ENGINES, listOf("default engine", "first tab", "google", "bing", "yandex")),
     Triple("Engines on/off and order", SettingsPage.ENGINES, listOf("hide", "show", "order", "reorder", "google", "bing", "yandex")),
@@ -163,8 +160,6 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 Text("Color mode", color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
                                 ThemeMode.entries.forEach { m -> ModeTile(m, Palette.mode == m) { Palette.mode = m; prefs.themeMode = m } }
                             }
-                            ChoiceRow("+ menu animation", PlusStyles.names, Palette.plusStyle) { i -> prefs.plusStyle = i }
-                            ChoiceRow("Results page", ResultsStyles.names, Palette.resultsStyle) { i -> prefs.resultsStyle = i }
                             ChoiceRow("Translate pages into", TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang)) { i ->
                                 val l = TranslateLang.entries[i]; lang = l; prefs.translateLang = l
                             }
@@ -186,7 +181,6 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                         Group {
                             SwitchRow("Start uploading right away", "Results appear faster after you pick a photo", instant) { on -> instant = on; prefs.instantUpload = on }
                             SwitchRow("Native results (beta)", "Trace's own list first, with prices and filters", native) { on -> native = on; prefs.nativeResults = on }
-                            ChoiceRow("Results layout", NativeLayouts.names, Palette.nativeLayout) { i -> prefs.nativeLayout = i }
                         }
                         Hint("Native results read the engine pages and show them in Trace's own grid. Open full page any time.")
                     }

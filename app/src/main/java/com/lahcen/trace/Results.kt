@@ -332,13 +332,6 @@ fun ResultsScreen(
         if (g >= 0) { switchSection(Engine.GOOGLE, 1); uiScope.launch { pager.animateScrollToPage(g) } }
         Toast.makeText(ctx, "Exact copies — the biggest and oldest is usually the original", Toast.LENGTH_LONG).show()
     }
-    val rs = Palette.resultsStyle
-    var compareB by remember { mutableIntStateOf(if (engines.size > 1) 1 else 0) }
-    var dockShown by remember { mutableStateOf(true) }
-    val lastScroll = remember { longArrayOf(0L) }
-    if (rs == ResultsStyles.DOCK) LaunchedEffect(Unit) {
-        while (true) { delay(250); if (!dockShown && android.os.SystemClock.uptimeMillis() - lastScroll[0] > 700) dockShown = true }
-    }
     fun menuEntries(): List<MenuEntry> = buildList {
                 // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
                 // links open empty in a browser. For those, hand the photo to the engine's own app instead.
@@ -393,22 +386,6 @@ fun ResultsScreen(
             Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) "Saved" else "Save", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
         }
     }
-    /** The main actions as icons (Thumb zone bar, Floating dock): Save, then the menu's first actions. */
-    @Composable fun ActionIcons() {
-        SaveButton()
-        menuEntries().filter { it.icon != null && it.text != "Search again" }.take(3).forEach { m ->
-            AppIconButton(onClick = { haptics.tap(); m.onClick() }) { Icon(m.icon!!, m.text, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
-        }
-        AppIconButton(onClick = { haptics.tap(); restart(engine) }) { Icon(LineIcons.Refresh, "Search again", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
-    }
-    @Composable fun EngineSwitchTabs() {
-        EngineTabs(
-            engines.map { it.title }, pager.currentPage,
-            { i -> if (i != pager.currentPage) haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } },
-            engines = engines,
-            loading = engines.indices.filter { engines[it] !in ready }.toSet(),
-        )
-    }
     @Composable fun FloatingEngineSwitch() {
         Row(
             Modifier.clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
@@ -444,9 +421,6 @@ fun ResultsScreen(
                 h.visibility = android.view.View.VISIBLE
                 h.translationX = if (coverList) 100_000f else 0f
                 if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
-                if (rs == ResultsStyles.DOCK) views[e]?.setOnScrollChangeListener { _, _, _, _, _ ->
-                    lastScroll[0] = android.os.SystemClock.uptimeMillis(); if (dockShown) dockShown = false
-                }
             },
             modifier = Modifier.fillMaxSize().clipToBounds(),
         )
@@ -471,135 +445,31 @@ fun ResultsScreen(
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Bg)) {
-        if (rs == ResultsStyles.FULL) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
+        // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, "Back", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
                 Text(engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
                 SaveButton(); MoreButton()
             }
         }
-        if (rs == ResultsStyles.THUMB) Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(LineIcons.Back, "Back", onClose)
-            (query as? Query.Photo)?.let { ph -> androidx.compose.foundation.Image(ph.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.padding(start = 12.dp).size(36.dp).clip(RoundedCornerShape(10.dp))) }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("Results", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (region != null) "Circled part · ${engines.size} engines" else "${engines.size} engines", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            }
-            MoreButton()
-        }
-        if (rs == ResultsStyles.COMPARE || rs == ResultsStyles.CARDS) ScreenBar(if (rs == ResultsStyles.COMPARE) "Compare" else "Results", onClose, height = 52.dp) {
-            if (rs == ResultsStyles.CARDS) Text(engines.indices.joinToString(" ") { if (it == pager.currentPage) "●" else "○" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
-            SaveButton(); MoreButton()
-        }
-        if (rs != ResultsStyles.CLASSIC && rs != ResultsStyles.PHOTO && rs != ResultsStyles.DOCK) ProgressLine()
-        if (rs == ResultsStyles.CLASSIC || rs == ResultsStyles.PHOTO || rs == ResultsStyles.DOCK)
-        Column(Modifier.background(if (Fam == Family.IOS) Glass else Bg)) {
-            ScreenBar("Results", onClose, height = 52.dp) {
-                val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
-                AppIconButton(onClick = { haptics.tap(); withPage { saveDialog = true } }) {
-                    Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) "Saved" else "Save to favorites", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-                }
-                Box {
-                    AppIconButton(onClick = { haptics.tap(); menu = true }) {
-                        Icon(LineIcons.MoreH, "More options", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
-                    }
-                    AppMenu(menu, { menu = false }, menuEntries())
-                }
-            }
-
-            // Engines you haven't opened since they became ready get a small dot.
-            val seen = remember { mutableStateListOf<Engine>() }
-            LaunchedEffect(pager.currentPage) { engines.getOrNull(pager.currentPage)?.let { if (it !in seen) seen.add(it) } }
-            EngineTabs(
-                engines.map { it.title }, pager.currentPage,
-                { i -> if (i != pager.currentPage) haptics.tick(); uiScope.launch { pager.animateScrollToPage(i) } },
-                engines = engines,
-                loading = engines.indices.filter { engines[it] !in ready }.toSet(),
-                unseen = engines.indices.filter { engines[it] in ready && engines[it] !in seen }.toSet(),
-            )
-
-            val p = progress[engine] ?: 0
-            if (Pixel) {
-                // A thin white line under the tabs while the page loads (no full-screen loader).
-                Box(Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 0.dp)) {
-                    if (p in 1..99 || engine !in ready) Box(
-                        Modifier.fillMaxWidth(((if (p in 1..99) p else 8) / 100f).coerceIn(0.03f, 1f)).height(2.dp)
-                            .background(MaterialTheme.colorScheme.onSurface),
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-            } else if (p in 1..99) {
-                AppLinearProgress(p / 100f, Modifier.fillMaxWidth())
-            } else {
-                Spacer(Modifier.fillMaxWidth().height(2.dp).background(Line))
-            }
-        }
-
-
-        if (rs == ResultsStyles.PHOTO) (query as? Query.Photo)?.let { ph ->
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClaudeRow)
-                    .clickable(onClickLabel = "Circle again") { haptics.tap(); onClose() }.padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                androidx.compose.foundation.Image(ph.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(if (region != null) "Searching this part" else "Searching this photo", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                    Text("Tap to circle again or crop", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                }
-                Text("Edit", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, modifier = Modifier.clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp))
-            }
-        }
+        ProgressLine()
         if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
-        // Results page style (Settings → Appearance → Results page): Compare shows two engines stacked.
-        if (rs == ResultsStyles.COMPARE && engines.size > 1) {
-            Column(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0, 1).forEach { slot ->
-                    val idx = if (slot == 0) pager.currentPage else compareB.let { if (it == pager.currentPage) (it + 1) % engines.size else it }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        engines.forEachIndexed { i, en ->
-                            AppChip(selected = i == idx, onClick = {
-                                haptics.tick()
-                                if (slot == 0) uiScope.launch { pager.scrollToPage(i) } else compareB = i
-                            }, label = en.title)
-                        }
-                    }
-                    EnginePage(engines[idx], Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)))
-                }
-            }
-        } else {
         // Swipe left/right between engines. Every page is kept alive, so all engines load at once.
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = engines.size,
-            userScrollEnabled = rs == ResultsStyles.CARDS || Remote.config.feature("swipeTabs"),
+            userScrollEnabled = Remote.config.feature("swipeTabs"),
             key = { engines[it].name },
-            contentPadding = if (rs == ResultsStyles.CARDS) PaddingValues(horizontal = 22.dp) else PaddingValues(0.dp),
-            pageSpacing = if (rs == ResultsStyles.CARDS) 10.dp else 0.dp,
-            modifier = Modifier.weight(1f).fillMaxWidth().then(if (rs == ResultsStyles.THUMB) Modifier else Modifier.navigationBarsPadding()),
+            modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
         ) { page ->
             val e = engines[page]
-            EnginePage(e, if (rs == ResultsStyles.CARDS) Modifier.fillMaxSize().padding(bottom = 10.dp).clip(RoundedCornerShape(20.dp)) else Modifier.fillMaxSize())
-        }
-        }
-        if (rs == ResultsStyles.THUMB) Column(Modifier.background(Bg).navigationBarsPadding().padding(top = 6.dp, bottom = 6.dp)) {
-            EngineSwitchTabs()
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) { ActionIcons() }
+            EnginePage(e, Modifier.fillMaxSize())
         }
     }
-    // Floating parts (Full screen: engine switch; Floating dock: actions that hide while you scroll).
-    if (rs == ResultsStyles.FULL && engines.size > 1) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
-    if (rs == ResultsStyles.DOCK) androidx.compose.animation.AnimatedVisibility(
-        dockShown, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
-        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it }, exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it },
-    ) {
-        Row(
-            Modifier.clip(CircleShape).background(if (Palette.dark) Color(0xFF2B2B2B) else DialogBg)
-                .border(1.dp, if (Palette.dark) Color(0xFF393939) else MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { ActionIcons() }
-    }
+    // The engine switch floats at the bottom.
+    if (engines.size > 1) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
     if (offline) Column(
         Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -1018,16 +888,3 @@ fun applySafeSearchCookies() {
     cm.setCookie("https://www.bing.com", "SRCHHPGUSR=ADLT=$adlt; Domain=.bing.com; Path=/; Secure")
     cm.flush()
 }
-
-/** Results page styles to compare (Settings → Appearance → Results page). */
-object ResultsStyles {
-    const val CLASSIC = 0; const val FULL = 1; const val THUMB = 2; const val PHOTO = 3; const val COMPARE = 4; const val DOCK = 5; const val CARDS = 6
-    val names = listOf("Classic", "Full screen", "Thumb zone", "Photo on top", "Compare", "Floating dock", "Card switcher")
-}
-
-/** True when the phone has a working internet connection. */
-fun isOnline(ctx: Context): Boolean = runCatching {
-    val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
-    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-}.getOrDefault(true)
