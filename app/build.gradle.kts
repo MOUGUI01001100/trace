@@ -57,7 +57,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
-    lint { checkReleaseBuilds = false; abortOnError = false }
+    lint { checkReleaseBuilds = false; abortOnError = false; textReport = true; textOutput = file("stdout") }
 }
 
 dependencies {
