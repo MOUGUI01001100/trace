@@ -100,7 +100,8 @@ import androidx.compose.ui.unit.sp
 
 /** Something on the clipboard that Trace can search. */
 sealed interface ClipOffer {
-    class Image(val uri: Uri) : ClipOffer
+    /** [screenshot] = found as your newest screenshot (shown as a card), not copied. */
+    class Image(val uri: Uri, val screenshot: Boolean = false) : ClipOffer
     class Link(val url: String) : ClipOffer
 }
 

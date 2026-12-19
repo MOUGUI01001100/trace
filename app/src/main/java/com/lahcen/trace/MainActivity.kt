@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
             if (id == sp.getLong("shotId", -1L)) return
             sp.edit().putLong("shotId", id).apply()
             if (System.currentTimeMillis() / 1000 - added > 60) return // only fresh screenshots (last minute)
-            clip.value = ClipOffer.Image(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id))
+            clip.value = ClipOffer.Image(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), screenshot = true)
         }
     }
 
@@ -410,6 +410,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     LaunchedEffect(clip.value) {
         val c = clip.value as? ClipOffer.Image ?: return@LaunchedEffect
         if (!Remote.config.feature("clipAutoOpen", true)) return@LaunchedEffect
+        // Screenshots show a small card on home instead ("You took a screenshot · Search"), like a copied link.
+        if (c.screenshot) { if (stack.lastOrNull() != Screen.Home) home(); return@LaunchedEffect }
         // Coming back to Trace with a fresh screenshot opens it wherever you were (before, it was skipped unless
         // Trace was on home — e.g. still on a results page — and that screenshot was then forgotten).
         if (stack.lastOrNull() != Screen.Home) home()

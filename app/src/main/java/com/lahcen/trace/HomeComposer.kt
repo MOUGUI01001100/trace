@@ -364,21 +364,35 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
                     .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp)).padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(cs.primary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                    Icon(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link, null, tint = cs.primary, modifier = Modifier.size(24.dp))
+                // The picture itself (screenshot or copied image), small; a link icon for links.
+                val ctx2 = LocalContext.current
+                val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, clip) {
+                    value = (clip as? ClipOffer.Image)?.let { c ->
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { ctx2.contentResolver.loadThumbnail(c.uri, android.util.Size(160, 160), null).asImageBitmap() }.getOrNull()
+                        }
+                    }
+                }
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(ClaudeFill), contentAlignment = Alignment.Center) {
+                    val t = thumb
+                    if (t != null) androidx.compose.foundation.Image(t, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Icon(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link, null, tint = cs.onSurface, modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(if (clip is ClipOffer.Image) "You copied an image" else "You copied an image link", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when { clip is ClipOffer.Image && clip.screenshot -> "You took a screenshot"; clip is ClipOffer.Image -> "You copied an image"; else -> "You copied an image link" },
+                        color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    )
                     Text(
                         if (clip is ClipOffer.Link) clip.url else "Just now · tap Search to find it", color = cs.onSurfaceVariant,
                         fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Box(
-                    Modifier.height(40.dp).clip(RoundedCornerShape(13.dp)).background(cs.primary.copy(alpha = 0.16f))
-                        .clickable(onClickLabel = "Search the copied image") { haptics.success(); act.clipSearch() }.padding(horizontal = 16.dp),
+                    Modifier.height(40.dp).clip(CircleShape).background(cs.onSurface)
+                        .clickable(onClickLabel = "Search it") { haptics.success(); act.clipSearch() }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text("Search", color = cs.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Search", color = cs.surface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 IconButton(onClick = { haptics.tap(); act.clipDismiss() }) { Icon(LineIcons.Close, "Dismiss", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
             }
         }
