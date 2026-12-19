@@ -403,44 +403,57 @@ object IncognitoWeb {
  */
 private const val LENS_BOX_JS = """(function(){
   var H=window.innerHeight,W=window.innerWidth;
-  // Where a picture's pixels really are: an <img> shown "fitted" (object-fit: contain) inside a wider frame
-  // only fills part of its own rectangle.
+  // Every element, including those inside shadow roots (web components).
+  function all(root,out){out=out||[];[].slice.call(root.querySelectorAll('*')).forEach(function(e){out.push(e);if(e.shadowRoot)all(e.shadowRoot,out);});return out;}
+  var els=all(document);
   function content(e){
     var r=e.getBoundingClientRect(),nw=e.naturalWidth||e.width,nh=e.naturalHeight||e.height;
-    if(!nw||!nh)return r;
     var fit=getComputedStyle(e).objectFit;
-    if(fit!='contain'&&fit!='scale-down'&&Math.abs(r.width/r.height-nw/nh)<0.02)return r;
-    if(fit!='contain'&&fit!='scale-down')return r;
+    if(!nw||!nh||(fit!='contain'&&fit!='scale-down'))return r;
     var k=Math.min(r.width/nw,r.height/nh),w=nw*k,h=nh*k;
     return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h,right:r.left+(r.width+w)/2,bottom:r.top+(r.height+h)/2};
   }
   function big(r){return r.width>120&&r.height>120&&r.top<H*0.75&&r.bottom>0;}
-  var pics=[].slice.call(document.querySelectorAll('img,canvas')).map(function(e){return {e:e,r:content(e)}}).filter(function(o){return big(o.r)});
+  // The photo is an <img>; a canvas (Lens draws its glow on one, bigger than the photo) only if there's no <img>.
+  function pick(tag){return els.filter(function(e){return e.tagName==tag}).map(function(e){return {e:e,r:content(e)}}).filter(function(o){return big(o.r)});}
+  var pics=pick('IMG');if(!pics.length)pics=pick('CANVAS');
   if(!pics.length)return JSON.stringify({vw:W,why:'no photo'});
   pics.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
-  var ph=pics[0],im=ph.r,A=im.width*im.height,best=null,bA=0,n=0;
-  // The box: the largest element on the photo between 1% and 90% of its area: Lens's frame, or the bright
-  // cut-out of the selected part that Lens lays over the photo.
-  [].slice.call(document.querySelectorAll('div,span,svg,img,canvas')).forEach(function(e){
-    if(e===ph.e)return;
-    var s=getComputedStyle(e);if(e.tagName!='IMG'&&e.tagName!='CANVAS'&&s.position!='absolute'&&s.position!='fixed')return;
-    var r=e.getBoundingClientRect();
-    if(r.width<30||r.height<30)return;
-    if(r.left<im.left-8||r.top<im.top-8||r.right>im.right+8||r.bottom>im.bottom+8)return;
-    var a=r.width*r.height;if(a<A*0.01||a>A*0.9)return;
-    n++;if(a>bA){bA=a;best=r;}
+  var ph=pics[0],im=ph.r,A=im.width*im.height;
+  function on(r,m){return r.left>=im.left-m&&r.top>=im.top-m&&r.right<=im.right+m&&r.bottom<=im.bottom+m;}
+  // 1) Lens's white corner brackets: small white shapes on the photo; the box is the space they surround.
+  function white(c){return /rgba?\(\s*2[45]\d\s*,\s*2[45]\d\s*,\s*2[45]\d/.test(c||'');}
+  var marks=[];
+  els.forEach(function(e){
+    var r=e.getBoundingClientRect();if(r.width<6||r.height<6||r.width>110||r.height>110||!on(r,30))return;
+    var s=getComputedStyle(e);
+    if(white(s.stroke)||white(s.fill)&&e.tagName.toLowerCase()=='path'||white(s.borderTopColor)&&parseFloat(s.borderTopWidth)>=2||white(s.borderLeftColor)&&parseFloat(s.borderLeftWidth)>=2)marks.push(r);
   });
-  // The corner handles: small pieces (brackets) sitting on the box's top-left and bottom-right corners.
+  var best=null,how='';
+  if(marks.length>=2){
+    var l=1e9,t=1e9,rr=-1e9,bb=-1e9;
+    marks.forEach(function(r){l=Math.min(l,r.left);t=Math.min(t,r.top);rr=Math.max(rr,r.right);bb=Math.max(bb,r.bottom);});
+    if((rr-l)>30&&(bb-t)>30){best={left:l,top:t,right:rr,bottom:bb};how='brackets';}
+  }
+  // 2) Otherwise the largest positioned element (or cut-out picture) lying on the photo.
+  var n=0;
+  if(!best){var bA=0;els.forEach(function(e){
+    if(e===ph.e)return;var tg=e.tagName;
+    var s=getComputedStyle(e);if(tg!='IMG'&&tg!='CANVAS'&&s.position!='absolute'&&s.position!='fixed')return;
+    var r=e.getBoundingClientRect();if(r.width<30||r.height<30||!on(r,8))return;
+    var a=r.width*r.height;if(a<A*0.01||a>A*0.9)return;
+    n++;if(a>bA){bA=a;best=r;how='element';}
+  });}
   function handle(cx,cy){
     var h=null,hd=1e9;
-    [].slice.call(document.querySelectorAll('div,span,svg,path')).forEach(function(e){
-      var r=e.getBoundingClientRect();if(r.width<8||r.height<8||r.width>90||r.height>90)return;
+    els.forEach(function(e){
+      var r=e.getBoundingClientRect();if(r.width<6||r.height<6||r.width>110||r.height>110)return;
       var x=(r.left+r.right)/2,y=(r.top+r.bottom)/2,d=Math.hypot(x-cx,y-cy);
-      if(d<40&&d<hd){hd=d;h={x:x,y:y};}
+      if(d<45&&d<hd){hd=d;h={x:x,y:y};}
     });
     return h;
   }
-  var o={vw:W,il:im.left,it:im.top,ir:im.right,ib:im.bottom,tag:ph.e.tagName,n:n,pw:Math.round(im.width),ph:Math.round(im.height)};
+  var o={vw:W,il:im.left,it:im.top,ir:im.right,ib:im.bottom,tag:ph.e.tagName,n:n,m:marks.length,how:how,pw:Math.round(im.width),ph:Math.round(im.height)};
   if(best){o.bl=best.left;o.bt=best.top;o.br=best.right;o.bb=best.bottom;
     var tl=handle(best.left,best.top),br=handle(best.right,best.bottom);
     if(tl){o.tlx=tl.x;o.tly=tl.y;} if(br){o.brx=br.x;o.bry=br.y;}}
@@ -461,7 +474,7 @@ private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspe
         fun p(key: String) = o.getDouble(key).toFloat() * k
         val photo = android.graphics.RectF(p("il"), p("it"), p("ir"), p("ib"))
         val box = if (o.has("bl")) android.graphics.RectF(p("bl"), p("bt"), p("br"), p("bb")) else bracketsIn(wv, photo)
-        val info = "${o.optString("tag")} ${o.optInt("pw")}×${o.optInt("ph")}, ${o.optInt("n")} boxes"
+        val info = "${o.optString("tag")} ${o.optInt("pw")}×${o.optInt("ph")}, ${o.optInt("m")} marks, ${o.optInt("n")} boxes${o.optString("how").let { if (it.isEmpty()) "" else ", by $it" }}"
         val tl = if (o.has("tlx")) android.graphics.PointF(p("tlx"), p("tly")) else null
         val br = if (o.has("brx")) android.graphics.PointF(p("brx"), p("bry")) else null
         if (cont.isActive) cont.resumeWith(Result.success(LensRects(photo, box, o.has("bl"), info, tl, br)))
