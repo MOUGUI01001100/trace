@@ -194,9 +194,14 @@ fun ResultsScreen(
                 delay(wait)
                 val wv = views[e] ?: return@launch
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
-                extractNative(wv) { list -> if (list.isNotEmpty() || wait == 2000L) native[e] = list }
+                extractNative(wv) { list -> if (list.isNotEmpty()) native[e] = list }
             }
-            if (replace) return@launch
+            if (replace) {
+                // Still nothing (slow page): keep "Reading…" a little longer, then say so.
+                delay(6000)
+                if (native[e] == null) native[e] = emptyList()
+                return@launch
+            }
             // Read twice: once the page is up, and again after its pictures have loaded in.
             for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
@@ -204,7 +209,10 @@ fun ResultsScreen(
                 // Only read the engine's own results page — never a site opened from it (that replaced the
                 // results with the site's products and scrolled the site up and down).
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
-                extractNative(wv) { list -> if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0)) native[e] = list }
+                // Never show "Couldn't read" while reads are still coming: an empty read only counts on the last try.
+                extractNative(wv) { list ->
+                    if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0) && (list.isNotEmpty() || wait == 3000L)) native[e] = list
+                }
             }
         }
     }

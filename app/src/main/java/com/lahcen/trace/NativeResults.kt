@@ -94,7 +94,8 @@ private val DEFAULT_JS = """
     if(!a)continue;
     var href=unwrap(a.getAttribute('href'));if(!href||href.indexOf('http')!=0)continue;
     var src=srcOf(img);if(!src)continue;
-    var key=href.split('#')[0];if(seen[key])continue;seen[key]=1;
+    // Key on link + picture: Yandex's similar-images grid gives many cards the same link.
+    var key=href.split('#')[0]+'|'+src.split('?')[0];if(seen[key])continue;seen[key]=1;
     var host='';try{host=new URL(href).hostname.replace(/^www\./,'');}catch(e){continue;}
     var box=a.closest('div,li,article')||a;
     var t=(a.getAttribute('aria-label')||a.getAttribute('title')||a.innerText||img.alt||box.innerText||'').replace(/\s+/g,' ').trim();
