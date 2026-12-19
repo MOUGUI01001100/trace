@@ -252,6 +252,7 @@ fun ResultsScreen(
                 return@launch
             }
             // Read once the page is up, then again only if the page actually changed since (more pictures loaded in).
+            var prevCount = -1 // results found by the previous read (to spot a small list that has settled)
             for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
@@ -264,15 +265,19 @@ fun ResultsScreen(
                 val sig = kotlinx.coroutines.CompletableDeferred<String?>()
                 wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
                 val now = sig.await()
-                if (now != null && now == lastSig[e] && !(last && native[e] == null)) continue // nothing new on the page
+                // Nothing new on the page: skip the read, unless nothing is shown yet (then an unchanged page means the list is complete).
+                if (now != null && now == lastSig[e] && native[e] != null) continue
                 lastSig[e] = now
                 // Never show "Couldn't read" while reads are still coming: an empty read only counts on the last try.
                 extractNative(wv) { list ->
                     if (isFull(e) || !isEngineResultsUrl(currentUrl(wv))) return@extractNative
                     val old = native[e]
                     // A first read that caught only a few results (the page still loading) isn't shown: the list
-                    // stays "Reading…" until there's a real batch, or this is the last try.
-                    if (old == null && list.size < 12 && !last) return@extractNative
+                    // stays "Reading…" until there's a real batch, two reads agree (a small list that's complete),
+                    // or this is the last try.
+                    val settled = list.isNotEmpty() && list.size == prevCount
+                    prevCount = list.size
+                    if (old == null && list.size < 12 && !settled && !last) return@extractNative
                     if (list.size >= (old?.size ?: 0) && (list.isNotEmpty() || last)) native[e] = keepOrder(old, list)
                 }
             }
