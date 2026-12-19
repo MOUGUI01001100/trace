@@ -116,7 +116,22 @@ private const val NAME_JS = """(function(){
   var q=document.querySelector('textarea[name=q],input[name=q]'); if(q&&q.value&&q.value.length<60) return q.value;
   var h=document.querySelector('[data-attrid="title"], [role=heading][aria-level="2"], h2'); return h?h.innerText:'';
 })()"""
-private val BORING_NAMES = listOf("Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search")
+/**
+ * Google's AI Overview on the Lens page, for the top of "All": its first sentence-long paragraph, and the first
+ * bold name in it as a title ("Spirited Away", "Hydraxyl"). Lens pages are opened in English (hl=en).
+ */
+private const val OVERVIEW_JS = """(function(){try{
+  var hs=[].slice.call(document.querySelectorAll('div,span,h1,h2,h3')).filter(function(e){return (e.innerText||'').trim()==='AI Overview'});
+  for(var i=0;i<hs.length;i++){var p=hs[i];
+    for(var k=0;k<7&&p;k++){p=p.parentElement;if(!p)break;
+      var lines=(p.innerText||'').split('\n').map(function(x){return x.trim()}).filter(function(x){return x.length>50&&x!=='AI Overview'});
+      if(lines.length){var t=lines[0];var b=null;
+        [].slice.call(p.querySelectorAll('b,strong,mark')).some(function(x){var v=(x.innerText||'').trim();if(v.length>1&&v.length<40&&t.indexOf(v)>=0){b=v;return true}return false});
+        return JSON.stringify({text:t.slice(0,420),title:b||''});}
+    }}
+  return JSON.stringify({text:'',title:''});
+}catch(e){return JSON.stringify({text:'',title:''})}})()"""
+private val BORING_NAMES = listOf("Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search", "AI Overview", "AI Mode", "Overview")
 
 internal object ResultsCache {
     class Entry {
@@ -229,6 +244,45 @@ fun ResultsScreen(
         }
     }
 
+    // "All" sorted by likeness to your photo (Similar, on the phone): picture address → similarity, and copies.
+    val likeness = remember(query) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
+    val copies = remember(query) { androidx.compose.runtime.mutableStateListOf<String>() }
+    var comparing by remember(query) { mutableStateOf(false) }
+    // The order shown: worked out again only after a whole batch was compared, so tiles don't jump one by one.
+    var ranked by remember(query) { mutableStateOf<Pair<List<Merged>, Int>?>(null) }
+    LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }) {
+        val photo = query as? Query.Photo
+        if (!mergedOn || photo == null || Remote.config.text("rankAll", "on") != "on") return@LaunchedEffect
+        delay(400) // let a burst of engine reads settle
+        val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
+        if (merged.isEmpty()) return@LaunchedEffect
+        val ua = browserUserAgent(ctx)
+        val threshold = Remote.config.text("closeMatch", "0.62").toFloatOrNull() ?: 0.62f
+        val mineVec = kotlinx.coroutines.withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
+        val mineHash = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
+        if (mineVec == null && mineHash == null) return@LaunchedEffect
+        val todo = merged.map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
+        if (todo.isNotEmpty()) {
+            comparing = true
+            try {
+                // A few pictures at a time (they're downloading anyway for the grid).
+                todo.chunked(6).forEach { chunk ->
+                    chunk.map { img ->
+                        async {
+                            val bmp = loadThumb(img, ua)?.asAndroidBitmap() ?: return@async
+                            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                                val h = mineHash?.let { m -> runCatching { ImageHash.distance(m, ImageHash.of(bmp)) }.getOrNull() }
+                                if (h != null && h <= ImageHash.SAME) copies += img
+                                val v = mineVec?.let { Similar.embed(ctx, bmp) }
+                                if (v != null && mineVec != null) likeness[img] = Similar.cosine(mineVec, v)
+                            }
+                        }
+                    }.forEach { it.await() }
+                }
+            } finally { comparing = false }
+        }
+        ranked = Merge.rank(merged, likeness.toMap(), copies.toSet(), threshold)
+    }
     // Where the photo thumbnail sits in the top pill (the photo flies into it).
     var thumbBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
@@ -315,6 +369,22 @@ fun ResultsScreen(
         }
     }
 
+    // Top of "All": Google's overview of the photo and the name in it (read from the Lens page after each load).
+    var overview by remember(query) { mutableStateOf<Pair<String, String>?>(null) }
+    fun readOverview() {
+        val wv = views[Engine.GOOGLE] ?: return
+        uiScope.launch {
+            for (wait in listOf(1500L, 2500L, 3500L)) {
+                delay(wait)
+                val raw = kotlinx.coroutines.CompletableDeferred<String?>()
+                wv.evaluateJavascript(OVERVIEW_JS) { raw.complete(it) }
+                val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: continue
+                val text = o.optString("text")
+                if (text.isNotBlank()) { overview = o.optString("title") to text; return@launch }
+            }
+        }
+    }
+
     var widened by remember(query) { mutableStateOf(false) }
     fun delay2Reread(e: Engine) = uiScope.launch {
         delay(1000) // Lens searches again after the box moves
@@ -335,7 +405,7 @@ fun ResultsScreen(
                     // Lens searched the whole photo: its drawn box is only its old pick, so hide it.
                     if (e == Engine.GOOGLE && wv in lensWholeAsked) wv.evaluateJavascript(HIDE_LENS_BOX_JS, null)
                 }
-                if (e == Engine.GOOGLE) nameFromGoogle()
+                if (e == Engine.GOOGLE) { nameFromGoogle(); readOverview() }
                 // Google Lens chose a part of the photo: widen its box to the whole photo, once per search, then read again.
                 if (e == Engine.GOOGLE && Flags.googleWholePhoto && !widened && query is Query.Photo) {
                     widened = true
@@ -659,8 +729,17 @@ fun ResultsScreen(
         if (showAll) {
             val ua = remember { browserUserAgent(ctx) }
             val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
+            // Sorted by likeness when that's done: the ranked list, plus anything that arrived since at the end.
+            val (list, close) = ranked?.let { (order, close) ->
+                val keys = order.map { Merge.key(it.item.href) }.toHashSet()
+                (order + merged.filter { Merge.key(it.item.href) !in keys }) to close
+            } ?: (merged to merged.size)
+            // Calm grid header: a name for the photo (Google's, else the history label) and Google's overview.
+            val label = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }
+            val title = overview?.first?.takeIf { it.isNotBlank() }
+                ?: label?.takeIf { l -> BORING_NAMES.none { it.equals(l, ignoreCase = true) } && !l.equals("Screenshot", true) && !l.equals("Photo", true) }
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                MergedResultsView(merged, engines.any { native[it] == null }, ua) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
+                MergedResultsView(list, engines.any { native[it] == null }, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
             }
             BackHandler { if (realPages) onClose() else showAll = false }
         }

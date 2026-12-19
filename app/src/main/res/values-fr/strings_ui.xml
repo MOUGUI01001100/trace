@@ -320,4 +320,6 @@
     <string name="show_all_x">Tout afficher (%1$d)</string>
     <string name="close_matches_only">Résultats proches seulement</string>
     <string name="comparing_with_your_photo">comparaison avec votre photo…</string>
+    <string name="exact_copies">Copies exactes</string>
+    <string name="shops">Boutiques</string>
 </resources>
