@@ -356,6 +356,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
 /** B5: the photo (circle a part, tap a dot), with Crop / Copy text / Whole photo underneath. */
 @Composable
 private fun ComposerStage(s: HomeState, act: HomeActions) {
+    val nav = LocalAppNav.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -396,9 +397,9 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             ComposerTool(LineIcons.Several, "Whole photo", Modifier.weight(1f), enabled = s.highlight != null) { haptics.tap(); act.clearHighlight() }
         }
         if (s.photo != null && Batch.photos.isNotEmpty()) PhotoStrip(
-            Batch.photos.map { it.preview }, Batch.index, onPick = { Batch.select(it) },
+            Batch.photos.map { it.preview }, Batch.index, onPick = { nav.batchSelect(it) },
             modifier = Modifier.padding(top = 14.dp), marked = Batch.marks.keys + listOfNotNull(Batch.index.takeIf { s.highlight != null }),
-            onRemove = { Batch.remove(it) }, onAdd = { Batch.add() },
+            onRemove = { nav.batchRemove(it) }, onAdd = { nav.batchAdd() },
         )
         Spacer(Modifier.height(12.dp))
     }
@@ -532,6 +533,7 @@ object SearchSession {
 /** B3: the ☰ drawer: New search, History, saved collections, recent searches, Settings. */
 @Composable
 private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: () -> Unit) {
+    val nav = LocalAppNav.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     // Search, like Claude's sidebar: type in the bar at the bottom and the list above filters as you go.
@@ -597,7 +599,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                     if (favs.isNotEmpty()) {
                         item { DrawerHeader("Saved pages") }
                         items(favs.take(20), key = { "f_" + it.id }) { fav ->
-                            DrawerRow(fav.title, { haptics.tap(); close(); openFavorite(ctx, fav) }, lead = { DrawerIcon(LineIcons.Bookmark) })
+                            DrawerRow(fav.title, { haptics.tap(); close(); openFavorite(ctx, fav, nav) }, lead = { DrawerIcon(LineIcons.Bookmark) })
                         }
                     }
                     if (recents.isNotEmpty()) item { DrawerHeader("Searches") }

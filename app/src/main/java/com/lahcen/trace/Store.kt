@@ -300,12 +300,6 @@ object Store {
  * so a saved link opened in the browser shows an empty page. Instead the saved photo is searched again on
  * the same engine, inside the app. features.favoritesInApp = false goes back to opening the link.
  */
-object Favorites {
-    var reopen: ((Favorite) -> Unit)? = null
-}
-
-fun openFavorite(ctx: android.content.Context, fav: Favorite) {
-    val h = Favorites.reopen
-    if (h != null && Flags.favoritesInApp) h(fav)
-    else openInBrowser(ctx, fav.url)
+fun openFavorite(ctx: android.content.Context, fav: Favorite, nav: AppNav) {
+    if (Flags.favoritesInApp) nav.openSaved(fav) else openInBrowser(ctx, fav.url)
 }

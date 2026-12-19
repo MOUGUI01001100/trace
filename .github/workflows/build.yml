@@ -29,6 +29,9 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Unit tests (a failing test stops the release)
+        run: gradle testReleaseUnitTest --no-daemon
+
       - name: Build release APK
         run: gradle assembleRelease --no-daemon --stacktrace
 

@@ -1,0 +1,11 @@
+# Weekly check for outdated or vulnerable libraries; opens a pull request when one needs an update.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

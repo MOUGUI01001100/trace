@@ -245,11 +245,7 @@ fun sectionUrl(e: Engine, current: String?, i: Int): String? {
     val url = current ?: return null
     val key = spec.substringBefore("=").ifEmpty { return null }
     val value = spec.substringAfter("=", "")
-    val u = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return null
-    val b = u.buildUpon().clearQuery()
-    u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
-    if (value.isNotEmpty()) b.appendQueryParameter(key, value)
-    return b.build().toString()
+    return UrlParams.set(url, key, value.ifEmpty { null })
 }
 
 /** The section a tab opens on: Yandex starts on Sites (Sources is merged into it), otherwise Similar images; others on the first. */

@@ -87,4 +87,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+
+    // Unit tests (app/src/test): plain JVM, run by CI before each build.
+    testImplementation("junit:junit:4.13.2")
 }

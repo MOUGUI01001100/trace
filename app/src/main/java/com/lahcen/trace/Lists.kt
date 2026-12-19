@@ -90,7 +90,6 @@ private fun CoroutineScope.undoable(
 }
 
 /** Set by the app: search a past entry again, optionally on one engine only. */
-object HistoryNav { var open: (HistoryItem, Engine?) -> Unit = { _, _ -> } }
 
 /** Claude-style menu for a past search (long-press or ⋯): Search again · Search on… · Share · Delete. */
 @Composable
@@ -98,14 +97,15 @@ fun HistoryMenu(item: HistoryItem, expanded: Boolean, onDismiss: () -> Unit, onD
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var pickEngine by remember { mutableStateOf(false) }
+    val nav = LocalAppNav.current
     ClaudeMenu(expanded, onDismiss, listOf(
-        MenuEntry("Search again", LineIcons.Refresh) { HistoryNav.open(item, null) },
+        MenuEntry("Search again", LineIcons.Refresh) { nav.openHistory(item, null) },
         MenuEntry("Search on…", LineIcons.Search) { pickEngine = true },
         MenuEntry("Share", LineIcons.Share) { shareHistory(ctx, item) },
         MenuEntry("Delete", LineIcons.Trash, destructive = true) { onDelete(item) },
     ))
     ClaudeMenu(pickEngine, { pickEngine = false }, prefs.visibleEngines().map { e ->
-        MenuEntry(e.title) { HistoryNav.open(item, e) }
+        MenuEntry(e.title) { nav.openHistory(item, e) }
     })
 }
 
@@ -242,6 +242,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(onBack: () -> Unit) {
+    val nav = LocalAppNav.current
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -290,11 +291,11 @@ fun FavoritesScreen(onBack: () -> Unit) {
                     var menu by remember { mutableStateOf(false) }
                     Box(Modifier.animateItem()) {
                         ListRow(
-                            fav.title, "${fav.engine} · ${timeAgo(fav.time)}", { openFavorite(ctx, fav) }, { menu = true },
+                            fav.title, "${fav.engine} · ${timeAgo(fav.time)}", { openFavorite(ctx, fav, nav) }, { menu = true },
                             thumb = { Thumb(fav.thumbPath, LineIcons.Bookmark) },
                             menu = {
                                 ClaudeMenu(menu, { menu = false }, listOf(
-                                    MenuEntry("Open", LineIcons.Link) { openFavorite(ctx, fav) },
+                                    MenuEntry("Open", LineIcons.Link) { openFavorite(ctx, fav, nav) },
                                     MenuEntry("Move to…", LineIcons.Bookmark) { moving = fav },
                                     MenuEntry("Open in browser", LineIcons.Lens) { openInBrowser(ctx, fav.url) },
                                     MenuEntry("Share link", LineIcons.Share) { shareLink(ctx, fav.url) },

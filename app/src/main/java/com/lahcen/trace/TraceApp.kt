@@ -1,0 +1,447 @@
+package com.lahcen.trace
+
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.RectF
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
+import androidx.lifecycle.lifecycleScope
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/* The whole app below the activity: the screen stack, the photo being worked on, and every hand-off between screens. */
+
+internal enum class After { NOTHING, SEARCH, CROP }
+
+@Composable
+fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { Prefs(ctx) }
+    val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    var query by remember { mutableStateOf<Query?>(null) }
+    var found by remember { mutableStateOf<List<Found>>(emptyList()) }
+    /** The part of the photo last circled or tapped. The photo itself stays whole. */
+    var highlight by remember { mutableStateOf<RectF?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var batchAppend by remember { mutableStateOf(false) }
+    var cropAfterPick by remember { mutableStateOf(false) }
+    // Name older photo searches once, in the background, so Recent never shows "Photo search" twice.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            Store.unnamedPhotos().forEach { item ->
+                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
+                val bmp = runCatching { android.graphics.BitmapFactory.decodeFile(item.photoPath, opts) }.getOrNull() ?: return@forEach
+                val name = runCatching { labelImage(bmp) }.getOrNull()?.firstOrNull()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    Store.setLabel(item.id, name?.replaceFirstChar { it.uppercase() } ?: "-")
+                }
+            }
+        }
+    }
+    // The welcome screen is for brand-new users only: anyone with searches or saved pages has used Trace already.
+    var onboarding by remember {
+        val used = Store.history.isNotEmpty() || Store.favorites.isNotEmpty()
+        if (used && !prefs.onboarded) prefs.onboarded = true
+        mutableStateOf(!prefs.onboarded)
+    }
+    var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
+
+    fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    fun push(s: Screen) { stack.add(s) }
+    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+
+    // A new photo: find its objects on the phone, and (if allowed) start uploading straight away.
+    LaunchedEffect(query) {
+        found = emptyList()
+        highlight = if (Batch.photos.getOrNull(Batch.index) === query) Batch.marks[Batch.index] else null
+        val p = query as? Query.Photo ?: return@LaunchedEffect
+        // Only engines that use the Yandex upload (Yandex itself, and Bing through its copy) need it.
+        val needsYandex = listOf(Engine.YANDEX, Engine.BING).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
+        if (prefs.instantUpload && needsYandex) Uploads.prefetch(p, browserUserAgent(ctx))
+        if (!Flags.objectDots) return@LaunchedEffect
+        found = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5)
+    }
+
+    /** Show results for [q] (replacing results already on screen) and record it in history. */
+    fun openResults(q: Query, fromBatch: Boolean = false, source: Query.Photo? = null, region: RectF? = null) {
+        if (!fromBatch && !Batch.contains(q) && !Batch.contains(source)) Batch.clear()
+        val id = Store.addHistory(q)
+        // Name the photo on the phone ("Cat", "Cup"…) so Recent shows what was searched.
+        if (q is Query.Photo) scope.launch {
+            runCatching { labelImage(q.bitmap) }.getOrNull()?.firstOrNull()?.let { name ->
+                Store.setLabel(id, name.replaceFirstChar { it.uppercase() })
+            }
+        }
+        val s = Screen.Results(q, source, region)
+        if (stack.last() is Screen.Results) stack[stack.lastIndex] = s else push(s)
+    }
+
+    /** Search only [box] of [photo], keeping the whole photo on the home screen with that part highlighted. */
+    fun searchRegion(photo: Query.Photo, box: RectF) {
+        highlight = box
+        scope.launch {
+            val part = withContext(Dispatchers.Default) { photoFromBitmap(cropTo(photo.bitmap, box)) }
+            Batch.photos.indexOfFirst { it === photo }.takeIf { it >= 0 }?.let { Batch.parts[it] = RectF(box) to part }
+            openResults(part, source = photo, region = box)
+        }
+    }
+
+    /** Search a past entry again (from History or a recent thumbnail on home). */
+    fun openHistoryItem(item: HistoryItem, engine: Engine? = null) {
+        val q = Store.queryOf(item)
+        if (q == null) toast("That search is no longer available")
+        else {
+            Batch.clear(); query = q
+            SearchSession.engines = engine?.let { listOf(it) } // "Search on…" one engine only
+            val s = Screen.Results(q)
+            if (stack.last() is Screen.Results) stack[stack.lastIndex] = s else push(s)
+        }
+    }
+
+    fun usePhoto(uri: Uri, after: After, quiet: Boolean = false) {
+        Batch.clear() // a single new photo replaces a set of several
+        busy = true
+        scope.launch {
+            try {
+                val p = loadPhoto(ctx, uri)
+                query = p
+                when (after) {
+                    After.SEARCH -> openResults(p)
+                    After.CROP -> push(Screen.Crop(p.bitmap, thenSearch = true))
+                    After.NOTHING -> Unit
+                }
+            } catch (e: Exception) {
+                if (!quiet) toast("Couldn't open that image")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** Camera shots, video frames, crops, tapped objects: make a photo off the main thread, then search. */
+    fun searchBitmap(bmp: Bitmap, popFirst: Boolean = true) {
+        busy = true
+        scope.launch {
+            val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
+            query = p
+            busy = false
+            if (popFirst) pop()
+            openResults(p)
+        }
+    }
+
+    /** A photo taken with the camera inside the bar: show it to circle, like a picked photo (no instant search). */
+    fun stageBitmap(bmp: Bitmap) {
+        Batch.clear()
+        busy = true
+        scope.launch {
+            val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
+            query = p
+            busy = false
+        }
+    }
+
+    // A new screenshot or copied image: open it straight on "Circle what to search" (features.clipAutoOpen).
+    LaunchedEffect(clip.value) {
+        val c = clip.value as? ClipOffer.Image ?: return@LaunchedEffect
+        if (!Flags.clipAutoOpen) return@LaunchedEffect
+        // Screenshots show a small card on home instead ("You took a screenshot · Search"), like a copied link.
+        if (c.screenshot) { if (stack.lastOrNull() != Screen.Home) home(); return@LaunchedEffect }
+        // Coming back to Trace with a fresh screenshot opens it wherever you were (before, it was skipped unless
+        // Trace was on home — e.g. still on a results page — and that screenshot was then forgotten).
+        if (stack.lastOrNull() != Screen.Home) home()
+        clip.value = null
+        Finder.open = false
+        usePhoto(c.uri, After.NOTHING, quiet = true)
+    }
+
+    // Saved pages reopen inside the app: the saved photo is searched again on the same engine.
+    fun searchFavoriteAgain(fav: Favorite) {
+        scope.launch {
+            val bmp = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(fav.thumbPath) }.getOrNull() }
+            if (bmp == null) openInBrowser(ctx, fav.url)
+            else {
+                SearchSession.engines = Engine.values().filter { it.title == fav.engine }.ifEmpty { null }
+                home()
+                searchBitmap(bmp, popFirst = false)
+            }
+        }
+    }
+
+    fun useLink(text: String) {
+        val url = extractUrl(text.trim())
+        if (url == null) { toast("That isn't an image link"); return }
+        val q = Query.Link(url)
+        query = q
+        openResults(q)
+    }
+
+    // Several photos: switch, remove, add, and search one of them (keeping each photo's circled part).
+    val batchSelect: (Int) -> Unit = { i ->
+        if (i in Batch.photos.indices) {
+            highlight?.let { Batch.marks[Batch.index] = it } ?: Batch.marks.remove(Batch.index)
+            Batch.index = i
+            query = Batch.photos[i]
+        }
+    }
+    val batchRemove: (Int) -> Unit = { i ->
+        if (i in Batch.photos.indices) {
+            // Free the removed photo's result pages, then shift everything after it down by one.
+            dropCachedResults(Batch.photos[i]); Batch.parts[i]?.let { dropCachedResults(it.second) }
+            fun <V> shift(m: Map<Int, V>): Map<Int, V> = m.filterKeys { it != i }.mapKeys { (k, _) -> if (k > i) k - 1 else k }
+            val marks = shift(Batch.marks.toMap()); val parts = shift(Batch.parts.toMap())
+            Batch.photos.removeAt(i)
+            Batch.marks.clear(); Batch.marks.putAll(marks)
+            Batch.parts.clear(); Batch.parts.putAll(parts)
+            if (Batch.photos.isEmpty()) { Batch.clear(); query = null }
+            else {
+                Batch.index = when {
+                    Batch.index > i -> Batch.index - 1
+                    else -> Batch.index.coerceAtMost(Batch.photos.lastIndex)
+                }
+                query = Batch.photos[Batch.index]
+            }
+        }
+    }
+    val batchSearchAt: (Int) -> Unit = { i ->
+        if (i in Batch.photos.indices) {
+            highlight?.let { Batch.marks[Batch.index] = it }
+            Batch.index = i
+            val p = Batch.photos[i]
+            query = p
+            val m = Batch.marks[i]
+            val part = Batch.parts[i]?.takeIf { it.first == m }?.second
+            if (m != null && part != null) { highlight = m; openResults(part, fromBatch = true, source = p, region = m) }
+            else if (m != null) searchRegion(p, m) else openResults(p, fromBatch = true)
+        }
+    }
+
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val crop = cropAfterPick
+        cropAfterPick = false
+        if (uri != null) usePhoto(uri, if (crop) After.CROP else After.NOTHING)
+    }
+    val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        val append = batchAppend
+        batchAppend = false
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        // "Choose a photo" lets you pick one or several: one goes straight to the circle screen.
+        if (uris.size == 1 && !append) { usePhoto(uris[0], After.NOTHING); return@rememberLauncherForActivityResult }
+        busy = true
+        scope.launch {
+            val photos = uris.mapNotNull { u -> runCatching { loadPhoto(ctx, u) }.getOrNull() }
+            busy = false
+            if (photos.isEmpty()) { toast("Couldn't open those photos"); return@launch }
+            if (!append) {
+                Batch.clear()
+                // A lone current photo joins the strip when adding more.
+            }
+            val wasEmpty = Batch.photos.isEmpty()
+            if (append && wasEmpty) (query as? Query.Photo)?.let { Batch.photos.add(it) }
+            Batch.photos.addAll(photos)
+            if (!append) { Batch.index = 0; query = Batch.photos[0] }
+            else { batchSelect(Batch.photos.size - photos.size) }
+        }
+    }
+    val batchAdd: () -> Unit = { batchAppend = true; several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    // Saved pages open inside the app on the exact address they were saved at.
+    val nav = remember { AppNav(
+        openHistory = { item, engine -> openHistoryItem(item, engine) },
+        openSaved = { fav -> stack.add(Screen.Saved(fav)) },
+        batchSelect = { batchSelect(it) }, batchRemove = { batchRemove(it) }, batchAdd = { batchAdd() },
+    ) }
+    val video = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) push(Screen.VideoFrame(uri))
+    }
+    fun pickImage() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    // Something arrived from outside: a share, the widget, the Quick Settings tile, or an icon shortcut.
+    LaunchedEffect(shared.value) {
+        val s = shared.value ?: return@LaunchedEffect
+        shared.value = null
+        home()
+        Batch.clear()
+        when (s) {
+            is SharedInput.Image -> usePhoto(s.uri, After.SEARCH)
+            is SharedInput.Text -> useLink(s.text)
+            is SharedInput.Action -> when (s.name) {
+                ACTION_OPEN_CAMERA -> push(Screen.Camera)
+                ACTION_LAST_SEARCH -> {
+                    val q = Store.lastQuery()
+                    if (q == null) toast("No searches yet") else { query = q; push(Screen.Results(q)) }
+                }
+                else -> {
+                    cropAfterPick = s.name == ACTION_SEARCH_SCREENSHOT
+                    pickImage()
+                }
+            }
+        }
+    }
+
+    if (onboarding) {
+        OnboardingScreen(onDone = { prefs.onboarded = true; onboarding = false })
+        return
+    }
+
+    BackHandler(enabled = stack.size > 1) { pop() }
+
+    // Screens slide in from the right going forward, and back out to the right going back.
+    androidx.compose.runtime.CompositionLocalProvider(LocalAppNav provides nav) {
+    AnimatedContent(
+        targetState = stack.last() to stack.size,
+        transitionSpec = {
+            val forward = targetState.second >= initialState.second
+            val dir = if (forward) 1 else -1
+            // Claude-like: a short slide with a soft ease, the new screen fading in over the old one fading out.
+            val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            (slideInHorizontally(tween(300, easing = ease)) { w -> dir * w / 10 } + fadeIn(tween(220, delayMillis = 40, easing = ease)))
+                .togetherWith(slideOutHorizontally(tween(300, easing = ease)) { w -> -dir * w / 16 } + fadeOut(tween(150)))
+        },
+        contentKey = { it.first },
+        label = "screens",
+    ) { (screen, _) ->
+        when (screen) {
+            Screen.Home -> HomeScreen(
+                query = query,
+                busy = busy,
+                found = found,
+                highlight = highlight,
+                clip = clip.value,
+                act = HomeActions(
+                    gallery = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    camera = { push(Screen.Camera) },
+                    video = { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                    batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    link = { useLink(it) },
+                    clear = { query = null; Batch.clear() },
+                    search = {
+                        val q = query
+                        val h = highlight
+                        if (q is Query.Photo && h != null) searchRegion(q, h) else q?.let { openResults(it) }
+                    },
+                    crop = { (query as? Query.Photo)?.let { push(Screen.Crop(it.bitmap, thenSearch = false)) } },
+                    ocr = { (query as? Query.Photo)?.let { push(Screen.Ocr(it)) } },
+                    // Circling (or tapping a dot) only selects that part; the Search button then searches it.
+                    // Set features.circleAutoSearch = true in config/remote.json to search straight away instead.
+                    searchObject = { box ->
+                        if (Flags.circleAutoSearch) (query as? Query.Photo)?.let { searchRegion(it, box) }
+                        else highlight = box
+                    },
+                    clearHighlight = { highlight = null },
+                    clipSearch = {
+                        when (val c = clip.value) {
+                            is ClipOffer.Image -> usePhoto(c.uri, After.SEARCH)
+                            is ClipOffer.Link -> useLink(c.url)
+                            null -> Unit
+                        }
+                        clip.value = null
+                    },
+                    clipDismiss = { clip.value = null },
+                    history = { push(Screen.History) },
+                    favorites = { push(Screen.Favorites) },
+                    settings = { push(Screen.Settings) },
+                    openHistory = { item -> openHistoryItem(item) },
+                    screenshot = { cropAfterPick = true; pickImage() },
+                    captured = { if (Flags.cameraSearchNow) searchBitmap(it, popFirst = false) else stageBitmap(it) },
+                ),
+            )
+            is Screen.Results -> {
+                // A new photo (e.g. "Next photo" in a batch) gets a fresh results screen, not the old pages.
+                androidx.compose.runtime.key(screen) { ResultsScreen(
+                    query = screen.query,
+                    source = screen.source,
+                    region = screen.region,
+                    onClose = { pop() },
+                    onOcr = { push(Screen.Ocr(it)) },
+                    batch = if (Batch.active && (Batch.contains(screen.query) || Batch.contains(screen.source)))
+                        BatchInfo(Batch.index, Batch.photos.map { it.preview }) { i -> if (!busy && i != Batch.index) batchSearchAt(i) } else null,
+                ) }
+            }
+            is Screen.Crop -> CropScreen(
+                bitmap = screen.bitmap,
+                actionLabel = if (screen.thenSearch) "Search this part" else "Done",
+                onCancel = { pop() },
+                onDone = { bmp ->
+                    if (screen.thenSearch) {
+                        searchBitmap(bmp)
+                    } else {
+                        val old = query
+                        val p = photoFromBitmap(bmp)
+                        // A cropped photo from the strip replaces that photo in the strip.
+                        Batch.photos.indexOfFirst { it === old }.takeIf { it >= 0 }?.let { Batch.photos[it] = p; Batch.marks.remove(it) }
+                        query = p
+                        pop()
+                    }
+                },
+            )
+            is Screen.VideoFrame -> if (Flags.videoAllInOne) VideoCircleScreen(screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) })
+                else VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
+            Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
+            is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })
+            Screen.History -> HistoryScreen(
+                onBack = { pop() },
+                onOpen = { item -> openHistoryItem(item) },
+            )
+            Screen.Favorites -> FavoritesScreen(onBack = { pop() })
+            is Screen.Saved -> SavedPageScreen(
+                screen.fav, onBack = { pop() },
+                onSearchAgain = if (screen.fav.thumbPath != null) ({ searchFavoriteAgain(screen.fav) }) else null,
+            )
+            Screen.Settings -> SettingsScreen(onBack = { pop() }, onShowWelcome = { home(); onboarding = true })
+        }
+    }
+    }
+
+    // Trace crashed last time: offer to send the report.
+    val report = crash
+    if (report != null) {
+        AppDialog(
+            onDismiss = { CrashReports.clear(ctx); crash = null },
+            title = "Trace closed unexpectedly",
+            message = "Send a short error report so the problem can be fixed? It opens as a public GitHub issue you can read before sending. Links and search details are removed, and it contains no photos.",
+            confirm = "Send report", onConfirm = { CrashReports.send(ctx, report); crash = null },
+            dismiss = "Not now",
+        )
+    }
+}
