@@ -414,7 +414,9 @@ private const val LENS_BOX_JS = """(function(){
     return {left:r.left+(r.width-w)/2,top:r.top+(r.height-h)/2,width:w,height:h,right:r.left+(r.width+w)/2,bottom:r.top+(r.height+h)/2};
   }
   function big(r){return r.width>120&&r.height>120&&r.top<H*0.75&&r.bottom>0;}
-  var pics=els.filter(function(e){return e.tagName=='IMG'||e.tagName=='CANVAS'}).map(function(e){return {e:e,r:content(e)}}).filter(function(o){return big(o.r)});
+  // The photo is an <img>; a canvas (Lens draws its glow on one, bigger than the photo) only if there's no <img>.
+  function pick(tag){return els.filter(function(e){return e.tagName==tag}).map(function(e){return {e:e,r:content(e)}}).filter(function(o){return big(o.r)});}
+  var pics=pick('IMG');if(!pics.length)pics=pick('CANVAS');
   if(!pics.length)return JSON.stringify({vw:W,why:'no photo'});
   pics.sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height});
   var ph=pics[0],im=ph.r,A=im.width*im.height;
