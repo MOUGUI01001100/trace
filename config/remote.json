@@ -49,7 +49,7 @@
     "filterPhotos": "Photos",
     "filterLinks": "Links",
     "historyHint": "Swipe a search left to delete it",
-    "lensDebug": "on"
+    "lensDebug": "off"
   },
   "engineOrder": [
     "GOOGLE",
