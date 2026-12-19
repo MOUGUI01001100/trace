@@ -326,4 +326,6 @@
         <item quantity="one">%1$d ad blocked</item>
         <item quantity="other">%1$d ads blocked</item>
     </plurals>
+    <string name="ad_blocker_off_here">Ad blocker off here</string>
+    <string name="ad_blocker">Ad blocker</string>
 </resources>

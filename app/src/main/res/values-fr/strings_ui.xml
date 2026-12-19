@@ -326,4 +326,6 @@
         <item quantity="one">%1$d pub bloquée</item>
         <item quantity="other">%1$d pubs bloquées</item>
     </plurals>
+    <string name="ad_blocker_off_here">Bloqueur désactivé ici</string>
+    <string name="ad_blocker">Bloqueur de pubs</string>
 </resources>
