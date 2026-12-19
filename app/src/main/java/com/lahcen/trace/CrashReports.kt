@@ -62,6 +62,7 @@ object CrashReports {
         val title = "Crash: $firstLine"
         val body = "Sent from Trace with one tap.\n\n```\n" + report.take(6000) + "\n```"
         val template = Remote.config.text("crashUrl", "https://github.com/MOUGUI01001100/trace/issues/new?title={title}&body={body}")
+            .takeIf { Safe.isTrusted(it) } ?: "https://github.com/MOUGUI01001100/trace/issues/new?title={title}&body={body}"
         val url = template.replace("{title}", android.net.Uri.encode(title)).replace("{body}", android.net.Uri.encode(body))
         val opened = runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

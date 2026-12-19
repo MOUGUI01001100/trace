@@ -223,7 +223,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 if (on && !canLock(ctx)) Toast.makeText(ctx, str(R.string.set_up_a_screen_lock_on), Toast.LENGTH_SHORT).show()
                                 else { appLock = on; prefs.appLock = on; (ctx as? android.app.Activity)?.setRecentsScreenshotEnabled(!on) }
                             }
-                            SwitchRow(str(R.string.incognito), str(R.string.searches_aren_t_kept_in_history), Store.incognito) { on -> prefs.incognito = on }
+                            SwitchRow(str(R.string.incognito), str(if (IncognitoWeb.supported) R.string.incognito_private_desc else R.string.searches_aren_t_kept_in_history), Store.incognito) { on -> prefs.incognito = on }
                             NavRow(LineIcons.Trash, str(R.string.clear_engine_data), null, chevron = false) { confirmClear = true }
                         }
                         Hint(str(R.string.clear_engine_data_signs_trace_out))

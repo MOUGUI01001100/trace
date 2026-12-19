@@ -26,3 +26,17 @@ class UrlParamsTest {
         assertEquals("https://a.com/s", UrlParams.set("https://a.com/s?udm=48", "udm", null))
     }
 }
+
+class SafeTest {
+    @Test fun onlyTraceGithubLinks() {
+        assertEquals(true, Safe.isTrusted("https://github.com/MOUGUI01001100/trace/releases/latest"))
+        assertEquals(false, Safe.isTrusted("https://github.com/MOUGUI01001100/trace.evil.com/x"))
+        assertEquals(false, Safe.isTrusted("https://evil.example/trace"))
+    }
+    @Test fun engineAddressesStayOnTheEngine() {
+        assertEquals(true, Safe.onHost("https://www.bing.com/images/search?q={url}", "www.bing.com"))
+        assertEquals(true, Safe.onHost("https://lens.google.com/uploadbyurl?url={url}", "lens.google.com"))
+        assertEquals(false, Safe.onHost("https://bing.com.evil.io/?q={url}", "www.bing.com"))
+        assertEquals(false, Safe.onHost("http://www.bing.com/", "www.bing.com"))
+    }
+}

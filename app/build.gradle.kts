@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.lahcen.trace"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.lahcen.trace"
         minSdk = 33
-        targetSdk = 34
+        targetSdk = 35
         // Each GitHub build gets a higher version so it installs as an update.
         val run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionCode = run
@@ -85,6 +85,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
     // "Plain background" in the editor: cuts the main object out, on the phone.
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    // WebView profiles, for incognito's separate signed-out session
+    implementation("androidx.webkit:webkit:1.12.1")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 

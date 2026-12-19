@@ -295,4 +295,5 @@
         <item quantity="one">%1$d page · maintenir pour renommer</item>
         <item quantity="other">%1$d pages · maintenir pour renommer</item>
     </plurals>
+    <string name="incognito_private_desc">Les recherches ne sont pas gardées dans l\'historique, et les moteurs reçoivent une session séparée, déconnectée, effacée quand vous désactivez la navigation privée.</string>
 </resources>

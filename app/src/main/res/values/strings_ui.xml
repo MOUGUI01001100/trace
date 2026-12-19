@@ -295,4 +295,5 @@
         <item quantity="one">%1$d page · hold to rename</item>
         <item quantity="other">%1$d pages · hold to rename</item>
     </plurals>
+    <string name="incognito_private_desc">Searches aren\'t kept in history, and search engines get a separate, signed-out session that is erased when you turn incognito off.</string>
 </resources>

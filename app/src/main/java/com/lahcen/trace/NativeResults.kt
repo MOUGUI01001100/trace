@@ -60,7 +60,7 @@ class NativeItem(val href: String, val img: String, val title: String, val site:
 /**
  * Trace's own results list. The engine pages still load in the background;
  * this script reads their result cards (links to other sites that carry a picture) so Trace can show
- * them in its own list. It can be replaced over the air: texts.nativeJs in config/remote.json.
+ * them in its own list.
  */
 private val DEFAULT_JS = """
 (function(){
@@ -109,7 +109,8 @@ private val DEFAULT_JS = """
 
 /** Reads the result cards out of [wv] and hands them to [done] (empty when nothing was found). */
 fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
-    val js = Remote.config.text("nativeJs", DEFAULT_JS)
+    // Always the reader built into the app: the remote config can't send code (audit SEC-003).
+    val js = DEFAULT_JS
     runCatching {
         wv.evaluateJavascript(js) { raw ->
             val items = runCatching {

@@ -303,4 +303,5 @@
         <item quantity="many">%1$d صفحة · اضغط مطولًا لإعادة التسمية</item>
         <item quantity="other">%1$d صفحة · اضغط مطولًا لإعادة التسمية</item>
     </plurals>
+    <string name="incognito_private_desc">لا تُحفظ عمليات البحث في السجل، وتحصل محركات البحث على جلسة منفصلة غير مسجَّل الدخول فيها تُمحى عند إيقاف وضع التخفي.</string>
 </resources>

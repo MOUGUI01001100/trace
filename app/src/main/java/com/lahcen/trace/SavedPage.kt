@@ -75,6 +75,7 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
         androidx.compose.runtime.withFrameNanos { }
         kotlinx.coroutines.delay(16)
         web = WebView(ctx).apply {
+            IncognitoWeb.apply(this)
             setBackgroundColor(surface)
             with(settings) {
                 javaScriptEnabled = true

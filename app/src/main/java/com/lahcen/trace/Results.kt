@@ -248,7 +248,7 @@ fun ResultsScreen(
     }
 
     // Better history names: once Google has answered, use its guess ("Nike Air Max 90") instead of the
-    // phone's rough label ("Shoe"). The reader is tunable OTA as texts.nameJs.
+    // phone's rough label ("Shoe").
     var named by remember(query) { mutableStateOf(false) }
     fun nameFromGoogle() {
         if (named || query !is Query.Photo) return
@@ -257,7 +257,7 @@ fun ResultsScreen(
         named = true
         uiScope.launch {
             kotlinx.coroutines.delay(1200)
-            wv.evaluateJavascript(Remote.config.text("nameJs", NAME_JS)) { raw ->
+            wv.evaluateJavascript(NAME_JS) { raw ->
                 val name = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()?.trim()?.lines()?.firstOrNull()?.trim()
                 if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) Store.setLabel(id, name)
             }

@@ -85,13 +85,14 @@ object Remote {
             u.keys().asSequence().mapNotNull { k ->
                 val e = engine(k) ?: return@mapNotNull null
                 val m = u.optJSONObject(k) ?: return@mapNotNull null
-                e to m.keys().asSequence().associateWith { m.optString(it) }.filterValues { it.isNotBlank() }
+                // Only addresses on the engine's own site are accepted, so the file can't send searches elsewhere.
+                e to m.keys().asSequence().associateWith { m.optString(it) }.filterValues { it.isNotBlank() && Safe.onHost(it, UrlParams.host(e.origin)) }
             }.toMap()
         }.orEmpty()
         val features = o.optJSONObject("features")?.let { f -> f.keys().asSequence().associateWith { f.optBoolean(it, true) } }.orEmpty()
         val banner = o.optJSONObject("banner")?.let { b ->
             val t = b.optString("text")
-            if (t.isBlank()) null else Banner(b.optString("id", t.hashCode().toString()), t, b.optString("url").ifBlank { null })
+            if (t.isBlank()) null else Banner(b.optString("id", t.hashCode().toString()), t, b.optString("url").ifBlank { null }?.takeIf(Safe::isTrusted))
         }
         return RemoteConfig(
             texts = texts,
@@ -101,8 +102,24 @@ object Remote {
             features = features,
             banner = banner,
             latestBuild = o.optInt("latestBuild", 0),
-            updateUrl = o.optString("updateUrl").ifBlank { null },
+            updateUrl = o.optString("updateUrl").ifBlank { null }?.takeIf(Safe::isTrusted),
         )
+    }
+}
+
+/**
+ * What the remote file may point to. Links it shows (update, banner, crash report) must lead to Trace's own
+ * GitHub pages, and engine addresses must stay on that engine's site, so an edited file can't send people
+ * or photos anywhere else. It carries no code: the result readers are built into the app.
+ */
+object Safe {
+    private const val REPO = "https://github.com/MOUGUI01001100/trace"
+    fun isTrusted(url: String): Boolean = url == REPO || url.startsWith("$REPO/")
+    fun onHost(url: String, host: String?): Boolean {
+        if (!url.startsWith("https://") || host == null) return false
+        val h = UrlParams.host(url) ?: return false
+        val base = host.removePrefix("www.").removePrefix("lens.")
+        return h == host || h.endsWith(".$base") || h == base
     }
 }
 

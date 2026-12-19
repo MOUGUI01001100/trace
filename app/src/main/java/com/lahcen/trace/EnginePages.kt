@@ -202,6 +202,7 @@ fun shareLink(ctx: Context, url: String) {
 
 @SuppressLint("SetJavaScriptEnabled")
 internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx).apply {
+    IncognitoWeb.apply(this)
     setBackgroundColor(Bg.toArgb())
     with(settings) {
         javaScriptEnabled = true
@@ -369,4 +370,26 @@ fun clearEngineData(ctx: Context, done: () -> Unit = {}) {
     runCatching { ctx.deleteDatabase("webview.db"); ctx.deleteDatabase("webviewCache.db") }
     val cm = CookieManager.getInstance()
     cm.removeAllCookies { cm.flush(); applySafeSearchCookies(); done() }
+}
+
+/**
+ * Real incognito: while it's on, engine pages and sites opened from them run in their own WebView profile,
+ * signed out and with their own cookies and cache. Turning incognito off erases that profile.
+ * Needs a recent Android System WebView (multi-profile); without it incognito keeps History off only.
+ */
+object IncognitoWeb {
+    private const val PROFILE = "trace-incognito"
+    val supported: Boolean
+        get() = runCatching { androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
+
+    /** Call on a new WebView before it loads anything. */
+    fun apply(wv: WebView) {
+        if (Store.incognito && supported) runCatching { androidx.webkit.WebViewCompat.setProfile(wv, PROFILE) }
+    }
+
+    /** Pages kept from before belong to the other mode, so they're closed; leaving incognito erases its profile. */
+    fun switched(turnedOff: Boolean) {
+        ResultsCache.dropAllHidden()
+        if (turnedOff && supported) runCatching { androidx.webkit.ProfileStore.getInstance().deleteProfile(PROFILE) }
+    }
 }
