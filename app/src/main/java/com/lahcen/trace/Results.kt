@@ -412,7 +412,10 @@ fun ResultsScreen(
                             val label = engineSections(e).getOrNull(i) ?: return@NativeResultsView
                             section[e] = i
                             native.remove(e) // shows "Reading…" until the section's results are in
-                            views[e]?.evaluateJavascript(sectionClickJs(label), null)
+                            val wv = views[e]
+                            // Yandex and Google: open the section's own address (reliable). Bing: tap its tab on the page.
+                            val url = sectionUrl(e, currentUrl(wv), i)
+                            if (url != null) wv?.loadUrl(url) else wv?.evaluateJavascript(sectionClickJs(label), null)
                             readNative(e, replace = true)
                         },
                     )

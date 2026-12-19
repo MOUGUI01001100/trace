@@ -299,3 +299,25 @@ fun sectionClickJs(label: String): String {
   hit.sort(function(a,b){var p=function(e){return e.tagName=='A'||e.getAttribute('role')=='tab'?0:e.tagName=='BUTTON'?1:2};return p(a)-p(b);});
   var t=hit[0];if(!t)return 'none';var c=t.closest('a,[role=tab],button,[role=button],[role=link]')||t;c.click();window.scrollTo(0,0);return 'ok';})()"""
 }
+
+/**
+ * The address of section [i] for engines whose sections are separate pages: the same search with one
+ * parameter changed (Yandex cbir_page, Google udm). Null = switch by tapping the tab on the page instead (Bing).
+ * OTA: texts.sectionParams_YANDEX = "cbir_page=|cbir_page=similar|cbir_page=sites" (empty value removes it).
+ */
+fun sectionUrl(e: Engine, current: String?, i: Int): String? {
+    val spec = Remote.config.text("sectionParams_${e.name}", when (e) {
+        Engine.YANDEX -> "cbir_page=|cbir_page=similar|cbir_page=sites"
+        Engine.GOOGLE -> "udm=|udm=48|udm=44"
+        else -> ""
+    }).split("|").getOrNull(i)?.trim() ?: return null
+    if (spec.isEmpty() && i > 0) return null
+    val url = current ?: return null
+    val key = spec.substringBefore("=").ifEmpty { return null }
+    val value = spec.substringAfter("=", "")
+    val u = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return null
+    val b = u.buildUpon().clearQuery()
+    u.queryParameterNames.filter { it != key }.forEach { n -> u.getQueryParameters(n).forEach { v -> b.appendQueryParameter(n, v) } }
+    if (value.isNotEmpty()) b.appendQueryParameter(key, value)
+    return b.build().toString()
+}
