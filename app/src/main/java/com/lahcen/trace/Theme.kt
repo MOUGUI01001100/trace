@@ -46,11 +46,18 @@ object Palette {
         get() {
             val wall = if (dark) dynamicDark else dynamicLight
             val seed = style.seed ?: return null
-            return if (useWallpaper && wall != null && !style.composer) wall else seed.scheme(dark)
+            val base = if (useWallpaper && wall != null && !style.composer) wall else seed.scheme(dark)
+            // Incognito (concept A): the whole app goes pure black.
+            return if (Store.incognito) base.copy(
+                surface = Color.Black, background = Color.Black, onSurface = Color(0xFFEDEDED), onBackground = Color(0xFFEDEDED),
+                surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A), surfaceContainer = Color(0xFF111111),
+                surfaceContainerHigh = Color(0xFF161616), surfaceContainerHighest = Color(0xFF1C1C1C),
+                outlineVariant = Color(0xFF2A2A2A),
+            ) else base
         }
 
     val dark: Boolean
-        get() = style.alwaysDark || when (mode) {
+        get() = Store.incognito || style.alwaysDark || when (mode) {
             ThemeMode.SYSTEM -> systemDark
             ThemeMode.LIGHT -> false
             ThemeMode.DARK -> true

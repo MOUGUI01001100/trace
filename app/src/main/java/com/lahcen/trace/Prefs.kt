@@ -103,7 +103,7 @@ class Prefs(ctx: Context) {
     /** Incognito: searches aren't kept in history. */
     var incognito: Boolean
         get() = sp.getBoolean("incognito", false)
-        set(value) { sp.edit().putBoolean("incognito", value).apply(); Store.incognito = value }
+        set(value) { sp.edit().putBoolean("incognito", value).apply(); if (value && !Store.incognito) Store.incognitoCount = 0; Store.incognito = value }
 
     /** The remote announcement the user already closed. */
     var dismissedBanner: String
