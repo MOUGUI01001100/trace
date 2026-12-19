@@ -107,6 +107,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     fun openResults(q: Query, fromBatch: Boolean = false, source: Query.Photo? = null, region: RectF? = null) {
         if (!fromBatch && !Batch.contains(q) && !Batch.contains(source)) Batch.clear()
         val id = Store.addHistory(q)
+        Ads.searched()
         // Name the photo on the phone ("Cat", "Cup"…) so Recent shows what was searched.
         if (q is Query.Photo) scope.launch {
             runCatching { labelImage(q.bitmap) }.getOrNull()?.firstOrNull()?.let { name ->
@@ -394,7 +395,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     query = screen.query,
                     source = screen.source,
                     region = screen.region,
-                    onClose = { pop() },
+                    // Back to home is a natural break: the rare full-screen ad may show there (never over results).
+                    onClose = { pop(); Ads.atBreak(ctx as? android.app.Activity) {} },
                     onOcr = { push(Screen.Ocr(it)) },
                     batch = if (Batch.active && (Batch.contains(screen.query) || Batch.contains(screen.source)))
                         BatchInfo(Batch.index, Batch.photos.map { it.preview }) { i -> if (!busy && i != Batch.index) batchSearchAt(i) } else null,

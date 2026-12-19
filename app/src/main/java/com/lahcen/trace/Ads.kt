@@ -1,0 +1,209 @@
+package com.lahcen.trace
+
+import android.app.Activity
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.compose.runtime.mutableStateListOf
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdLoader
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.nativead.MediaView
+import com.google.android.gms.ads.nativead.NativeAd
+import com.google.android.gms.ads.nativead.NativeAdOptions
+import com.google.android.gms.ads.nativead.NativeAdView
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
+
+/**
+ * Ads, placed so they don't get in the way:
+ *  - Native: a tile in the results grid that looks like a result, marked "Ad" (best earner, shopping intent).
+ *  - Interstitial: at most one full-screen ad when leaving results for home, after a few searches and minutes.
+ *  - Rewarded: optional — watch one video, no ads for 24 hours.
+ * Never on the circle screen, over a result page, or while a search loads. Each kind has a remote switch,
+ * and the ad unit ids can be changed in config/remote.json (texts.ad_native / ad_interstitial / ad_rewarded).
+ * The ids below are Google's public TEST ids: they show "Test Ad" and earn nothing.
+ */
+object Ads {
+    private const val TEST_NATIVE = "ca-app-pub-3940256099942544/2247696110"
+    private const val TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
+    private const val TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"
+    private fun unit(key: String, test: String) = Remote.config.text(key, test)
+
+    private var ready = false
+    private lateinit var app: Context
+
+    /** Native ads ready to place in result grids (loaded ahead, a few at a time). */
+    val natives = mutableStateListOf<NativeAd>()
+
+    private var interstitial: InterstitialAd? = null
+    private var searchesSinceAd = 0
+    private var lastFullScreen = 0L
+
+    private val robolectric get() = Build.FINGERPRINT == "robolectric"
+
+    /** No ads at all right now (24 h ad-free reward, or switched off). */
+    fun adFree(ctx: Context): Boolean =
+        System.currentTimeMillis() < ctx.getSharedPreferences("ads", Context.MODE_PRIVATE).getLong("freeUntil", 0L)
+
+    /** Ask for consent where the law needs it (EU/UK), then start the ads SDK. Call from the activity. */
+    fun start(activity: Activity) {
+        if (ready || robolectric || !Flags.ads) return
+        app = activity.applicationContext
+        runCatching {
+            val consent = UserMessagingPlatform.getConsentInformation(activity)
+            consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { _ -> if (consent.canRequestAds()) init() }
+            }, { _ -> if (consent.canRequestAds()) init() })
+            if (consent.canRequestAds()) init()
+        }
+    }
+
+    private fun init() {
+        if (ready) return
+        ready = true
+        runCatching {
+            MobileAds.initialize(app) {}
+            fillNatives(); loadInterstitial()
+        }
+    }
+
+    /** Incognito asks for non-personalised ads only. */
+    private fun request(): AdRequest {
+        val b = AdRequest.Builder()
+        if (Store.incognito) b.addNetworkExtrasBundle(com.google.ads.mediation.admob.AdMobAdapter::class.java, Bundle().apply { putString("npa", "1") })
+        return b.build()
+    }
+
+    fun fillNatives() {
+        if (!ready || !Flags.adsNative || adFree(app) || natives.size >= 3) return
+        runCatching {
+            AdLoader.Builder(app, unit("ad_native", TEST_NATIVE))
+                .forNativeAd { ad -> if (natives.size < 3) natives.add(ad) else ad.destroy() }
+                .withNativeAdOptions(NativeAdOptions.Builder().setAdChoicesPlacement(NativeAdOptions.ADCHOICES_TOP_RIGHT).build())
+                .withAdListener(object : AdListener() {})
+                .build().loadAds(request(), 3 - natives.size)
+        }
+    }
+
+    /** The native ad for slot [slot] of a results grid (the same ad stays in the same slot). */
+    fun nativeFor(slot: Int): NativeAd? = natives.getOrNull(slot % natives.size.coerceAtLeast(1)).takeIf { natives.isNotEmpty() }
+
+    private fun loadInterstitial() {
+        if (!ready || !Flags.adsInterstitial || interstitial != null) return
+        runCatching {
+            InterstitialAd.load(app, unit("ad_interstitial", TEST_INTERSTITIAL), request(), object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) { interstitial = ad }
+                override fun onAdFailedToLoad(e: LoadAdError) { interstitial = null }
+            })
+        }
+    }
+
+    /** A search finished: counts towards the next (rare) full-screen ad. */
+    fun searched() { searchesSinceAd++ }
+
+    /**
+     * Leaving results for home: a full-screen ad only after 3+ searches and 4+ minutes since the last one,
+     * and never in the first 2 minutes of using Trace. Returns right away; [then] runs when it's closed.
+     */
+    fun atBreak(activity: Activity?, then: () -> Unit) {
+        val ad = interstitial
+        val now = System.currentTimeMillis()
+        val gap = (Remote.config.text("ad_gap_minutes", "4").toLongOrNull() ?: 4L) * 60_000L
+        val every = Remote.config.text("ad_every_searches", "3").toIntOrNull() ?: 3
+        if (activity == null || ad == null || adFree(activity) || searchesSinceAd < every || now - lastFullScreen < gap || now - startedAt < 120_000L) { then(); return }
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { interstitial = null; loadInterstitial(); then() }
+            override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { interstitial = null; loadInterstitial(); then() }
+        }
+        searchesSinceAd = 0; lastFullScreen = now
+        runCatching { ad.show(activity) }.onFailure { then() }
+    }
+    private val startedAt = System.currentTimeMillis()
+
+    /** Settings → "No ads for 24 hours": one rewarded video. [done] gets true if it was watched to the end. */
+    fun watchForAdFree(activity: Activity, done: (Boolean) -> Unit) {
+        if (!ready) { done(false); return }
+        runCatching {
+            RewardedAd.load(activity, unit("ad_rewarded", TEST_REWARDED), request(), object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    var earned = false
+                    ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                        override fun onAdDismissedFullScreenContent() { done(earned) }
+                    }
+                    ad.show(activity) {
+                        earned = true
+                        activity.getSharedPreferences("ads", Context.MODE_PRIVATE).edit()
+                            .putLong("freeUntil", System.currentTimeMillis() + 24 * 3600_000L).apply()
+                        natives.forEach { it.destroy() }; natives.clear()
+                    }
+                }
+                override fun onAdFailedToLoad(e: LoadAdError) { done(false) }
+            })
+        }.onFailure { done(false) }
+    }
+
+    /**
+     * A native ad drawn like a Trace result tile: picture, title, advertiser, a small "Ad" tag and the button.
+     * Built from plain views because AdMob needs its own NativeAdView.
+     */
+    fun tileView(ctx: Context, ad: NativeAd, dark: Boolean): View {
+        val d = ctx.resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val ink = if (dark) 0xFFF2F2F2.toInt() else 0xFF1F1E1D.toInt()
+        val muted = if (dark) 0xFF9B9B9B.toInt() else 0xFF6B6860.toInt()
+        val chip = if (dark) 0xFF2B2B2B.toInt() else 0xFFE9E7E0.toInt()
+        val root = NativeAdView(ctx)
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val media = MediaView(ctx).apply {
+            setImageScaleType(ImageView.ScaleType.CENTER_CROP)
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 14 * d) }
+            }
+        }
+        col.addView(media, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(150)))
+        val headline = TextView(ctx).apply { setTextColor(ink); textSize = 14f; maxLines = 2; setPadding(px(2), px(6), px(2), 0); paint.isFakeBoldText = true }
+        col.addView(headline)
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(px(2), px(3), px(2), 0) }
+        val tag = TextView(ctx).apply {
+            text = ctx.getString(R.string.ad_label); textSize = 11f; setTextColor(ink)
+            setPadding(px(6), px(1), px(6), px(1))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 6 * d; setColor(chip) }
+        }
+        row.addView(tag)
+        val advertiser = TextView(ctx).apply { setTextColor(muted); textSize = 12f; maxLines = 1; setPadding(px(6), 0, 0, 0) }
+        row.addView(advertiser)
+        col.addView(row)
+        val cta = TextView(ctx).apply {
+            textSize = 13f; setTextColor(ink); gravity = android.view.Gravity.CENTER
+            setPadding(0, px(7), 0, px(7))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 99 * d; setColor(chip) }
+        }
+        col.addView(cta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
+        root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.mediaView = media
+        root.headlineView = headline
+        root.advertiserView = advertiser
+        root.callToActionView = cta
+        headline.text = ad.headline
+        advertiser.text = ad.advertiser ?: ad.store ?: ""
+        cta.text = ad.callToAction ?: ctx.getString(R.string.open)
+        ad.mediaContent?.let { media.mediaContent = it }
+        root.setNativeAd(ad)
+        return root
+    }
+}

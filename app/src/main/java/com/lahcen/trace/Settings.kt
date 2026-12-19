@@ -250,7 +250,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             Text(
                                 str(R.string.google_gets_its_own_upload_when) +
                                     str(R.string.and_bing_searches_that_copy_by) +
-                                    str(R.string.switch_bing_and_yandex_off_in),
+                                    str(R.string.switch_bing_and_yandex_off_in) + "\n\n" + str(R.string.ads_privacy),
                                 color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, lineHeight = 20.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                             )
                         }
@@ -267,6 +267,12 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 }
                             }
                             SwitchRow(str(R.string.haptic_feedback), str(R.string.small_vibrations_when_you_tap_and), haptic) { on -> haptic = on; prefs.haptics = on }
+                            // Optional: one short video, then no ads for a day.
+                            if (Flags.ads && Flags.adsRewarded && !Ads.adFree(ctx)) NavRow(null, str(R.string.no_ads_24h), str(R.string.no_ads_24h_sub)) {
+                                (ctx as? android.app.Activity)?.let { act ->
+                                    Ads.watchForAdFree(act) { ok -> Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), Toast.LENGTH_SHORT).show() }
+                                }
+                            }
                             NavRow(null, str(R.string.show_welcome_screens_again), null) { prefs.onboarded = false; onShowWelcome() }
                         }
                     }

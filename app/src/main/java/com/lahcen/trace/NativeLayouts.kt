@@ -213,13 +213,36 @@ private fun copyLink(ctx: android.content.Context, url: String) {
 @Composable
 private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> Unit, onFail: (NativeItem) -> Unit, badge: (NativeItem) -> String? = { null }) {
     val appeared = remember { mutableSetOf<String>() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Ad tiles sit among the results like one more result: the 5th tile, then every 12th.
+    val withAds = Flags.ads && Flags.adsNative && !Ads.adFree(ctx) && items.size >= 6
+    LaunchedEffect(withAds) { if (withAds) Ads.fillNatives() }
+    val adSlots = if (withAds && Ads.natives.isNotEmpty()) generateSequence(4) { it + 12 }.takeWhile { it < items.size }.toList() else emptyList()
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(2),
         // Room at the bottom for the floating engine switch.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 14.dp,
     ) {
-        items(items.size, key = { items[it].href + items[it].img }) { i ->
+        // Each ad tile goes right before the result whose place it takes.
+        val order = buildList<Any> {
+            var next = 0
+            items.indices.forEach { i ->
+                if (next < adSlots.size && adSlots[next] == i) { add(next); next++ }
+                add(items[i])
+            }
+        }
+        items(order.size, key = { k -> order[k].let { o -> if (o is Int) "ad_$o" else (o as NativeItem).let { it.href + it.img } } }) { k ->
+            val o = order[k]
+            if (o is Int) {
+                val ad = Ads.nativeFor(o)
+                if (ad != null) androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { c -> Ads.tileView(c, ad, dark) }, modifier = Modifier.fillMaxWidth(),
+                )
+                return@items
+            }
+            val i = items.indexOf(o as NativeItem)
             val it = items[i]
             // The first tiles fade and rise in one after another, once (not again when scrolled back to).
             val key = it.href + it.img

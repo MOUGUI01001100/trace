@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
         Palette.refresh(this)
         enableEdgeToEdge()
         handle(intent)
+        Ads.start(this)
         setContent {
             val dark = Palette.dark
             LaunchedEffect(dark) {
