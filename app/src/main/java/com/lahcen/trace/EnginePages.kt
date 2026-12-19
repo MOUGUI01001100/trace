@@ -226,7 +226,20 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
         /** Pages already reopened with SafeSearch (engine page → when). If the engine drops the setting again
          *  (e.g. a country that forces Strict), the page is let through instead of reloading forever. */
         private val safeTried = HashMap<String, Long>()
+        /** Lens searches it already sent to the whole photo (by vsrid): a later change of area (the person
+         *  moving the box on the full page) is theirs and is let through. */
+        private val wholeDone = HashSet<String>()
+        private fun wholeOnce(url: String): String? {
+            if (!Flags.googleWholePhoto) return null
+            val id = LensWhole.searchId(url) ?: return null
+            if (id in wholeDone) return null
+            val whole = LensWhole.rewrite(url)
+            wholeDone += id
+            return whole
+        }
         private fun safeOnce(url: String): String? {
+            // Google Lens: search the whole photo, not the part it picked (see LensWhole).
+            wholeOnce(url)?.let { w -> return withSafeSearch(w) ?: w }
             val safe = withSafeSearch(url) ?: return null
             // The same rewritten address asked for again means the engine stripped the setting: let it be.
             val now = System.currentTimeMillis()
@@ -513,7 +526,7 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
         val photo = first.photo
         if (first.box == null) { note("no box (photo ${first.info})"); done(false); return@launch }
         fun whole(b: android.graphics.RectF) = b.width() >= photo.width() * 0.93f && b.height() >= photo.height() * 0.93f
-        if (whole(first.box)) { note("already whole"); done(false); return@launch }
+        if (whole(first.box)) { note("already whole${if (LensWhole.isWhole(currentUrl(wv) ?: "")) " (by address)" else ""}"); done(false); return@launch }
         note("photo ${first.info}, handles ${if (first.bottomRight != null) "found" else "guessed"}")
         // Pull one corner to the photo's corner: touch the handle itself if it was found, else a point just inside
         // the box's corner (several tries). After each pull, look again: stop once that side reached the photo.

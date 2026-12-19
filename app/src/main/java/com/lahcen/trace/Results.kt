@@ -330,7 +330,10 @@ fun ResultsScreen(
                     uiScope.launch {
                         delay(600) // let Lens draw its box (expandLensBox keeps looking until it shows)
                         val wv = views[e] ?: return@launch
-                        if (!isEngineResultsUrl(currentUrl(wv))) return@launch
+                        val u = currentUrl(wv)
+                        if (!isEngineResultsUrl(u)) return@launch
+                        // Normally the address already asks for the whole photo (LensWhole), and this only checks the box
+                        // ("already whole"); the touches below are a fallback if Google ignored the address.
                         expandLensBox(wv, uiScope) { ok -> if (ok && !isFull(e)) { delay2Reread(e) } }
                     }
                 }
