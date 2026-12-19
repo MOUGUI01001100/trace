@@ -182,6 +182,8 @@ fun ResultsScreen(
     val native = cached.native
     // One choice for every tab: once you open the full page, the other engines show their full page too.
     var fullPage by remember { mutableStateOf(false) }
+    // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
+    var openItem by remember { mutableStateOf<NativeItem?>(null) }
     fun readNative(e: Engine) {
         if (!nativeOn) return
         uiScope.launch {
@@ -189,7 +191,10 @@ fun ResultsScreen(
             for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
-                extractNative(wv) { list -> if (list.size >= (native[e]?.size ?: 0)) native[e] = list }
+                // Only read the engine's own results page — never a site opened from it (that replaced the
+                // results with the site's products and scrolled the site up and down).
+                if (!isEngineResultsUrl(currentUrl(wv))) return@launch
+                extractNative(wv) { list -> if (isEngineResultsUrl(currentUrl(wv)) && list.size >= (native[e]?.size ?: 0)) native[e] = list }
             }
         }
     }
@@ -271,7 +276,8 @@ fun ResultsScreen(
     // Native results: Back on a full page goes back inside it, then returns to Trace's own list.
     BackHandler(enabled = nativeOn && fullPage) {
         val wv = views[engine]
-        if (wv != null && canGoBackSafely(wv) && wv.copyBackForwardList().currentIndex > 1) wv.goBack() else fullPage = false
+        if (wv != null && !isEngineResultsUrl(currentUrl(wv)) && canGoBackSafely(wv)) wv.goBack() // a site opened from the page: back to the results
+        else fullPage = false
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -383,11 +389,17 @@ fun ResultsScreen(
                     NativeResultsView(
                         e, native[e], ua,
                         onOpenFull = { fullPage = true },
-                        onOpenItem = { item -> fullPage = true; views[e]?.loadUrl(item.href) },
+                        onOpenItem = { item -> openItem = item },
                     )
                 }
             }
         }
+    }
+    openItem?.let { item ->
+        SavedPageScreen(
+            Favorite("", System.currentTimeMillis(), item.site.ifBlank { item.title.take(40) }, item.href, engine.title, "", null),
+            onBack = { openItem = null }, onSearchAgain = null,
+        )
     }
     }
 
@@ -708,4 +720,10 @@ private class SwipeWatcher(ctx: Context, private val wv: WebView, private val on
             }
         }
     }
+}
+
+/** True on an engine's own pages (Google, Bing, Yandex), false on sites opened from the results. */
+fun isEngineResultsUrl(url: String?): Boolean {
+    val host = runCatching { android.net.Uri.parse(url ?: return false).host }.getOrNull()?.lowercase() ?: return false
+    return listOf("google.", "bing.com", "yandex.", "ya.ru").any { host.contains(it) }
 }
