@@ -176,9 +176,8 @@ fun NativeResultsView(
     // V2 filters: All · Shopping (has a price) · Sites (pages on other websites).
     // Concept 1: the engine's own sections as chips (Google: All · Exact matches · Visual matches…),
     // then Shopping, which keeps only results with a price.
-    var shopping by androidx.compose.runtime.remember(engine) { mutableStateOf(false) }
     val loaded = list?.filter { failed[it.img] != true }
-    val shown = loaded?.filter { !shopping || it.price.isNotBlank() }
+    val shown = loaded
     Box(Modifier.fillMaxSize().background(cs.surface)) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -202,17 +201,12 @@ fun NativeResultsView(
                     ) { Text("Open full page", color = cs.onSurface, fontSize = 14.sp) }
                 }
             }
-            if (sections.isNotEmpty() || !loaded.isNullOrEmpty()) item(span = { GridItemSpan(2) }) {
-                val shops = loaded?.count { it.price.isNotBlank() } ?: 0
+            if (sections.isNotEmpty()) item(span = { GridItemSpan(2) }) {
                 Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sections.forEachIndexed { i, label ->
                         AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
                     }
-                    AppChip(selected = shopping, onClick = { haptics.tick(); shopping = !shopping }, label = "Shopping" + if (shops > 0) " · $shops" else "")
                 }
-            }
-            if (shown != null && shown.isEmpty() && !loaded.isNullOrEmpty()) item(span = { GridItemSpan(2) }) {
-                EmptyState("No prices found", "Turn off Shopping, or open the full page.", LineIcons.Search, fill = false)
             }
             if (shown != null) items(shown, key = { it.href }) { it ->
                 Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${it.site}") { haptics.tap(); onOpenItem(it) }) {
