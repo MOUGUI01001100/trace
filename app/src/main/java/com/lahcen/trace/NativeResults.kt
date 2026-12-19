@@ -1,4 +1,6 @@
 package com.lahcen.trace
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.setValue
 
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -162,16 +164,21 @@ private suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCach
  * pictures with their title and site. Tapping one opens that page (in the engine's page view).
  */
 @Composable
-fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpenFull: () -> Unit, onOpenItem: (NativeItem) -> Unit) {
+fun NativeResultsView(
+    engine: Engine, list: List<NativeItem>?, ua: String, onOpenFull: () -> Unit, onOpenItem: (NativeItem) -> Unit,
+    sections: List<String> = emptyList(), section: Int = 0, onSection: (Int) -> Unit = {},
+) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
     // Results whose picture can't be loaded are left out, so the grid has no empty grey tiles.
     val failed = androidx.compose.runtime.remember(list) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     // V2 filters: All · Shopping (has a price) · Sites (pages on other websites).
-    var filter by androidx.compose.runtime.remember(engine) { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Concept 1: the engine's own sections as chips (Google: All · Exact matches · Visual matches…),
+    // then Shopping, which keeps only results with a price.
+    var shopping by androidx.compose.runtime.remember(engine) { mutableStateOf(false) }
     val loaded = list?.filter { failed[it.img] != true }
-    val shown = loaded?.filter { when (filter) { 1 -> it.price.isNotBlank(); 2 -> it.site.isNotBlank(); else -> true } }
+    val shown = loaded?.filter { !shopping || it.price.isNotBlank() }
     Box(Modifier.fillMaxSize().background(cs.surface)) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -195,16 +202,17 @@ fun NativeResultsView(engine: Engine, list: List<NativeItem>?, ua: String, onOpe
                     ) { Text("Open full page", color = cs.onSurface, fontSize = 14.sp) }
                 }
             }
-            if (!loaded.isNullOrEmpty()) item(span = { GridItemSpan(2) }) {
-                val shops = loaded.count { it.price.isNotBlank() }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Shopping" + if (shops > 0) " · $shops" else "", "Sites").forEachIndexed { i, label ->
-                        AppChip(selected = filter == i, onClick = { if (filter != i) { haptics.tick(); filter = i } }, label = label)
+            if (sections.isNotEmpty() || !loaded.isNullOrEmpty()) item(span = { GridItemSpan(2) }) {
+                val shops = loaded?.count { it.price.isNotBlank() } ?: 0
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sections.forEachIndexed { i, label ->
+                        AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
                     }
+                    AppChip(selected = shopping, onClick = { haptics.tick(); shopping = !shopping }, label = "Shopping" + if (shops > 0) " · $shops" else "")
                 }
             }
             if (shown != null && shown.isEmpty() && !loaded.isNullOrEmpty()) item(span = { GridItemSpan(2) }) {
-                EmptyState(if (filter == 1) "No prices found" else "No other sites", "Try All, or open the full page.", if (filter == 1) LineIcons.Search else LineIcons.Link, fill = false)
+                EmptyState("No prices found", "Turn off Shopping, or open the full page.", LineIcons.Search, fill = false)
             }
             if (shown != null) items(shown, key = { it.href }) { it ->
                 Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${it.site}") { haptics.tap(); onOpenItem(it) }) {
@@ -274,4 +282,26 @@ fun shareResults(ctx: android.content.Context, photo: ImageBitmap, items: List<N
             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ctx.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+}
+
+/**
+ * Each engine's own sections, as they're named on its page. Tapping one clicks that tab on the page and the list
+ * is read again. Changeable over the air: texts.sections_GOOGLE = "All|Exact matches|Visual matches", etc.
+ */
+fun engineSections(e: Engine): List<String> = Remote.config.text("sections_${e.name}", when (e) {
+    Engine.GOOGLE -> "All|Exact matches|Visual matches"
+    Engine.BING -> "Overview|Visual matches|Pages with this image"
+    Engine.YANDEX -> "Search|Similar images|Sites"
+    else -> ""
+}).split("|").map { it.trim() }.filter { it.isNotEmpty() }
+
+/** Clicks the tab whose text is [label] on the engine's page (links, tabs and buttons first), and lets lazy pictures load again. */
+fun sectionClickJs(label: String): String {
+    val l = org.json.JSONObject.quote(label.lowercase())
+    return """(function(){var want=$l;window.__traceScrolled=0;
+  var els=[].slice.call(document.querySelectorAll('a,[role=tab],[role=link],button,[role=button],span,div'));
+  function txt(e){return (e.innerText||e.textContent||'').replace(/\s+/g,' ').trim().toLowerCase();}
+  var hit=els.filter(function(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&txt(e)==want;});
+  hit.sort(function(a,b){var p=function(e){return e.tagName=='A'||e.getAttribute('role')=='tab'?0:e.tagName=='BUTTON'?1:2};return p(a)-p(b);});
+  var t=hit[0];if(!t)return 'none';var c=t.closest('a,[role=tab],button,[role=button],[role=link]')||t;c.click();window.scrollTo(0,0);return 'ok';})()"""
 }

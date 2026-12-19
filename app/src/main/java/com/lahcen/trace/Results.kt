@@ -184,9 +184,19 @@ fun ResultsScreen(
     var fullPage by remember { mutableStateOf(false) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
-    fun readNative(e: Engine) {
+    // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
+    val section = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Int>() }
+    fun readNative(e: Engine, replace: Boolean = false) {
         if (!nativeOn) return
         uiScope.launch {
+            // After switching section, wait for the page to change, then take each read as it comes.
+            if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
+                delay(wait)
+                val wv = views[e] ?: return@launch
+                if (!isEngineResultsUrl(currentUrl(wv))) return@launch
+                extractNative(wv) { list -> if (list.isNotEmpty() || wait == 2000L) native[e] = list }
+            }
+            if (replace) return@launch
             // Read twice: once the page is up, and again after its pictures have loaded in.
             for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
@@ -397,6 +407,14 @@ fun ResultsScreen(
                         e, native[e], ua,
                         onOpenFull = { fullPage = true },
                         onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
+                        sections = remember(e) { engineSections(e) }, section = section[e] ?: 0,
+                        onSection = { i ->
+                            val label = engineSections(e).getOrNull(i) ?: return@NativeResultsView
+                            section[e] = i
+                            native.remove(e) // shows "Reading…" until the section's results are in
+                            views[e]?.evaluateJavascript(sectionClickJs(label), null)
+                            readNative(e, replace = true)
+                        },
                     )
                 }
             }

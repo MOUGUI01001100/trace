@@ -66,6 +66,11 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putBoolean("wallpaper", value).apply()
 
     /** Glass styles: which "+" menu design (0–11). */
+    /** How the home "+" menu opens (PlusStyles.names). */
+    var plusStyle: Int
+        get() = sp.getInt("plusStyle", 0)
+        set(value) { sp.edit().putInt("plusStyle", value).apply(); Palette.plusStyle = value }
+
     var plusMenu: Int
         get() = sp.getInt("plusMenu", 0)
         set(value) = sp.edit().putInt("plusMenu", value).apply()

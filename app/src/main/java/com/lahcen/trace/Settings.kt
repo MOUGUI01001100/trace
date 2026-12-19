@@ -133,6 +133,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 Text("Color mode", color = cs.onSurface, fontSize = 17.sp, modifier = Modifier.weight(1f))
                                 ThemeMode.entries.forEach { m -> ModeTile(m, Palette.mode == m) { Palette.mode = m; prefs.themeMode = m } }
                             }
+                            ChoiceRow("+ menu animation", PlusStyles.names, Palette.plusStyle) { i -> prefs.plusStyle = i }
                             ChoiceRow("Translate pages into", TranslateLang.entries.map { it.label }, TranslateLang.entries.indexOf(lang)) { i ->
                                 val l = TranslateLang.entries[i]; lang = l; prefs.translateLang = l
                             }

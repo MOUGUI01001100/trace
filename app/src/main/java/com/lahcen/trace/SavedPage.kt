@@ -1,4 +1,9 @@
 package com.lahcen.trace
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -54,10 +59,19 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     val haptics = rememberHaptics()
     var progress by remember { mutableIntStateOf(0) }
     var looksEmpty by remember { mutableStateOf(false) }
+    // Concept 2: a shimmering page shape until the site draws its first content.
+    var drawing by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val web = remember {
-        WebView(ctx).apply {
-            setBackgroundColor(cs.surface.toArgb())
+    val surface = cs.surface.toArgb()
+    // The WebView is made one frame after the screen appears, so the top bar and the skeleton show at once
+    // (making a WebView takes a moment; before, the whole screen stayed black meanwhile).
+    var web by remember { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        kotlinx.coroutines.delay(16)
+        web = WebView(ctx).apply {
+            setBackgroundColor(surface)
             with(settings) {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -75,8 +89,17 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { drawing = false; failed = null }
+                override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (request.isForMainFrame) failed = "Check your connection and try again."
+                }
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                    if (request.isForMainFrame && response.statusCode >= 400) failed = "The site answered with an error (${response.statusCode})."
+                }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
+                    drawing = true
                     scope.launch {
                         kotlinx.coroutines.delay(2500)
                         view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
@@ -86,19 +109,38 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             loadUrl(fav.url)
         }
     }
-    BackHandler { if (web.canGoBack()) web.goBack() else onBack() }
-    Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
+    // Never leave the skeleton up forever on a slow site.
+    LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
+    DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
+    BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() }
+    Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
         ScreenBar(fav.title, onBack) {
-            if (onSearchAgain != null) AppIconButton(onClick = { haptics.tap(); onSearchAgain() }) {
-                Icon(LineIcons.Refresh, "Search again", tint = cs.onSurface)
-            }
-            AppIconButton(onClick = { haptics.tap(); openInBrowser(ctx, web.url ?: fav.url) }) {
-                Icon(LineIcons.Link, "Open in browser", tint = cs.onSurface)
-            }
+            if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, "Search again", { onSearchAgain() }, Modifier.padding(end = 8.dp))
+            RoundIconButton(LineIcons.Link, "Open in browser", { openInBrowser(ctx, web?.url ?: fav.url) })
         }
-        if (progress in 1..99) WavyProgress(progress / 100f, Modifier.fillMaxWidth())
+        // Thin white line while loading, like the results page.
+        Box(Modifier.fillMaxWidth().height(2.dp)) {
+            if (progress in 0..99 && failed == null) Box(
+                Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(cs.onSurface),
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+            web?.let { w -> AndroidView(factory = { w }, modifier = Modifier.fillMaxSize()) }
+            androidx.compose.animation.AnimatedVisibility(
+                !drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250)),
+            ) { PageSkeleton() }
+            failed?.let { why ->
+                Column(
+                    Modifier.fillMaxSize().background(cs.surface).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    EmptyState("This page didn't open", why, LineIcons.Link, fill = false)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ClaudeButton("Open in browser", { haptics.tap(); openInBrowser(ctx, web?.url ?: fav.url) }, Modifier.weight(1f), true, null, false)
+                        ClaudeButton("Try again", { haptics.tap(); failed = null; drawing = false; web?.reload() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                    }
+                }
+            }
             if (looksEmpty && onSearchAgain != null) Column(
                 Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp)).background(if (Palette.dark) Color(0xFF262626) else DialogBg)
@@ -112,6 +154,37 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
                     ClaudeButton("Search again", { haptics.success(); onSearchAgain() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
                 }
             }
+        }
+    }
+}
+
+/** Concept 2: the shape of a page (title, big picture, lines, two cards) with a soft shimmer moving across. */
+@Composable
+fun PageSkeleton() {
+    val cs = MaterialTheme.colorScheme
+    val dark = Palette.dark
+    val base = if (dark) Color(0xFF1F1F1F) else Color(0xFFECEAE4)
+    val shine = if (dark) Color(0xFF2E2E2E) else Color(0xFFF7F6F2)
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
+    val x by t.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
+    @Composable
+    fun Block(m: Modifier) = Box(m.clip(RoundedCornerShape(12.dp)).drawBehind {
+        val w = size.width
+        drawRect(androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(base, shine, base),
+            start = androidx.compose.ui.geometry.Offset(w * x - w * 0.6f, 0f),
+            end = androidx.compose.ui.geometry.Offset(w * x, size.height),
+        ))
+    })
+    Column(Modifier.fillMaxSize().background(cs.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Block(Modifier.fillMaxWidth(0.6f).height(28.dp))
+        Block(Modifier.fillMaxWidth().height(220.dp))
+        Block(Modifier.fillMaxWidth(0.92f).height(14.dp))
+        Block(Modifier.fillMaxWidth(0.78f).height(14.dp))
+        Block(Modifier.fillMaxWidth(0.5f).height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Block(Modifier.weight(1f).height(110.dp))
+            Block(Modifier.weight(1f).height(110.dp))
         }
     }
 }
