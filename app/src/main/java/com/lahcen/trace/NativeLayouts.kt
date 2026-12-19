@@ -138,9 +138,9 @@ fun NativeResultsView(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
             if (list == null) ReadingSkeleton()
-            if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail) { r ->
+            if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail, badge = { r ->
                 if (sameness != null && (sameness[r.img] ?: 99) <= ImageHash.SAME) str(R.string.exact_copy) else null
-            }
+            })
             }
             // Nothing could be read: say what to do instead of a dead end.
             if (all != null && all.isEmpty()) Column(
