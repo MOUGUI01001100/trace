@@ -15,7 +15,14 @@ object Merge {
         return host + UrlParams.path(href).trimEnd('/').lowercase()
     }
 
-    fun merge(lists: List<Pair<String, List<NativeItem>>>): List<Merged> {
+    /** A link straight to a picture file (…/photo.jpg) rather than a web page: tapping it would open only the image. */
+    fun isPicture(href: String): Boolean =
+        UrlParams.path(href).lowercase().let { p -> listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".heic").any { p.endsWith(it) } }
+
+    /** "All" lists web pages only: results that are just a picture file are left out (they stay on the engine's page). */
+    fun merge(lists: List<Pair<String, List<NativeItem>>>): List<Merged> = mergeAll(lists.map { (e, l) -> e to l.filterNot { isPicture(it.href) } })
+
+    private fun mergeAll(lists: List<Pair<String, List<NativeItem>>>): List<Merged> {
         val order = LinkedHashMap<String, Pair<NativeItem, MutableList<String>>>()
         val firstSeen = HashMap<String, Int>()
         val longest = lists.maxOfOrNull { it.second.size } ?: 0
