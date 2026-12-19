@@ -647,14 +647,39 @@ private fun shortTime(ctx: android.content.Context, t: Long): String =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ComposerMoreSheet(s: HomeState, act: HomeActions, ui: HomeUi, onDismiss: () -> Unit) {
-    // Claude's "+" menu: a small card that pops up from the + button (no bottom sheet).
-    val clip = s.clip
-    ClaudePlusMenu(true, onDismiss, listOf(
-        listOfNotNull(clip?.let { MenuEntry(if (it is ClipOffer.Image) "Copied image" else "Copied image link", LineIcons.Photo) { act.clipSearch() } }),
-        listOf(
-            MenuEntry("Screenshot", LineIcons.Screenshot) { act.screenshot() },
-            MenuEntry("Frame from a video", LineIcons.Video) { act.video() },
-        ),
-        listOf(MenuEntry("Image link", LineIcons.Link) { ui.askLink() }),
-    ), fromEnd = true, lift = 84.dp)
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    fun go(a: () -> Unit) { haptics.tap(); onDismiss(); a() }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = cs.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 24.dp)) {
+            Text("Search with", color = cs.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, bottom = 10.dp))
+            val clip = s.clip
+            if (clip != null) SourceRow(if (clip is ClipOffer.Image) LineIcons.Photo else LineIcons.Link,
+                if (clip is ClipOffer.Image) "Copied image" else "Copied image link", "On your clipboard now", highlight = true) { go(act.clipSearch) }
+            SourceRow(LineIcons.Screenshot, "Screenshot", "Opens your newest screenshots") { go(act.screenshot) }
+            SourceRow(LineIcons.Video, "Frame from a video", "Pick the exact moment") { go(act.video) }
+            SourceRow(LineIcons.Link, "Image link", "Paste the address of a picture") { go(ui.askLink) }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(icon: ImageVector, title: String, sub: String, highlight: Boolean = false, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp))
+            .background(if (highlight) cs.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClickLabel = title, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (highlight) cs.primary.copy(alpha = 0.2f) else cs.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = if (highlight) cs.primary else cs.onSurface, modifier = Modifier.size(21.dp)) }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, color = cs.onSurface, fontSize = 16.sp)
+            Text(sub, color = cs.onSurfaceVariant, fontSize = 13.sp)
+        }
+        Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant)
+    }
 }
