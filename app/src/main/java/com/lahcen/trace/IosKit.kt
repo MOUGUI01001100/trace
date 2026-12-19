@@ -120,8 +120,6 @@ val Ellipsis: ImageVector by lazy {
         }
     }.build()
 }
-val MoreIcon: ImageVector get() = if (IsIos) Ellipsis else LineIcons.More
-
 /** iOS press feedback: no ripple; the thing dims (or a row greys) while the finger is down. */
 @Composable
 fun Modifier.iosClick(enabled: Boolean = true, highlight: Boolean = false, label: String? = null, onClick: () -> Unit): Modifier {

@@ -1,4 +1,19 @@
 package com.lahcen.trace
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
 
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
@@ -38,6 +53,8 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     var progress by remember { mutableIntStateOf(0) }
+    var looksEmpty by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val web = remember {
         WebView(ctx).apply {
             setBackgroundColor(cs.surface.toArgb())
@@ -58,6 +75,13 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.scheme != "http" && request.url.scheme != "https"
+                // Engines forget old searches: if the page came back (almost) empty, offer to search again.
+                override fun onPageFinished(view: WebView, url: String?) {
+                    scope.launch {
+                        kotlinx.coroutines.delay(2500)
+                        view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
+                    }
+                }
             }
             loadUrl(fav.url)
         }
@@ -75,6 +99,26 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
         if (progress in 1..99) WavyProgress(progress / 100f, Modifier.fillMaxWidth())
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+            if (looksEmpty && onSearchAgain != null) Column(
+                Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp)).background(if (Palette.dark) Color(0xFF262626) else DialogBg)
+                    .border(1.dp, if (Palette.dark) Color(0xFF393939) else cs.outlineVariant, RoundedCornerShape(24.dp))
+                    .padding(20.dp),
+            ) {
+                Text("This search has expired", color = cs.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text("${fav.engine} no longer keeps this page. Run the same photo again to get fresh results.", color = cs.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ClaudeButton("Not now", { haptics.tap(); looksEmpty = false }, Modifier.weight(1f), true, null, false)
+                    ClaudeButton("Search again", { haptics.success(); onSearchAgain() }, Modifier.weight(1f), true, LineIcons.Refresh, true)
+                }
+            }
         }
     }
 }
+
+/** "empty" when a page has almost no pictures and almost no words (an expired search). */
+private const val EMPTY_JS = """(function(){
+  var imgs=[].slice.call(document.images).filter(function(i){return i.naturalWidth>60&&i.naturalHeight>60}).length;
+  var words=(document.body&&document.body.innerText||'').trim().length;
+  return (imgs<3&&words<400)?'empty':'ok';
+})()"""

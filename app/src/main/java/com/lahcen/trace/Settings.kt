@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import android.widget.Toast
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
@@ -59,6 +60,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var order by remember { mutableStateOf(prefs.order) }
+    var appLock by remember { mutableStateOf(prefs.appLock) }
     var hidden by remember { mutableStateOf(prefs.hidden) }
     var first by remember { mutableStateOf(prefs.defaultEngine) }
     var lang by remember { mutableStateOf(prefs.translateLang) }
@@ -131,6 +133,14 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
 
             Section("Privacy")
             Group {
+                SwitchRow("Lock Trace", "Ask for fingerprint, face or screen lock when it opens", appLock) { on ->
+                    haptics.tick()
+                    if (on && !canLock(ctx)) Toast.makeText(ctx, "Set up a screen lock on your phone first", Toast.LENGTH_SHORT).show()
+                    else { appLock = on; prefs.appLock = on }
+                }
+                GroupLine()
+                SwitchRow("Incognito", "Don't keep searches in history (the ghost at the top of home)", Store.incognito) { on -> haptics.tick(); prefs.incognito = on }
+                GroupLine()
                 Text(
                     "Before any upload, Trace redraws your photo as a new image. Location, camera model, " +
                         "date and all other hidden file details are left behind, so only the pixels are sent.",
@@ -198,3 +208,26 @@ private fun Section(title: String) {
 }
 
 /** A small picture of each style, drawn from its own colours, font and shapes. */
+
+/** True when the phone has a fingerprint, face or screen lock that can unlock Trace. */
+fun canLock(ctx: android.content.Context): Boolean = runCatching {
+    val bm = ctx.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+    bm.canAuthenticate(
+        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+    ) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+}.getOrDefault(false)
+
+/** Shown while Trace is locked: nothing of your searches, one Unlock button. */
+@Composable
+fun LockScreen(onUnlock: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    Column(
+        Modifier.fillMaxSize().background(cs.surface).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        EmptyState("Trace is locked", "Unlock with your fingerprint, face or screen lock.", LineIcons.Lock, fill = false)
+        ClaudeButton("Unlock", { haptics.tap(); onUnlock() }, Modifier.fillMaxWidth(0.6f), true, LineIcons.Lock, true)
+    }
+}

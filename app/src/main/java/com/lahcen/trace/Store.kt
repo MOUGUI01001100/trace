@@ -53,7 +53,11 @@ object Store {
     // ---- History ----
 
     /** Records [q] and returns the new entry's id. */
+    /** Incognito mode (mirrors Prefs.incognito): nothing is written to history. */
+    var incognito by androidx.compose.runtime.mutableStateOf(false)
+
     fun addHistory(q: Query): String {
+        if (incognito) return "incognito-" + UUID.randomUUID()
         val id = UUID.randomUUID().toString()
         val item = when (q) {
             is Query.Photo -> {

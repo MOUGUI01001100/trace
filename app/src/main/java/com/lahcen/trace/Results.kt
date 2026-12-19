@@ -312,6 +312,10 @@ fun ResultsScreen(
                             }
                             add(MenuEntry("Open in browser", LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
                             add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
+                            add(MenuEntry("Share results", LineIcons.Share) {
+                                val items = native[engine].orEmpty()
+                                withBrowserLink { link -> shareResults(ctx, photoQ.bitmap, items, link, engine.title) }
+                            })
                             add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
                         } else {
                             add(MenuEntry("Open in browser", LineIcons.Link) { withPage { openInBrowser(ctx, it) } })

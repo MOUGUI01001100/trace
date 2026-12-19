@@ -88,16 +88,6 @@ val ButtonShape: Shape
 fun smallShape(max: Int = 14): Shape =
     Palette.style.cardRadius.let { if (it == 0) RectangleShape else RoundedCornerShape(minOf(it, max).dp) }
 
-/** Dashed outline (Scrapbook buttons, Terminal boxes). */
-fun Modifier.dashedBorder(color: Color, radius: Dp = 0.dp, width: Dp = 1.dp): Modifier = drawBehind {
-    val r = radius.toPx()
-    drawRoundRect(
-        color = color,
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-        style = Stroke(width = width.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
-    )
-}
-
 /** Soft colour glows behind iOS glass. Draw once behind a screen. */
 @Composable
 fun BoxScope.StyleGlows() {

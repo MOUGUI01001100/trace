@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
         Store.init(this)
         Remote.load(this)
         Prefs(this).applyNewDefaults()
+        Store.incognito = Prefs(this).incognito
+        locked.value = Prefs(this).appLock
         Palette.load(Prefs(this))
         Palette.refresh(this)
         enableEdgeToEdge()
@@ -142,12 +144,43 @@ class MainActivity : ComponentActivity() {
                     extraSmall = sh(4), small = sh(8), medium = sh(12), large = sh(16), extraLarge = sh(28),
                 )
             }
-            MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) { TraceApp(shared, clip) }
+            MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
+                if (locked.value) LockScreen(onUnlock = ::unlock) else TraceApp(shared, clip)
+            }
         }
+    }
+
+    // ---- App lock: fingerprint / face / screen lock, asked when Trace opens or comes back after a minute ----
+    private val locked = mutableStateOf(false)
+    private var leftAt = 0L
+    private var asking = false
+
+    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis() }
+
+    override fun onStart() {
+        super.onStart()
+        if (Prefs(this).appLock && leftAt > 0 && System.currentTimeMillis() - leftAt > 60_000) locked.value = true
+    }
+
+    fun unlock() {
+        if (asking) return
+        if (!canLock(this)) { locked.value = false; return } // the lock was removed from the phone: don't trap the user
+        asking = true
+        val auth = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        runCatching {
+            android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Unlock Trace").setAllowedAuthenticators(auth).build()
+                .authenticate(android.os.CancellationSignal(), mainExecutor, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) { asking = false; locked.value = false }
+                    override fun onAuthenticationError(code: Int, msg: CharSequence) { asking = false }
+                })
+        }.onFailure { asking = false; locked.value = false }
     }
 
     override fun onResume() {
         super.onResume()
+        if (locked.value) window.decorView.post { unlock() }
         lifecycleScope.launch {
             Remote.refresh(this@MainActivity)
             // The remote default style applies right away to anyone who hasn't picked a style.

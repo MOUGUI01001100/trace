@@ -81,7 +81,6 @@ object Palette {
     }
 
     fun load(prefs: Prefs) {
-        DockStyles.current = prefs.dockStyle.takeIf { it in DockStyles.names.indices } ?: DockStyles.DEFAULT
         mode = prefs.themeMode
         useWallpaper = prefs.wallpaperColors
         style = prefs.appStyle
@@ -125,7 +124,3 @@ fun rememberHaptics(): Haptics {
     val view = LocalView.current
     return remember(view) { Haptics(view) }
 }
-
-/** Trace's own colour, taken from the app icon (periwinkle lens): bright on dark, deeper on light. */
-val TraceTintDark = Color(0xFF9DB8FF)
-val TraceTintLight = Color(0xFF3A5FD9)

@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+import androidx.compose.ui.graphics.Color
+import android.widget.Toast
 
 import androidx.compose.foundation.combinedClickable
 
@@ -154,7 +156,20 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // (features.newSearchButton = true in config/remote.json brings it back). The spacer keeps the title centred.
                 if (Remote.config.feature("newSearchButton", false)) IconButton(onClick = { haptics.tap(); act.clear() }, enabled = s.query != null) {
                     Icon(LineIcons.Plus, "New search", tint = if (s.query != null) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f))
-                } else Spacer(Modifier.width(48.dp))
+                } else {
+                    // Incognito, as in Claude: the ghost turns it on; while on, searches skip history.
+                    val ctx2 = LocalContext.current
+                    val on = Store.incognito
+                    IconButton(onClick = {
+                        haptics.tick(); Prefs(ctx2).incognito = !on
+                        Toast.makeText(ctx2, if (!on) "Incognito on — searches won't be kept" else "Incognito off", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(if (on) cs.onSurface else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(LineIcons.Incognito, if (on) "Turn off incognito" else "Incognito", tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(22.dp)) }
+                    }
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
@@ -164,9 +179,8 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 else if (Finder.open) ComposerViewfinder(act)
                 // One home bar for everyone (the picker in Settings was removed).
                 else TraceDock(
-                    DockStyles.DEFAULT,
                     onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
-                    onMore = { haptics.tap(); sheet = true }, onLink = { haptics.success(); act.link(it) },
+                    onMore = { haptics.tap(); sheet = true },
                 )
             }
         }

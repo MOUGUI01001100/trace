@@ -105,6 +105,8 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val line = if (cs.surface.luminance() < 0.5f) Color(0xFF393939) else cs.outlineVariant
+    // Ask Google Play to download the cut-out model now, so "Plain background" works on the first tap.
+    LaunchedEffect(Unit) { prefetchCutOut(ctx) }
 
     // The edit steps; the picture shown is rebuilt from the original each time, so Reset is exact.
     var turns by remember { mutableIntStateOf(0) }
@@ -384,6 +386,21 @@ private fun autoEnhance(src: Bitmap): Bitmap {
 }
 
 /** The main object cut out onto a white background (Google's on-phone subject segmentation), or null. */
+/** Download the subject-segmentation module in the background (once; harmless if it's already there). */
+private var cutOutRequested = false
+fun prefetchCutOut(ctx: android.content.Context) {
+    if (cutOutRequested) return
+    cutOutRequested = true
+    runCatching {
+        val seg = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
+            com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundBitmap().build(),
+        )
+        com.google.android.gms.common.moduleinstall.ModuleInstall.getClient(ctx).installModules(
+            com.google.android.gms.common.moduleinstall.ModuleInstallRequest.newBuilder().addApi(seg).build(),
+        ).addOnFailureListener { cutOutRequested = false }
+    }.onFailure { cutOutRequested = false }
+}
+
 private suspend fun cutOut(src: Bitmap): Bitmap? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     runCatching {
         val seg = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(

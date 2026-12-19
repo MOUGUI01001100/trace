@@ -76,11 +76,6 @@ class Prefs(ctx: Context) {
         set(value) = sp.edit().putBoolean("pressSlide", value).apply()
 
     /** Glass look: 0 Clear, 1 Default, 2 Tinted (more opaque, larger menu text). */
-    /** Home bottom bar design (see DockStyles). -1 = not chosen (use the default). */
-    var dockStyle: Int
-        get() = sp.getInt("dockStyle", -1)
-        set(value) = sp.edit().putInt("dockStyle", value).apply()
-
     var glassLook: Int
         get() = sp.getInt("glassLook", 1)
         set(value) = sp.edit().putInt("glassLook", value).apply()
@@ -94,6 +89,16 @@ class Prefs(ctx: Context) {
     var nativeResults: Boolean
         get() = sp.getBoolean("nativeResults", false)
         set(value) = sp.edit().putBoolean("nativeResults", value).apply()
+
+    /** Ask for fingerprint, face or screen lock when Trace opens. */
+    var appLock: Boolean
+        get() = sp.getBoolean("appLock", false)
+        set(value) = sp.edit().putBoolean("appLock", value).apply()
+
+    /** Incognito: searches aren't kept in history. */
+    var incognito: Boolean
+        get() = sp.getBoolean("incognito", false)
+        set(value) { sp.edit().putBoolean("incognito", value).apply(); Store.incognito = value }
 
     /** The remote announcement the user already closed. */
     var dismissedBanner: String
