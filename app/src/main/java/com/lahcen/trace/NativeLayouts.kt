@@ -316,21 +316,35 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
 }
 
 
-/** The "All" list: every engine's results in one grid, each page once; a badge shows which engines found it. */
+/**
+ * The "All" list: every engine's results in one grid, each page once; a badge shows which engines found it.
+ * When the results were compared with your photo, [merged] comes sorted by likeness and only the first
+ * [closeCount] (the close matches) show, with a switch to show every result.
+ */
 @Composable
-fun MergedResultsView(merged: List<Merged>, stillReading: Boolean, ua: String, onOpenItem: (NativeItem) -> Unit) {
+fun MergedResultsView(merged: List<Merged>, stillReading: Boolean, ua: String, closeCount: Int = merged.size, comparing: Boolean = false, onOpenItem: (NativeItem) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val failed = remember(merged) { mutableStateMapOf<String, Boolean>() }
-    val shown = merged.filter { failed[it.item.img] != true }
+    var everything by remember { mutableStateOf(false) }
+    val limited = closeCount < merged.size && !everything
+    val shown = (if (limited) merged.take(closeCount) else merged).filter { failed[it.item.img] != true }
     val byItem = remember(merged) { merged.associateBy({ it.item }, { it.engines }) }
     var preview by remember { mutableStateOf<NativeItem?>(null) }
     preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
     Column(Modifier.fillMaxSize().background(cs.surface)) {
-        Text(
-            if (shown.isEmpty() && stillReading) str(R.string.reading_all_engines)
-            else plural(R.plurals.merged_results, shown.size),
-            color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    shown.isEmpty() && stillReading -> str(R.string.reading_all_engines)
+                    limited -> str(R.string.x_close_matches, shown.size)
+                    else -> plural(R.plurals.merged_results, shown.size)
+                } + if (comparing && shown.isNotEmpty()) " · " + str(R.string.comparing_with_your_photo) else "",
+                color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+            )
+            if (closeCount < merged.size) androidx.compose.material3.TextButton(onClick = { everything = !everything }) {
+                Text(if (everything) str(R.string.close_matches_only) else str(R.string.show_all_x, merged.size), fontSize = TextSize.Subhead)
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
                 if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, onOpenItem, { failed[it.img] = true }) { item ->
