@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
         publishShareShortcut(this)
         Store.init(this)
         Strings.res = resources
+        runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug) }
         Remote.load(this)
         Prefs(this).applyNewDefaults()
         Store.incognito = Prefs(this).incognito
