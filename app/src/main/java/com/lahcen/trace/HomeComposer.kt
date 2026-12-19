@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+import androidx.compose.animation.using
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import android.widget.Toast
@@ -175,9 +177,19 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
             }
-            Box(Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))) {
-                if (active) ComposerReadyDock(s, act)
-                else if (Finder.open) ComposerViewfinder(act)
+            // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
+            // the old content fades out first, the new one fades in once the size has settled.
+            val mode = when { active -> 2; Finder.open -> 1; else -> 0 }
+            androidx.compose.animation.AnimatedContent(
+                mode, contentAlignment = Alignment.BottomCenter, label = "dock",
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(tween(220, delayMillis = 170)) togetherWith
+                        androidx.compose.animation.fadeOut(tween(110)) using
+                        androidx.compose.animation.SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.9f, stiffness = 380f) }
+                },
+            ) { m ->
+                if (m == 2) ComposerReadyDock(s, act)
+                else if (m == 1) ComposerViewfinder(act)
                 // One home bar for everyone (the picker in Settings was removed).
                 else TraceDock(
                     onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
