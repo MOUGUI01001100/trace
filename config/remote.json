@@ -48,7 +48,8 @@
     "filterAll": "All",
     "filterPhotos": "Photos",
     "filterLinks": "Links",
-    "historyHint": "Swipe a search left to delete it"
+    "historyHint": "Swipe a search left to delete it",
+    "lensDebug": "on"
   },
   "engineOrder": [
     "GOOGLE",
