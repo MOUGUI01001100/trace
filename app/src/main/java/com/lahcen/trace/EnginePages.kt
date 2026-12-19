@@ -237,6 +237,8 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
         private var finished = false
         /** The search already asked a second time (the first script ran before the Lens page was there). */
         private var retried: String? = null
+        /** Test note of the first page and the request, kept when Lens moves on to the whole-photo page. */
+        private var wholeNote = ""
 
         /**
          * Google Lens: on its first results page, ask Lens for the whole photo from inside the page (LensWhole.JS);
@@ -248,7 +250,12 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
             if (!Flags.googleWholePhoto) return false
             val key = LensWhole.searchKey(url) ?: return false
             val step = LensWhole.step(url)
-            LensWhole.describe(url)?.let { if (key != wholePending || step != 2L) lensAddr.value = "$it, step $step" }
+            // Test note: the first page's area, then (after the request) the area Lens moved on to, e.g.
+            // "area 50,50 100×100%, step 2 → asked whole → area 50,50 99×99%, step 4".
+            LensWhole.describe(url)?.let {
+                if (key != wholePending) lensAddr.value = "$it, step $step"
+                else if (step != 2L) lensAddr.value = "$wholeNote → $it, step $step"
+            }
             if (Flags.webDebug) android.util.Log.i("TraceLens", "address ${LensWhole.describe(url)} step $step $url")
             if (key == wholePending) return step == 2L
             if (key in wholeDone || step != 2L) return false
@@ -261,7 +268,8 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
                 when {
                     r == "asked" -> {
                         wholeDone += key; wholePending = key; lensWholeAsked += view
-                        lensAddr.value = (lensAddr.value ?: "") + " → asked whole"
+                        wholeNote = (lensAddr.value ?: "") + " → asked whole"
+                        lensAddr.value = wholeNote
                         // The request failed or is slow: show this page's results after all (the box fallback may run).
                         view.postDelayed({
                             val now = view.url

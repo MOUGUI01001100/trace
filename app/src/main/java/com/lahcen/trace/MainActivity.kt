@@ -86,8 +86,10 @@ class MainActivity : ComponentActivity() {
         publishShareShortcut(this)
         Store.init(this)
         Strings.res = resources
-        runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug) }
         Remote.load(this)
+        // After the saved config is loaded (before, features.webDebug always read as its default, off), and again
+        // after each fetch below, so turning the switch on over the air works without restarting twice.
+        runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug) }
         Prefs(this).applyNewDefaults()
         Store.incognito = Prefs(this).incognito
         HapticsPref.on = Prefs(this).haptics
@@ -176,6 +178,7 @@ class MainActivity : ComponentActivity() {
         if (locked.value) window.decorView.post { unlock() }
         lifecycleScope.launch {
             Remote.refresh(this@MainActivity)
+            runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug) }
             // The remote default style applies right away to anyone who hasn't picked a style.
             val p = Prefs(this@MainActivity)
             if (!p.choseStyle) Palette.style = p.appStyle
