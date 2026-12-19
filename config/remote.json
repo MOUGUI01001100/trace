@@ -1,7 +1,5 @@
 {
   "_help": "Edit this file on GitHub and Trace picks it up when it next opens (or within ~10 min). No APK needed. Remove a key to use the app's built-in value.",
-  "accentDark": "#9DB8FF",
-  "accentLight": "#3A5FD9",
   "texts": {
     "homeTitle": "Trace",
     "homeSubtitle": "Reverse image search",
@@ -70,20 +68,8 @@
   "features": {
     "objectDots": true,
     "circleToSearch": true,
-    "summaryCard": true,
     "swipeTabs": false,
     "instantUploadDefault": true,
-    "glow": false,
-    "shimmer": false,
-    "clipCard": true,
-    "recentStrip": true,
-    "linkField": false,
-    "photoTools": true,
-    "engineToggles": true,
-    "resultsOverview": false,
-    "overviewActions": false,
-    "circleAutoSearch": false,
-    "newSearchButton": false,
     "clipAutoOpen": true
   },
   "banner": {
@@ -93,27 +79,5 @@
   },
   "latestBuild": 79,
   "updateUrl": "https://github.com/MOUGUI01001100/trace/releases/latest",
-  "defaultStyle": "TRACE",
-  "_help_design": "Change the look without an APK. dock: button order (camera, photos, more). dockMain: the big highlighted one. roundness: 1 = as designed, 0.5 squarer, 1.5 rounder. colors: <role>Dark / <role>Light for peri, peach, mint, lilac, sand, red. features: glow, shimmer, clipCard, recentStrip, linkField, photoTools, engineToggles, resultsOverview (true/false). texts: any label below.",
-  "dock": [
-    "camera",
-    "photos",
-    "more"
-  ],
-  "dockMain": "photos",
-  "roundness": 1.0,
-  "colors": {
-    "periDark": "#9DB8FF",
-    "periLight": "#3A5FD9",
-    "peachDark": "#F5F4EE",
-    "peachLight": "#1F1E1D",
-    "mintDark": "#F5F4EE",
-    "mintLight": "#1F1E1D",
-    "lilacDark": "#9DB8FF",
-    "lilacLight": "#3A5FD9",
-    "sandDark": "#F5F4EE",
-    "sandLight": "#1F1E1D",
-    "redDark": "#E5484D",
-    "redLight": "#D13438"
-  }
+  "_help_features": "Every switch and its default is listed in app/src/main/java/com/lahcen/trace/Flags.kt."
 }
