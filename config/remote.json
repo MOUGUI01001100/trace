@@ -71,7 +71,8 @@
     "circleToSearch": true,
     "swipeTabs": false,
     "instantUploadDefault": true,
-    "clipAutoOpen": true
+    "clipAutoOpen": true,
+    "webDebug": true
   },
   "banner": {
     "id": "",
