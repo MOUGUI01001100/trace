@@ -56,6 +56,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // The similarity model is read straight from the APK, so it mustn't be compressed.
+    androidResources { noCompress += "tflite" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
     lint { checkReleaseBuilds = false; abortOnError = false }
@@ -93,6 +95,9 @@ dependencies {
     implementation("com.google.guava:guava:33.3.1-android")
     // WebView profiles, for incognito's separate signed-out session
     implementation("androidx.webkit:webkit:1.12.1")
+    // "All" sorted by how much each result looks like your photo: a small picture-embedding model, on the phone.
+    // The model file (mobilenet_v3_small.tflite) is downloaded by CI into app/src/main/assets.
+    implementation("com.google.mediapipe:tasks-vision:0.10.14")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 

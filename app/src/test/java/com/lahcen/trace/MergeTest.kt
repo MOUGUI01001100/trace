@@ -33,3 +33,21 @@ class KeepOrderTest {
         assertEquals(listOf("a", "b", "c", "d"), out.map { it.href })
     }
 }
+
+class RankTest {
+    private fun m(img: String, vararg engines: String) = Merged(NativeItem(img = img, href = "https://$img.com/p", title = img, site = "$img.com"), engines.toList())
+
+    @Test fun mostAlikeFirstAndCloseCount() {
+        val list = listOf(m("a", "Bing"), m("b", "Google"), m("c", "Yandex"), m("d", "Google"))
+        val (order, close) = Merge.rank(list, mapOf("a" to 0.2f, "b" to 0.9f, "c" to 0.7f), emptySet(), threshold = 0.6f, minClose = 1)
+        org.junit.Assert.assertEquals(listOf("b", "c", "a", "d"), order.map { it.item.img })
+        org.junit.Assert.assertEquals(2, close)
+    }
+
+    @Test fun copiesOnTopAndNoModelKeepsOrder() {
+        val list = listOf(m("a", "Bing"), m("b", "Google"))
+        org.junit.Assert.assertEquals("a", Merge.rank(list, mapOf("a" to 0.1f, "b" to 0.9f), setOf("a"), 0.6f).first.first().item.img)
+        val (same, close) = Merge.rank(list, emptyMap(), emptySet(), 0.6f)
+        org.junit.Assert.assertEquals(list, same); org.junit.Assert.assertEquals(2, close)
+    }
+}

@@ -29,6 +29,10 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Picture-similarity model (sorts "All" by likeness to your photo)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fsSL --retry 3 -o app/src/main/assets/mobilenet_v3_small.tflite https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/latest/mobilenet_v3_small.tflite || echo "model not downloaded: All keeps the engines' order"
       - name: Unit tests (a failing test stops the release)
         run: gradle testReleaseUnitTest --no-daemon
 

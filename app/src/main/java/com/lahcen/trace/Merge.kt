@@ -36,4 +36,22 @@ object Merge {
             .sortedWith(compareByDescending<Map.Entry<String, Pair<NativeItem, MutableList<String>>>> { it.value.second.size }.thenBy { firstSeen[it.key] })
             .map { e -> Merged(e.value.first, e.value.second.sortedBy { name -> lists.indexOfFirst { it.first == name } }) }
     }
+
+    /**
+     * "All" sorted by likeness to your photo. [sim]: picture address → similarity (0…1, from [Similar]);
+     * [same]: addresses that are copies of your photo. Copies first, then the most alike (a result found by
+     * several engines gets a small push); results not compared yet keep their place after those.
+     * Returns the list and how many at its top count as close matches: similarity ≥ [threshold], or copies,
+     * but at least [minClose] (so a picture with few close matches still shows a page of results).
+     * With nothing compared (no model), the list is unchanged and every result counts as close.
+     */
+    fun rank(merged: List<Merged>, sim: Map<String, Float>, same: Set<String>, threshold: Float, minClose: Int = 12): Pair<List<Merged>, Int> {
+        val scored = merged.filter { it.item.img in sim || it.item.img in same }
+        if (scored.isEmpty()) return merged to merged.size
+        fun score(m: Merged) = (sim[m.item.img] ?: 0f) + 0.03f * (m.engines.size - 1) + if (m.item.img in same) 1f else 0f
+        val sorted = scored.sortedByDescending { score(it) }
+        val rest = merged.filter { it.item.img !in sim && it.item.img !in same }
+        val close = sorted.count { it.item.img in same || (sim[it.item.img] ?: 0f) >= threshold }
+        return (sorted + rest) to maxOf(close, minOf(minClose, sorted.size))
+    }
 }

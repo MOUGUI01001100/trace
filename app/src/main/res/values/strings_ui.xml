@@ -316,4 +316,8 @@
     <string name="ads_thanks">Thanks! No ads for 24 hours</string>
     <string name="ads_unavailable">No video right now, try again later</string>
     <string name="ads_privacy">Trace shows ads from Google AdMob. In incognito, ads are not personalised.</string>
+    <string name="x_close_matches">%1$d close matches</string>
+    <string name="show_all_x">Show all %1$d</string>
+    <string name="close_matches_only">Close matches only</string>
+    <string name="comparing_with_your_photo">comparing with your photo…</string>
 </resources>
