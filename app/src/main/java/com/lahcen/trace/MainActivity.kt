@@ -232,7 +232,7 @@ class MainActivity : ComponentActivity() {
             val added = c.getLong(1) // seconds
             if (id == sp.getLong("shotId", -1L)) return
             sp.edit().putLong("shotId", id).apply()
-            if (System.currentTimeMillis() / 1000 - added > 180) return // only fresh screenshots
+            if (System.currentTimeMillis() / 1000 - added > 60) return // only fresh screenshots (last minute)
             clip.value = ClipOffer.Image(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id))
         }
     }
@@ -247,7 +247,7 @@ class MainActivity : ComponentActivity() {
         lastClipStamp = desc.timestamp
         sp.edit().putLong("stamp", desc.timestamp).apply()
         // Only fresh clips (copied in the last 3 minutes) count; the timestamp is time since boot.
-        if (android.os.SystemClock.elapsedRealtime() - desc.timestamp > 180_000L) return
+        if (android.os.SystemClock.elapsedRealtime() - desc.timestamp > 60_000L) return
         val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return
         clip.value = when {
             desc.hasMimeType("image/*") && item.uri != null -> ClipOffer.Image(item.uri)
