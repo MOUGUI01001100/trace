@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
@@ -145,6 +149,14 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         }
         onDispose { player = null; runCatching { mp.release() }; surface?.release() }
     }
+    // Turning the whole video: quarter turns clockwise and a left-right mirror. The playing video turns live,
+    // and every frame taken from it (paused frame, filmstrip, search) is turned the same way.
+    var turns by remember(uri) { mutableIntStateOf(0) }
+    var mirrored by remember(uri) { mutableStateOf(false) }
+    val quarter = ((turns % 4) + 4) % 4
+    val turnedRatio = if (quarter % 2 == 1) 1f / videoRatio else videoRatio
+    val spin by androidx.compose.animation.core.animateFloatAsState(turns * 90f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 400f), label = "spin")
+    val mirror by androidx.compose.animation.core.animateFloatAsState(if (mirrored) -1f else 1f, androidx.compose.animation.core.tween(260), label = "mirror")
     var posMs by remember { mutableFloatStateOf(0f) }
     var frame by remember { mutableStateOf<Query.Photo?>(null) }
     var found by remember { mutableStateOf<List<Found>>(emptyList()) }
@@ -182,11 +194,11 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     }
 
     // The paused frame: shown as a photo you can circle, with object dots.
-    LaunchedEffect(playing, posMs, failed, scrubbing) {
+    LaunchedEffect(playing, posMs, failed, scrubbing, quarter, mirrored) {
         if (failed || playing || scrubbing) return@LaunchedEffect
         delay(120)
         val at = posMs
-        val bmp = grab(at.toLong()) ?: return@LaunchedEffect
+        val bmp = grab(at.toLong())?.let { turnFrame(it, quarter, mirrored) } ?: return@LaunchedEffect
         val p = withContext(Dispatchers.Default) { photoFromBitmap(bmp) }
         frame = p
         frameAt = at
@@ -237,11 +249,10 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                 else -> Box(
                     // One box with the video's exact shape: the playing video, the scrub preview and the paused
                     // frame all fill it, so nothing jumps or peeks out at the sides.
-                    Modifier.aspectRatio(videoRatio, matchHeightConstraintsFirst = videoRatio < 1f).clip(RoundedCornerShape(22.dp)).background(Color.Black),
+                    Modifier.aspectRatio(turnedRatio, matchHeightConstraintsFirst = turnedRatio < 1f).clip(RoundedCornerShape(22.dp)).background(Color.Black),
                 ) {
-                    AndroidView(
-                        factory = { texture },
-                        modifier = Modifier.fillMaxSize()
+                    Box(
+                        Modifier.fillMaxSize()
                             .pointerInput(Unit) {
                                 // Playing: drag left/right on the video to move in time; tap to pause.
                                 detectHorizontalDragGestures { change, dx ->
@@ -250,12 +261,30 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                                 }
                             }
                             .pointerInput(Unit) { detectTapGestures { togglePlay() } },
-                    )
+                    ) {
+                        // The video keeps its own shape inside the box (sides swapped when it's turned a quarter),
+                        // then turns and mirrors around its centre.
+                        AndroidView(
+                            factory = { texture },
+                            modifier = Modifier
+                                .layout { m, c ->
+                                    val swap = quarter % 2 == 1
+                                    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(if (swap) c.maxHeight else c.maxWidth, if (swap) c.maxWidth else c.maxHeight))
+                                    layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth - p.width) / 2, (c.maxHeight - p.height) / 2) }
+                                }
+                                .graphicsLayer { rotationZ = spin; scaleX = mirror },
+                        )
+                    }
                     // Paused: the exact frame as a photo, with dots and circling.
                     val f = frame
                     if (!playing && !scrubbing && f != null && frameAt == posMs) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                         PhotoWithDots(f, found, highlight, onClearHighlight = { highlight = null }, maxHeight = 2000.dp) { box -> haptics.success(); highlight = box }
                     }
+                    if (quarter != 0 || mirrored) Text(
+                        listOfNotNull(if (quarter != 0) "${quarter * 90}°" else null, if (mirrored) str(R.string.video_mirrored) else null).joinToString(" · "),
+                        color = Color.White, fontSize = TextSize.Footnote,
+                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
                     Text(
                         when { playing -> str(R.string.drag_on_the_video_to_seek); highlight != null -> str(R.string.circled_part_tap_the_photo_to); found.isNotEmpty() -> str(R.string.paused_tap_a_dot_or_circle); else -> str(R.string.paused_circle_anything) },
                         color = Color.White, fontSize = TextSize.Footnote,
@@ -265,6 +294,14 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
             }
         }
         if (!failed) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+            // Turn the whole video: rotate a quarter turn, mirror, and undo both.
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VideoTool(IconRotate, str(R.string.rotate), quarter != 0) { haptics.tick(); turns++; highlight = null }
+                VideoTool(IconFlipH, str(R.string.flip), mirrored) { haptics.tick(); mirrored = !mirrored; highlight = null }
+                if (quarter != 0 || mirrored) VideoTool(IconUndo, str(R.string.reset), false) {
+                    haptics.tap(); turns = 0; mirrored = false; highlight = null
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RoundIcon(LineIcons.ChevronLeft, str(R.string.back_one_frame)) { haptics.tick(); seekTo(posMs - stepMs) }
                 Box(
@@ -284,6 +321,9 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                 }
             }
             // Filmstrip: tap or drag along it; the white frame shows where you are. Dots mark the clear moments.
+            val turnedStrip = remember(strip, quarter, mirrored) {
+                if (quarter == 0 && !mirrored) strip else strip.map { turnFrame(it.asAndroidBitmap(), quarter, mirrored).asImageBitmap() }
+            }
             BoxWithConstraints(Modifier.padding(top = 18.dp).fillMaxWidth().height(64.dp)) {
                 val w = constraints.maxWidth.toFloat()
                 val density = LocalDensity.current
@@ -299,7 +339,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                             ) { change, _ -> change.consume(); at(change.position.x) }
                         },
                 ) {
-                    strip.forEach { t -> Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
+                    turnedStrip.forEach { t -> Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
                 }
                 val fx = with(density) { ((posMs / durationMs.coerceAtLeast(1)) * w).toDp() }
                 Box(
@@ -384,4 +424,30 @@ private fun sharpness(b: Bitmap): Double {
     }
     val mean = sum / n
     return sq / n - mean * mean
+}
+
+
+/** A frame turned like the video: [quarter] quarter turns clockwise, then mirrored left-right if asked. */
+internal fun turnFrame(src: Bitmap, quarter: Int, mirrored: Boolean): Bitmap {
+    if (quarter == 0 && !mirrored) return src
+    val m = android.graphics.Matrix().apply {
+        postRotate(quarter * 90f)
+        if (mirrored) postScale(-1f, 1f)
+    }
+    return runCatching { Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true) }.getOrDefault(src)
+}
+
+/** A pill under the video: icon and label, filled while its change is applied. */
+@Composable
+private fun VideoTool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(40.dp).clip(CircleShape)
+            .background(if (on) cs.onSurface else cs.surfaceContainerHighest)
+            .clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = if (on) cs.surface else cs.onSurface, modifier = Modifier.size(18.dp))
+        Text(label, color = if (on) cs.surface else cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium)
+    }
 }

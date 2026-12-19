@@ -321,4 +321,5 @@
     <string name="found_with_trace">عُثر عليها باستخدام Trace</string>
     <string name="exact_copy">نسخة مطابقة</string>
     <string name="your_photo">صورتك</string>
+    <string name="video_mirrored">معكوس</string>
 </resources>

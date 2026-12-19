@@ -309,4 +309,5 @@
     <string name="found_with_trace">Found with Trace</string>
     <string name="exact_copy">Exact copy</string>
     <string name="your_photo">Your photo</string>
+    <string name="video_mirrored">Mirrored</string>
 </resources>

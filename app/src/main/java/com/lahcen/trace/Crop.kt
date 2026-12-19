@@ -89,11 +89,11 @@ private fun editIcon(name: String, d: String): ImageVector = ImageVector.Builder
         strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
     )
 }.build()
-private val IconRotate by lazy { editIcon("rotate", "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4") }
-private val IconFlipH by lazy { editIcon("fliph", "M12 3v2M12 8v2M12 13v2M12 18v3M9 6L3.5 18H9zM15 6l5.5 12H15z") }
+internal val IconRotate by lazy { editIcon("rotate", "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4") }
+internal val IconFlipH by lazy { editIcon("fliph", "M12 3v2M12 8v2M12 13v2M12 18v3M9 6L3.5 18H9zM15 6l5.5 12H15z") }
 private val IconFlipV by lazy { editIcon("flipv", "M3 12h2M8 12h2M13 12h2M18 12h3M6 9L18 3.5V9zM6 15l12 5.5V15z") }
 private val IconWand by lazy { editIcon("wand", "M4 20L15 9M14 4v3M12.5 5.5h3M19 9v3M17.5 10.5h3") }
-private val IconUndo by lazy { editIcon("undo", "M9 7L4.5 11.5 9 16M4.5 11.5H15a5 5 0 0 1 0 10h-2") }
+internal val IconUndo by lazy { editIcon("undo", "M9 7L4.5 11.5 9 16M4.5 11.5H15a5 5 0 0 1 0 10h-2") }
 
 /**
  * Edit before searching: frame (same corner brackets as circling, with ratio chips), rotate, flip,
