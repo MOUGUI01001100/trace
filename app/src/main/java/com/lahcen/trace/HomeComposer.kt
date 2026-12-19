@@ -350,6 +350,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        ScreenshotAccessCard()
         Text(
             Remote.config.text("composerGreeting", greeting()), color = cs.onSurface, fontFamily = ComposerSerif,
             fontSize = 34.sp, lineHeight = 42.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
@@ -844,6 +845,31 @@ private fun IncognitoPill() {
         }
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Icon(LineIcons.Incognito, null, tint = if (on) violet else cs.onSurface, modifier = Modifier.size(21.dp))
+        }
+    }
+}
+
+/** Asks once for photo access, so new screenshots can open by themselves. Hidden once allowed or closed. */
+@Composable
+private fun ScreenshotAccessCard() {
+    val ctx = LocalContext.current
+    fun granted() = listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        .any { ctx.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+    var has by remember { mutableStateOf(granted()) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { has = granted() }
+    if (has || Tips.seen("shotAccess")) return
+    remember { Tips.init(ctx); 0 }
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClaudeRow).padding(16.dp)) {
+        Text("Open screenshots by themselves", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(
+            "Take a screenshot, open Trace, and it's ready to circle. Trace only looks at your newest screenshot, on your phone.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ClaudeButton("Not now", { Tips.done("shotAccess") }, Modifier.weight(1f), true, null, false)
+            ClaudeButton("Allow", {
+                ask.launch(arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+            }, Modifier.weight(1f), true, null, true)
         }
     }
 }

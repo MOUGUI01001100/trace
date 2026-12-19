@@ -205,7 +205,36 @@ class MainActivity : ComponentActivity() {
     /** Offer to search an image or image link the user just copied (checked when Trace comes to the front). */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) runCatching { checkClipboard() }
+        if (hasFocus) { runCatching { checkClipboard() }; runCatching { checkScreenshot() } }
+    }
+
+    /**
+     * A screenshot taken in the last 3 minutes (newest picture in a Screenshots folder) opens by itself.
+     * Needs photo access (asked once from home). Works on phones that don't copy screenshots to the clipboard.
+     */
+    private fun checkScreenshot() {
+        if (checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val sp = getSharedPreferences("clip", MODE_PRIVATE)
+        val args = Bundle().apply {
+            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "${android.provider.MediaStore.Images.Media.RELATIVE_PATH} LIKE ?")
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%Screenshot%"))
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(android.provider.MediaStore.Images.Media.DATE_ADDED))
+            putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 1)
+        }
+        contentResolver.query(
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(android.provider.MediaStore.Images.Media._ID, android.provider.MediaStore.Images.Media.DATE_ADDED), args, null,
+        )?.use { c ->
+            if (!c.moveToFirst()) return
+            val id = c.getLong(0)
+            val added = c.getLong(1) // seconds
+            if (id == sp.getLong("shotId", -1L)) return
+            sp.edit().putLong("shotId", id).apply()
+            if (System.currentTimeMillis() / 1000 - added > 180) return // only fresh screenshots
+            clip.value = ClipOffer.Image(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id))
+        }
     }
 
     private fun checkClipboard() {
