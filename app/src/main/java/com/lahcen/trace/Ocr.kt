@@ -79,7 +79,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
         // The photo it came from, small, with a short summary next to it.
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.Image(
-                photo.bitmap, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                photo.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
             )
             Column(Modifier.padding(start = 14.dp)) {

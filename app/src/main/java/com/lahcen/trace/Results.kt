@@ -314,7 +314,7 @@ fun ResultsScreen(
                             add(MenuEntry("Share link", LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
                             add(MenuEntry("Share results", LineIcons.Share) {
                                 val items = native[engine].orEmpty()
-                                withBrowserLink { link -> shareResults(ctx, photoQ.bitmap, items, link, engine.title) }
+                                withBrowserLink { link -> shareResults(ctx, photoQ.preview, items, link, engine.title) }
                             })
                             add(MenuEntry("Share photo", LineIcons.Photo) { sendPhoto(ctx, photoQ, emptyList()) })
                         } else {

@@ -607,7 +607,7 @@ private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) 
 
 /** A sidebar row: 48dp (56 with a second line), 21dp line icon, 16sp text. */
 @Composable
-private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, trail: (@Composable () -> Unit)? = null, history: HistoryItem? = null) {
+private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, history: HistoryItem? = null, trail: (@Composable () -> Unit)? = null) {
     val haptics = rememberHaptics()
     var menu by remember { mutableStateOf(false) }
     Box {

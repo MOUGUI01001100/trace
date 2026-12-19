@@ -1,4 +1,6 @@
 package com.lahcen.trace
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import android.content.Context
 import android.graphics.Bitmap
