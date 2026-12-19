@@ -120,7 +120,7 @@ fun NativeResultsView(
             }
         }
         // Testing only (texts.lensDebug = "on"): what the Google Lens widening did.
-        val lens = lensNote.value
+        val lens = listOfNotNull(lensAddr.value?.let { "Address: $it" }, lensNote.value).joinToString("\n").ifEmpty { null }
         if (engine == Engine.GOOGLE && lens != null && Remote.config.text("lensDebug", "off") == "on") Text(
             lens, color = cs.onSurfaceVariant, fontSize = TextSize.Caption,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(cs.surfaceContainerHigh).padding(8.dp),

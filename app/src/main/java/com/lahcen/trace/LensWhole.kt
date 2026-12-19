@@ -30,6 +30,13 @@ object LensWhole {
         return replaceParam(url, "vsint", enc)
     }
 
+    /** Short test text for the area in a Lens address, e.g. "area 50,50 100×100%". */
+    fun describe(url: String): String? {
+        val r = region(vsint(url) ?: return null) ?: return "area ?"
+        fun pc(f: Float) = (f * 100).toInt()
+        return "area ${pc(r[0])},${pc(r[1])} ${pc(r[2])}×${pc(r[3])}%"
+    }
+
     /** The `vsrid` of a Lens results address (which photo search it is), or null. */
     fun searchId(url: String): String? = param(url, "vsrid")
 
