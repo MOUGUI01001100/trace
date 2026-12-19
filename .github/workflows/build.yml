@@ -2,6 +2,8 @@ name: Build APK
 
 on:
   push:
+    # Only main makes an APK; the features branch gets a quick compile check instead (check.yml).
+    branches: [main]
     # Remote settings (OTA) and docs changes reach the app without a new APK.
     paths-ignore:
       - "config/**"
