@@ -401,7 +401,7 @@ object IncognitoWeb {
  * corners with real touches, and Lens searches again. features.googleWholePhoto = false turns it off;
  * texts.lensDebug = "on" shows a short note of what was found (for testing over the air).
  */
-private const val LENS_BOX_JS = """(function(){
+private const val LENS_BOX_JS = """(function(){try{
   var H=window.innerHeight,W=window.innerWidth;
   // Every element, including those inside shadow roots (web components).
   function all(root,out){out=out||[];[].slice.call(root.querySelectorAll('*')).forEach(function(e){out.push(e);if(e.shadowRoot)all(e.shadowRoot,out);});return out;}
@@ -458,7 +458,7 @@ private const val LENS_BOX_JS = """(function(){
     var tl=handle(best.left,best.top),br=handle(best.right,best.bottom);
     if(tl){o.tlx=tl.x;o.tly=tl.y;} if(br){o.brx=br.x;o.bry=br.y;}}
   return JSON.stringify(o);
-})()"""
+}catch(err){return JSON.stringify({vw:window.innerWidth,why:'script error: '+(err&&err.message)});}})()"""
 
 /** Photo and selection box on the Lens page, in view pixels (box null when it can't be found). */
 private class LensRects(
@@ -466,10 +466,16 @@ private class LensRects(
     val topLeft: android.graphics.PointF?, val bottomRight: android.graphics.PointF?,
 )
 
+/** Why the last [readLens] found nothing (for the test note). */
+private var lastWhy = ""
+
 private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
     wv.evaluateJavascript(LENS_BOX_JS) { raw ->
         val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw).nextValue() as String) }.getOrNull()
-        if (o == null || wv.width <= 0 || !o.has("il")) { if (cont.isActive) cont.resumeWith(Result.success(null)); return@evaluateJavascript }
+        if (o == null || wv.width <= 0 || !o.has("il")) {
+            lastWhy = o?.optString("why")?.takeIf { it.isNotEmpty() } ?: if (o == null) "no answer from page" else "view not laid out"
+            if (cont.isActive) cont.resumeWith(Result.success(null)); return@evaluateJavascript
+        }
         val k = wv.width / o.getDouble("vw").toFloat() // page pixels → view pixels
         fun p(key: String) = o.getDouble(key).toFloat() * k
         val photo = android.graphics.RectF(p("il"), p("it"), p("ir"), p("ib"))
@@ -495,8 +501,14 @@ internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -
     lensNote.value = null
     val k = wv.resources.displayMetrics.density
     scope.launch {
-        val first = readLens(wv)
-        if (first == null) { note("page not read"); done(false); return@launch }
+        // Lens may still be drawing: look up to three times, 2.5 s apart.
+        var first = readLens(wv)
+        var tries = 1
+        while ((first == null || first.box == null) && tries < 3) {
+            note(if (first == null) lastWhy else "no box yet (${first.info})")
+            kotlinx.coroutines.delay(2500); first = readLens(wv); tries++
+        }
+        if (first == null) { note(lastWhy); done(false); return@launch }
         val photo = first.photo
         if (first.box == null) { note("no box (photo ${first.info})"); done(false); return@launch }
         fun whole(b: android.graphics.RectF) = b.width() >= photo.width() * 0.93f && b.height() >= photo.height() * 0.93f
