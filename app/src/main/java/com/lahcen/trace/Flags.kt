@@ -42,6 +42,9 @@ object Flags {
     val tineye get() = f("tineye", true)
     /** The "All" pill: one list merged from every engine. */
     val mergedList get() = f("mergedList", true)
+    /** Results open on "All" (Trace's own merged list); each engine's tab shows its real page. Off = the old
+     *  per-engine Trace lists with "Open full page". */
+    val realPages get() = f("realPages", true)
     /** "Find the original" also compares the pictures on the phone and marks the closest copy. */
     val originalOnPhone get() = f("originalOnPhone", true)
     /** Google Lens searches the whole photo (Trace drags Lens's selection box out to the photo's edges). */
