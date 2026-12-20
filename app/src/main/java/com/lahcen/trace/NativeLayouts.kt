@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -296,6 +297,14 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Box {
                     Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true, corner = 16)
+                    if (it in LocalPicked.current) Box(
+                        Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.35f)).border(2.dp, Color.White, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        Box(Modifier.padding(8.dp).size(26.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                            Icon(LineIcons.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        }
+                    }
                     badge(it)?.let { b ->
                         Text(
                             b, color = Color.White, fontSize = TextSize.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -327,7 +336,7 @@ private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit):
 
 /** Quick preview: the big picture, title, site and price, with Open · Copy link · Share. */
 @Composable
-private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open: (NativeItem) -> Unit) {
+private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open: (NativeItem) -> Unit, onSelect: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -346,6 +355,7 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
                 ClaudeButton(str(R.string.copy_link), { haptics.tap(); copyLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
                 ClaudeButton(str(R.string.share), { haptics.tap(); shareLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
             }
+            if (onSelect != null) ClaudeButton(str(R.string.select_several), { haptics.tap(); onSelect(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 8.dp), true, LineIcons.Check, false)
             ClaudeButton(str(R.string.open), { haptics.tap(); onDismiss(); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
         }
     }
@@ -374,15 +384,20 @@ fun MergedResultsView(
     var filter by remember { mutableStateOf(0) } // 0 all · 1 exact copies · 2 shops
     val byFilter = when (filter) {
         1 -> merged.filter { it.item.img in copies }
-        2 -> merged.filter { it.item.price.isNotBlank() }
+        2 -> Prices.cheapestFirst(merged.filter { it.item.price.isNotBlank() }) { it.item.price }
         else -> merged
     }
+    // Several results picked (long-press → Select several): taps add or remove, a bar offers Copy and Share.
+    val picked = remember(merged) { androidx.compose.runtime.mutableStateListOf<NativeItem>() }
+    var selecting by remember(merged) { mutableStateOf(false) }
+    fun toggle(item: NativeItem) { if (item in picked) picked.remove(item) else picked.add(item); if (picked.isEmpty()) selecting = false }
+    val openOrPick: (NativeItem) -> Unit = { item -> if (selecting) toggle(item) else onOpenItem(item) }
     val hasMore = close != null && merged.count { it.item.img in close } < merged.size
     val limited = filter == 0 && hasMore && !everything
     val shown = if (ordering) emptyList() else byFilter.filter { (!limited || it.item.img in close!!) && failed[it.item.img] != true }
     val byItem = remember(merged) { merged.associateBy({ it.item }, { it.engines }) }
     var preview by remember { mutableStateOf<NativeItem?>(null) }
-    preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
+    preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem, onSelect = { selecting = true; if (p !in picked) picked.add(p) }) }
     val haptics = rememberHaptics()
     val header: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -435,7 +450,7 @@ fun MergedResultsView(
                         ordering -> str(R.string.comparing_with_your_photo)
                         shown.isEmpty() && stillReading -> str(R.string.reading_all_engines)
                         limited -> str(R.string.x_close_matches, shown.size)
-                        else -> plural(R.plurals.merged_results, shown.size)
+                        else -> plural(R.plurals.merged_results, shown.size) + if (filter == 2 && shown.size > 1) " · " + str(R.string.cheapest_first) else ""
                     } + if (comparing && shown.isNotEmpty() && !ordering) " · " + str(R.string.comparing_with_your_photo) else "",
                     color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(vertical = 6.dp),
                 )
@@ -446,8 +461,8 @@ fun MergedResultsView(
         }
     }
     Box(Modifier.fillMaxSize().background(cs.surface)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
-            if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, onOpenItem, { failed[it.img] = true }, { item ->
+        androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }, LocalPicked provides picked.toSet()) {
+            if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, openOrPick, { failed[it.img] = true }, { item ->
                 byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
             }, header = header)
             else Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -455,8 +470,27 @@ fun MergedResultsView(
                 if (stillReading || ordering) ReadingSkeleton()
             }
         }
+        if (selecting) {
+            val ctx = LocalContext.current
+            val links = picked.joinToString("\n") { it.href }
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 86.dp)
+                    .clip(CircleShape).background(Cards.bg).border(1.dp, Cards.edge, CircleShape).padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(str(R.string.x_selected, picked.size), color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                ClaudeButton(str(R.string.copy_link), { haptics.tap(); copyLink(ctx, links); picked.clear(); selecting = false }, Modifier, true, null, false)
+                ClaudeButton(str(R.string.share), { haptics.tap(); shareLink(ctx, links); picked.clear(); selecting = false }, Modifier, true, null, true)
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.cancel)) { picked.clear(); selecting = false }, contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Close, str(R.string.cancel), tint = cs.onSurface, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
     }
 }
+
+/** The results picked in selection mode, so their tiles show a check. */
+private val LocalPicked = androidx.compose.runtime.compositionLocalOf<Set<NativeItem>> { emptySet() }
 
 
 /** While an engine's results are being read: the grid's shape, shimmering, instead of an empty screen. */

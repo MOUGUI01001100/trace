@@ -362,4 +362,18 @@
     <string name="cookie_banners_hint">On websites you open, Trace answers cookie banners for you. Refuse picks Reject or Necessary only when the site offers it, and accepts only when there is no other way to close the banner.</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="photos_go_to_engines">Your photo is sent to the search engines you turn on (Google, Bing, Yandex, TinEye) to find matches. Privacy policy</string>
+    <string name="cheapest_first">Cheapest first</string>
+    <string name="x_selected">%1$d selected</string>
+    <string name="select_several">Select several</string>
+    <string name="export_data">Export searches and saved pages</string>
+    <string name="import_data">Import from an export</string>
+    <string name="export_done">Export saved</string>
+    <string name="export_failed">Couldn\'t export</string>
+    <string name="import_failed">Not a Trace export file</string>
+    <string name="export_hint">Saves your history, saved pages and their photos in one file. Import it on a new phone, or after reinstalling.</string>
+    <string name="storage_used">Trace uses %1$s on this phone.</string>
+    <plurals name="import_done">
+        <item quantity="one">Added %1$d item</item>
+        <item quantity="other">Added %1$d items</item>
+    </plurals>
 </resources>

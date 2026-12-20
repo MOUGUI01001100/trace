@@ -363,4 +363,18 @@
     <string name="cookie_banners_hint">Sur les sites que vous ouvrez, Trace répond aux bannières de cookies pour vous. Refuser choisit Refuser ou Nécessaires seulement quand le site le propose, et n’accepte que s’il n’y a pas d’autre moyen de fermer la bannière.</string>
     <string name="privacy_policy">Politique de confidentialité</string>
     <string name="photos_go_to_engines">Votre photo est envoyée aux moteurs de recherche que vous activez (Google, Bing, Yandex, TinEye) pour trouver des correspondances. Politique de confidentialité</string>
+    <string name="cheapest_first">Moins cher d’abord</string>
+    <string name="x_selected">%1$d sélectionnés</string>
+    <string name="select_several">Sélectionner plusieurs</string>
+    <string name="export_data">Exporter recherches et pages enregistrées</string>
+    <string name="import_data">Importer un export</string>
+    <string name="export_done">Export enregistré</string>
+    <string name="export_failed">Échec de l\'export</string>
+    <string name="import_failed">Ce n\'est pas un export Trace</string>
+    <string name="export_hint">Enregistre votre historique, vos pages enregistrées et leurs photos dans un seul fichier. Importez-le sur un nouveau téléphone ou après une réinstallation.</string>
+    <string name="storage_used">Trace utilise %1$s sur ce téléphone.</string>
+    <plurals name="import_done">
+        <item quantity="one">%1$d élément ajouté</item>
+        <item quantity="other">%1$d éléments ajoutés</item>
+    </plurals>
 </resources>

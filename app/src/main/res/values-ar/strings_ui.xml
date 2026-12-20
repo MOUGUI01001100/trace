@@ -382,4 +382,22 @@
     <string name="cookie_banners_hint">في المواقع التي تفتحها، يجيب Trace على لافتات ملفات تعريف الارتباط نيابةً عنك. يختار «رفض» زر الرفض أو «الضرورية فقط» عندما يتيحه الموقع، ولا يقبل إلا إذا لم تكن هناك طريقة أخرى لإغلاق اللافتة.</string>
     <string name="privacy_policy">سياسة الخصوصية</string>
     <string name="photos_go_to_engines">تُرسل صورتك إلى محركات البحث التي تفعّلها (Google وBing وYandex وTinEye) للعثور على نتائج مطابقة. سياسة الخصوصية</string>
+    <string name="cheapest_first">الأرخص أولاً</string>
+    <string name="x_selected">تم تحديد %1$d</string>
+    <string name="select_several">تحديد عدة نتائج</string>
+    <string name="export_data">تصدير عمليات البحث والصفحات المحفوظة</string>
+    <string name="import_data">استيراد من ملف تصدير</string>
+    <string name="export_done">تم حفظ التصدير</string>
+    <string name="export_failed">تعذّر التصدير</string>
+    <string name="import_failed">هذا ليس ملف تصدير Trace</string>
+    <string name="export_hint">يحفظ سجلك وصفحاتك المحفوظة وصورها في ملف واحد. استورده على هاتف جديد أو بعد إعادة التثبيت.</string>
+    <string name="storage_used">يستخدم Trace ‏%1$s على هذا الهاتف.</string>
+    <plurals name="import_done">
+        <item quantity="one">تمت إضافة %1$d عنصر</item>
+        <item quantity="zero">تمت إضافة %1$d عناصر</item>
+        <item quantity="two">تمت إضافة %1$d عناصر</item>
+        <item quantity="few">تمت إضافة %1$d عناصر</item>
+        <item quantity="many">تمت إضافة %1$d عناصر</item>
+        <item quantity="other">تمت إضافة %1$d عناصر</item>
+    </plurals>
 </resources>

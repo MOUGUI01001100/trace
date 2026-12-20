@@ -1,4 +1,5 @@
 package com.lahcen.trace
+import kotlinx.coroutines.launch
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -98,6 +99,27 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     var haptic by remember { mutableStateOf(prefs.haptics) }
     var confirmClear by remember { mutableStateOf(false) }
     var cookieMode by remember { mutableStateOf(prefs.cookieMode) }
+    val dataScope = androidx.compose.runtime.rememberCoroutineScope()
+    var used by remember { mutableStateOf<Long?>(null) }
+    androidx.compose.runtime.LaunchedEffect(page) { used = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.storageBytes() } }
+    // Export: a zip of history, saved pages and their photos, saved where you choose (Drive, Files…).
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) dataScope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openOutputStream(uri)?.use { Store.exportZip(it) } != null }.getOrDefault(false)
+            }
+            Toast.makeText(ctx, str(if (ok) R.string.export_done else R.string.export_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) dataScope.launch {
+            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openInputStream(uri)?.use { Store.importZip(it) } ?: -1 }.getOrDefault(-1)
+            }
+            Toast.makeText(ctx, if (n < 0) str(R.string.import_failed) else plural(R.plurals.import_done, n), Toast.LENGTH_SHORT).show()
+            used = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.storageBytes() }
+        }
+    }
     val cs = MaterialTheme.colorScheme
 
     fun move(e: Engine, by: Int) {
@@ -241,6 +263,12 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             NavRow(LineIcons.Shield, str(R.string.privacy_policy), null) { openPrivacyPolicy(ctx) }
                         }
                         Hint(str(R.string.cookie_banners_hint))
+                        Gap()
+                        Group {
+                            NavRow(LineIcons.Share, str(R.string.export_data), null) { exporter.launch("trace-export.zip") }
+                            NavRow(LineIcons.History, str(R.string.import_data), null) { importer.launch(arrayOf("application/zip", "application/octet-stream")) }
+                        }
+                        Hint(str(R.string.export_hint) + (used?.let { "\n" + str(R.string.storage_used, android.text.format.Formatter.formatShortFileSize(ctx, it)) } ?: ""))
                         if (confirmClear) AppDialog(
                             onDismiss = { confirmClear = false }, title = str(R.string.clear_engine_data_2),
                             message = str(R.string.you_ll_be_signed_out_of),
