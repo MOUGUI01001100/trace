@@ -228,6 +228,19 @@ private fun Title(it: NativeItem, lines: Int = 2, size: Int = 14) {
     )
 }
 
+/** The page's title, Lens-style: the engine card's text cleaned, else the web page's own title, read once. */
+@Composable
+private fun PageTitle(it: NativeItem, ua: String) {
+    val first = remember(it.href) { PageTitles.clean(it.title, it.site).ifBlank { PageTitles.known(it.href).orEmpty() } }
+    val t by produceState(first, it.href) {
+        if (value.isBlank() && Flags.pageTitles && it.href.startsWith("http")) value = PageTitles.fetch(it.href, ua)
+    }
+    if (t.isNotBlank()) Text(
+        t, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+}
+
 private fun copyLink(ctx: android.content.Context, url: String) {
     ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(str(R.string.link), url))
     Toast.makeText(ctx, str(R.string.link_copied), Toast.LENGTH_SHORT).show()
@@ -290,7 +303,8 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
                         )
                     }
                 }
-                Column(Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)) { Title(it); Spacer(Modifier.height(3.dp)); SiteLine(it) }
+                // Like Lens: the site (icon + name) first, then the page's title under it.
+                Column(Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp)) { SiteLine(it); Spacer(Modifier.height(4.dp)); PageTitle(it, ua) }
             }
         }
     }

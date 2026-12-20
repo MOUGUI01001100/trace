@@ -74,3 +74,16 @@ class AdBlockTest {
         org.junit.Assert.assertFalse(AdBlock.blocks(null))
     }
 }
+
+
+class PageTitleTest {
+    @org.junit.Test fun cleansCardText() {
+        org.junit.Assert.assertEquals("Nike Air Max 90 Sneakers", PageTitles.clean("Nike Air Max 90 Sneakers · nike.com $120", "nike.com"))
+        org.junit.Assert.assertEquals("", PageTitles.clean("Visit", "example.com"))
+        org.junit.Assert.assertEquals("", PageTitles.clean("example.com", "example.com"))
+    }
+    @org.junit.Test fun readsPageTitle() {
+        org.junit.Assert.assertEquals("Tom & Jerry", PageTitles.fromHtml("<head><title>Tom &amp; Jerry</title></head>"))
+        org.junit.Assert.assertEquals("OG one", PageTitles.fromHtml("<meta property=\"og:title\" content=\"OG one\"><title>x</title>"))
+    }
+}
