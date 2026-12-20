@@ -245,12 +245,14 @@ private fun SavedPageContent(
                 // Instagram, TikTok… open inside Trace; their own app is one tap away here.
                 onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.url ?: fav.url); Unit }) else null,
             )
+            // Your photo, tiny, for the "Your photo" tag shown on the page.
+            val thumbData = remember(photo) { photo?.let { tagThumb(it) } }
             WebsiteDock(
                 photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                 t = split.value,
                 onResults = { haptics.tap(); leave() },
                 // Only offered once the photo's exact place on the page is known.
-                onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i), null); Unit } },
+                onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i, thumbData, str(R.string.your_photo)), null); Unit } },
             )
         }
         return
@@ -597,9 +599,41 @@ private const val PAGE_PICTURES_JS = """(function(){try{var out=[];
     if(w<90||h<90||!src||src.indexOf('data:')==0)return;im.setAttribute('data-trace-i',String(i));out.push({i:i,src:src,a:r.width*r.height});});
   out.sort(function(a,b){return b.a-a.a});return JSON.stringify(out.slice(0,14));}catch(e){return '[]'}})()"""
 
-private fun scrollToPictureJs(i: Int) = """(function(){var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;
+/** Your photo as a tiny JPEG data address (44 px), for the tag on the page. */
+private fun tagThumb(photo: androidx.compose.ui.graphics.ImageBitmap): String? = runCatching {
+    val b = photo.asAndroidBitmap()
+    val s = 44f / maxOf(b.width, b.height)
+    val small = android.graphics.Bitmap.createScaledBitmap(
+        if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b,
+        (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true,
+    )
+    val out = java.io.ByteArrayOutputStream()
+    small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+    "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+}.getOrNull()
+
+/**
+ * Show my photo (concept E, small tag): scrolls softly to your photo and puts a small white "Your photo" tag with
+ * your thumbnail in its corner. The page itself is left exactly as the site made it; the tag fades after 4 s.
+ */
+private fun scrollToPictureJs(i: Int, thumb: String?, label: String) = """(function(){try{
+  var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;
   im.scrollIntoView({behavior:'smooth',block:'center'});
-  im.style.setProperty('outline','3px solid #FFFFFF','important');im.style.setProperty('outline-offset','3px','important');im.style.setProperty('box-shadow','0 0 0 9px rgba(0,0,0,.55)','important');})()"""
+  var old=document.getElementById('__traceTag');if(old)old.remove();
+  setTimeout(function(){
+    var r=im.getBoundingClientRect(),t=document.createElement('div');t.id='__traceTag';
+    t.style.cssText='position:absolute;z-index:2147483647;left:'+(r.left+scrollX+8)+'px;top:'+(r.top+scrollY+8)+'px;height:28px;padding:0 10px 0 3px;'+
+      'border-radius:999px;background:rgba(255,255,255,.96);color:#1a1a1a;display:flex;align-items:center;gap:6px;font:600 12px/1 system-ui,sans-serif;'+
+      'box-shadow:0 2px 10px rgba(0,0,0,.18);opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease;pointer-events:none';
+    var src=""" + org.json.JSONObject.quote(thumb ?: "") + """;
+    if(src){var p=document.createElement('img');p.src=src;p.style.cssText='width:22px;height:22px;border-radius:999px;object-fit:cover';t.appendChild(p);}
+    else t.style.paddingLeft='10px';
+    t.appendChild(document.createTextNode(""" + org.json.JSONObject.quote(label) + """));
+    document.body.appendChild(t);
+    requestAnimationFrame(function(){t.style.opacity='1';t.style.transform='translateY(0)';});
+    setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},400);},4000);
+  },550);
+}catch(e){}})()"""
 
 /**
  * Finds your photo on the page: each picture is compared with the result's picture (and your photo) the same way
