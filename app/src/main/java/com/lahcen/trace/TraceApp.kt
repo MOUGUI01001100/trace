@@ -444,7 +444,19 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     }
                 },
             )
-            is Screen.VideoFrame -> if (Flags.videoAllInOne) VideoCircleScreen(screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) })
+            is Screen.VideoFrame -> if (Flags.videoAllInOne) VideoCircleScreen(
+                screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) },
+                // Several frames: they become a set of photos on home, searched one by one (like several photos).
+                onFrames = { frames ->
+                    busy = true
+                    scope.launch {
+                        val photos = withContext(Dispatchers.Default) { frames.map { photoFromBitmap(it) } }
+                        busy = false
+                        Batch.clear(); Batch.photos.addAll(photos); Batch.index = 0; query = Batch.photos[0]
+                        pop()
+                    }
+                },
+            )
                 else VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
             Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
             is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })

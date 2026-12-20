@@ -361,4 +361,7 @@
     <string name="edit_before_searching_hint">فتح الصورة المختارة لتحديدها أو قصّها أولًا، بدل البحث عن العنصر الرئيسي فورًا.</string>
     <string name="new_short">جديد</string>
     <string name="tap_your_photo_to_change">بحث Trace عن العنصر الرئيسي. المس صورتك في الأعلى لتغيير ما يُبحث عنه.</string>
+    <string name="add_frame">إضافة لقطة</string>
+    <string name="search_x_frames">ابحث عن %d لقطات</string>
+    <string name="remove">إزالة</string>
 </resources>
