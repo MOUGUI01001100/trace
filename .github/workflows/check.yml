@@ -37,8 +37,8 @@ jobs:
           if [ -n "$want" ] && [ "$got" != "$want" ]; then echo "Model checksum mismatch"; exit 1; fi
       - name: Compile and unit tests
         run: gradle testReleaseUnitTest --no-daemon
-      - name: Lint (report only, never blocks)
-        continue-on-error: true
+      # Lint errors stop the check (warnings are only listed in the log).
+      - name: Lint
         run: gradle lintRelease --no-daemon && cat app/build/reports/lint-results-release.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

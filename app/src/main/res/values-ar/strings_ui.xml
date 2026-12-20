@@ -349,7 +349,6 @@
     <string name="back_to_results">العودة إلى النتائج</string>
     <string name="show_my_photo">أظهر صورتي</string>
     <string name="ad_blocker_on_this_site">مانع الإعلانات في هذا الموقع</string>
-    <string name="photo_not_found_on_page">تعذّر العثور على صورتك في هذه الصفحة</string>
     <string name="several_photos">عدة صور</string>
     <string name="your_latest_photos">أحدث صورك · المس للبحث</string>
     <string name="just_now_short">الآن</string>
@@ -359,7 +358,6 @@
     <string name="show_latest_photos_hint">أحدث صورك بلمسة واحدة في الرئيسية وفي «جديد». تُخفى في وضع التصفح الخفي.</string>
     <string name="edit_before_searching">التعديل قبل البحث</string>
     <string name="edit_before_searching_hint">فتح الصورة المختارة لتحديدها أو قصّها أولًا، بدل البحث عن العنصر الرئيسي فورًا.</string>
-    <string name="new_short">جديد</string>
     <string name="tap_your_photo_to_change">بحث Trace عن العنصر الرئيسي. المس صورتك في الأعلى لتغيير ما يُبحث عنه.</string>
     <string name="add_frame">إضافة لقطة</string>
     <string name="remove">إزالة</string>
@@ -400,4 +398,5 @@
         <item quantity="many">تمت إضافة %1$d عناصر</item>
         <item quantity="other">تمت إضافة %1$d عناصر</item>
     </plurals>
+    <string name="widget_recent_item">بحث حديث</string>
 </resources>

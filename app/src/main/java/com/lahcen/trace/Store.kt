@@ -72,6 +72,8 @@ object Store {
     val history = mutableStateListOf<HistoryItem>()
     val favorites = mutableStateListOf<Favorite>()
 
+    // The application context (never an Activity), so keeping it here leaks nothing.
+    @android.annotation.SuppressLint("StaticFieldLeak")
     private var appCtx: Context? = null
 
     fun init(ctx: Context) {

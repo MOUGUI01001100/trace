@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_desc">اختر صورة وابحث عنها</string>
+    <string name="tile_label">البحث في لقطة الشاشة</string>
+    <string name="sc_camera">الكاميرا</string>
+    <string name="sc_gallery">المعرض</string>
+    <string name="sc_last">آخر بحث</string>
+</resources>

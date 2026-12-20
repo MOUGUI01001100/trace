@@ -44,6 +44,8 @@ object Ads {
     private fun unit(key: String, test: String) = Remote.config.text(key, test)
 
     private var ready = false
+    // The application context (never an Activity), so keeping it here leaks nothing.
+    @android.annotation.SuppressLint("StaticFieldLeak")
     private lateinit var app: Context
 
     /** Native ads ready to place in result grids (loaded ahead, a few at a time). */
