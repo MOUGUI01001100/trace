@@ -171,7 +171,7 @@
     <string name="find_where_any_image_comes_from">Trouvez d\'où vient n\'importe quelle image</string>
     <string name="pick_a_photo_take_one_or">Choisissez une photo, prenez-en une, ou partagez une image avec Trace depuis n\'importe quelle appli. Google Lens, Bing et Yandex la recherchent en même temps.</string>
     <string name="circle_what_you_want">Entourez ce que vous voulez</string>
-    <string name="draw_around_any_part_of_the">Entourez n\'importe quelle partie de la photo, ou touchez l\'un des petits points, pour ne rechercher que cette chaussure, cette plante ou ce sac.</string>
+    <string name="draw_around_any_part_of_the">Entourez n\'importe quelle partie de la photo pour ne rechercher que cette chaussure, cette plante ou ce sac. Ou recherchez la photo entière.</string>
     <string name="search_from_anywhere">Recherchez depuis partout</string>
     <string name="add_the_search_screenshot_tile_to">Ajoutez la vignette « Rechercher une capture » aux Réglages rapides, placez le widget sur votre écran d\'accueil, ou appuyez longuement sur l\'icône de Trace.</string>
     <string name="skip">Passer</string>

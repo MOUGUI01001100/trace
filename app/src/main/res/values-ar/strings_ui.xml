@@ -171,7 +171,7 @@
     <string name="find_where_any_image_comes_from">اعرف مصدر أي صورة</string>
     <string name="pick_a_photo_take_one_or">اختر صورة، أو التقط واحدة، أو شارك صورة مع Trace من أي تطبيق. يبحث عنها Google Lens وBing وYandex معًا.</string>
     <string name="circle_what_you_want">أحِط ما تريد بدائرة</string>
-    <string name="draw_around_any_part_of_the">ارسم حول أي جزء من الصورة، أو انقر على إحدى النقاط الصغيرة، للبحث عن ذلك الحذاء أو النبات أو الحقيبة وحده.</string>
+    <string name="draw_around_any_part_of_the">ارسم حول أي جزء من الصورة للبحث عن ذلك الحذاء أو النبات أو الحقيبة وحده. أو ابحث في الصورة كاملة.</string>
     <string name="search_from_anywhere">ابحث من أي مكان</string>
     <string name="add_the_search_screenshot_tile_to">أضف مربع «البحث عن لقطة الشاشة» إلى الإعدادات السريعة، أو ضع الأداة على شاشتك الرئيسية، أو اضغط مطولًا على أيقونة Trace.</string>
     <string name="skip">تخطٍّ</string>

@@ -140,16 +140,21 @@ private fun DrawScope.artPhoto(accent: Color, card: Color, line: Color) {
 }
 
 private fun DrawScope.artDots(accent: Color, card: Color, line: Color) {
+    // The photo card with an object in it, and a hand-drawn circle around the object (circle to search).
     val w = size.width
     drawRoundRect(card, Offset(w * 0.08f, w * 0.08f), Size(w * 0.84f, w * 0.84f), CornerRadius(40f))
     drawRoundRect(line, Offset(w * 0.08f, w * 0.08f), Size(w * 0.84f, w * 0.84f), CornerRadius(40f), style = Stroke(3f))
-    drawRoundRect(accent.copy(alpha = 0.10f), Offset(w * 0.3f, w * 0.3f), Size(w * 0.4f, w * 0.36f), CornerRadius(30f))
-    brackets(accent, w * 0.26f, w * 0.26f, w * 0.74f, w * 0.7f, w * 0.08f, w * 0.018f)
-    listOf(Offset(0.22f, 0.8f), Offset(0.8f, 0.2f)).forEach { o ->
-        val c = Offset(o.x * w, o.y * w)
-        drawCircle(accent.copy(alpha = 0.22f), w * 0.04f, c)
-        drawCircle(accent, w * 0.018f, c)
+    drawRoundRect(accent.copy(alpha = 0.10f), Offset(w * 0.32f, w * 0.3f), Size(w * 0.36f, w * 0.4f), CornerRadius(30f))
+    val k = w / 240f
+    val loop = androidx.compose.ui.graphics.Path().apply {
+        moveTo(120f * k, 52f * k)
+        cubicTo(160f * k, 52f * k, 182f * k, 82f * k, 180f * k, 116f * k)
+        cubicTo(178f * k, 152f * k, 152f * k, 176f * k, 118f * k, 176f * k)
+        cubicTo(82f * k, 176f * k, 60f * k, 150f * k, 60f * k, 116f * k)
+        cubicTo(60f * k, 82f * k, 84f * k, 54f * k, 116f * k, 53f * k)
     }
+    drawPath(loop, accent, style = Stroke(w * 0.016f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    drawCircle(accent, w * 0.025f, Offset(116f * k, 53f * k))
 }
 
 private fun DrawScope.artTiles(accent: Color, card: Color, line: Color) {
