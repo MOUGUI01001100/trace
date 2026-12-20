@@ -100,7 +100,7 @@ dependencies {
     // The model file (mobilenet_v3_small.tflite) is downloaded by CI into app/src/main/assets.
     implementation("com.google.mediapipe:tasks-vision:0.10.21")
     // Pull-to-refresh around the results pages
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
 
     // Unit tests (app/src/test): plain JVM, run by CI before each build.
     testImplementation("junit:junit:4.13.2")
