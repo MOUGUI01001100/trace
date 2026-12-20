@@ -39,7 +39,7 @@ jobs:
         run: gradle testReleaseUnitTest --no-daemon
       # Lint errors stop the check (warnings are only listed in the log).
       - name: Lint
-        run: gradle lintRelease --no-daemon && cat app/build/reports/lint-results-release.txt
+        run: gradle lintRelease --no-daemon; code=$?; cat app/build/reports/lint-results-release.txt || true; exit $code
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
