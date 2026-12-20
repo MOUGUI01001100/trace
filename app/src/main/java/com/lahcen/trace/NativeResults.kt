@@ -145,7 +145,10 @@ fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
     }.onFailure { done(emptyList()) }
 }
 
-internal val thumbCache = LruCache<String, ImageBitmap>(80)
+internal val thumbCache = LruCache<String, ImageBitmap>(160)
+/** Each picture's shape (width / height), kept after it loaded once: tiles keep their height when they're
+ *  scrolled away and back, so the grid doesn't jump while scrolling up. */
+internal val thumbRatio: MutableMap<String, Float> = java.util.concurrent.ConcurrentHashMap()
 
 /** A small picture from a web address or a data: URI, shrunk for the grid (WebP and AVIF too). */
 internal suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCache.get(src) ?: withContext(Dispatchers.IO) {
@@ -175,7 +178,7 @@ internal suspend fun loadThumb(src: String, ua: String): ImageBitmap? = thumbCac
             if (m > 360) { val k = 360f / m; dec.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1)) }
             dec.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
         }
-        bmp.asImageBitmap().also { thumbCache.put(src, it) }
+        bmp.asImageBitmap().also { thumbCache.put(src, it); if (it.height > 0) thumbRatio[src] = it.width.toFloat() / it.height }
     }.getOrNull()
 }
 

@@ -167,8 +167,10 @@ fun NativeResultsView(
 @Composable
 private fun Thumb(it: NativeItem, ua: String, onFail: (NativeItem) -> Unit, modifier: Modifier, natural: Boolean = false, fit: Boolean = false, priceTag: Boolean = false, corner: Int = 14) {
     val cs = MaterialTheme.colorScheme
-    val bmp by produceState<ImageBitmap?>(null, it.img) { value = loadThumb(it.img, ua); if (value == null) onFail(it) }
-    val ratio = bmp?.let { b -> (b.width.toFloat() / b.height).coerceIn(0.62f, 1.6f) } ?: 1f
+    // Start from the picture already in memory (no empty frame), and from its known shape, so a tile that comes
+    // back into view has its final height at once: otherwise the grid re-flows and jumps while scrolling up.
+    val bmp by produceState(thumbCache.get(it.img), it.img) { if (value == null) { value = loadThumb(it.img, ua); if (value == null) onFail(it) } }
+    val ratio = (bmp?.let { b -> b.width.toFloat() / b.height } ?: thumbRatio[it.img] ?: 1f).coerceIn(0.62f, 1.6f)
     Box(
         (if (natural) modifier.aspectRatio(ratio) else modifier).clip(RoundedCornerShape(corner.dp)).background(cs.surfaceContainerHigh),
     ) {
