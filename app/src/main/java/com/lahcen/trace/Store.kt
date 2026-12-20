@@ -80,6 +80,21 @@ object Store {
         dir = File(ctx.filesDir, "store").apply { mkdirs() }
         history.clear(); history.addAll(readHistory())
         favorites.clear(); favorites.addAll(readFavorites())
+        cleanOrphans()
+    }
+
+    /** Photos left behind (Trace closed during a 5-second undo, an old crash): any h_/f_ photo that no history
+     *  entry or saved page uses is deleted, on the background thread. */
+    private fun cleanOrphans() {
+        val used = (history.mapNotNull { it.photoPath } + favorites.mapNotNull { it.thumbPath }).toSet()
+        io.execute {
+            runCatching {
+                dir.listFiles()?.filter { f ->
+                    f.isFile && (f.name.startsWith("h_") || f.name.startsWith("f_")) && f.name.endsWith(".jpg") &&
+                        f.absolutePath !in used && System.currentTimeMillis() - f.lastModified() > 60_000
+                }?.forEach { it.delete() }
+            }
+        }
     }
 
     // ---- History ----
@@ -128,7 +143,7 @@ object Store {
     fun idOf(q: Query): String? = ids[q]
 
     /** An entry whose saved photo has exactly these bytes. Newer entries carry a hash; older ones fall back to a size + bytes check. */
-    private fun sameHistoryPhoto(jpeg: ByteArray, hash: String): HistoryItem? = history.take(30).firstOrNull { h ->
+    private fun sameHistoryPhoto(jpeg: ByteArray, hash: String): HistoryItem? = history.firstOrNull { h ->
         if (h.photoPath == null) return@firstOrNull false
         if (h.hash != null) return@firstOrNull h.hash == hash
         val f = File(h.photoPath)

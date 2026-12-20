@@ -105,20 +105,8 @@ private fun SavedPageContent(
         androidx.compose.runtime.withFrameNanos { }
         kotlinx.coroutines.delay(16)
         web = WebView(ctx).apply {
-            IncognitoWeb.apply(this)
-            setBackgroundColor(surface)
-            with(settings) {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                builtInZoomControls = true
-                displayZoomControls = false
-                isAlgorithmicDarkeningAllowed = Palette.dark
-                userAgentString = browserUserAgent(ctx)
-            }
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, isEngineResultsUrl(fav.url))
+            useBrowserSettings(ctx, surface, thirdPartyCookies = isEngineResultsUrl(fav.url))
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                     progress = newProgress
@@ -430,9 +418,9 @@ private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifi
 }
 
 /** The results' card colours, so the website's bars are the same cards (Mirror). */
-private val webCardBg: Color get() = if (Palette.dark) Color(0xF22B2A27) else Color(0xF2F1EFE8)
-private val webBtnBg: Color get() = if (Palette.dark) Color(0xFF353431) else Color(0xFFE4E1D8)
-private val webEdge: Color get() = if (Palette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+private val webCardBg: Color get() = Cards.bg
+private val webBtnBg: Color get() = Cards.button
+private val webEdge: Color get() = Cards.edge
 
 @Composable
 private fun Modifier.webCard(): Modifier = this
@@ -562,19 +550,6 @@ private fun copyLink(ctx: Context, url: String) {
     }
 }
 
-/**
- * Scroll to the result's picture on the page and outline it: the image whose file name matches the result's
- * picture, else the biggest picture on the page (usually the product or the post).
- */
-internal fun findPhotoJs(pictureUrl: String): String = """(function(src){try{
-  var f=(src||'').split('?')[0].split('/').pop().toLowerCase(),best=null,bs=-1;
-  [].slice.call(document.images).forEach(function(im){var r=im.getBoundingClientRect();if(r.width<80||r.height<80)return;
-    var s=r.width*r.height/1e4,u=(im.currentSrc||im.src||'').toLowerCase();if(f.length>5&&u.indexOf(f)>=0)s+=1e4;if(s>bs){bs=s;best=im;}});
-  if(!best)return 'none';
-  best.scrollIntoView({behavior:'smooth',block:'center'});
-  best.style.setProperty('outline','3px solid #FFFFFF','important');best.style.setProperty('box-shadow','0 0 0 9px rgba(0,0,0,.55)','important');best.style.setProperty('outline-offset','3px','important');
-  return 'ok';
-}catch(e){return 'err'}})(""" + org.json.JSONObject.quote(pictureUrl) + ")"
 
 /** While a site loads: its icon, softly breathing, and its name; calm like Claude's own loading. */
 @Composable

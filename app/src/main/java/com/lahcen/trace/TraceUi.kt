@@ -413,7 +413,7 @@ fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
             Icon(LineIcons.Info, null, tint = ClaudeBlue, modifier = Modifier.size(18.dp))
             Text(text, color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp))
             Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_tip)) { Tips.done(key) }, contentAlignment = Alignment.Center) {
-                Icon(LineIcons.Close, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Icon(LineIcons.Close, str(R.string.close_tip), tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
     }

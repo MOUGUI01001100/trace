@@ -120,9 +120,9 @@ fun NativeResultsView(
                 AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
             }
         }
-        // Testing only (texts.lensDebug = "on"): what the Google Lens widening did.
+        // Debug builds only: what the Google Lens widening did.
         val lens = listOfNotNull(lensAddr.value?.let { "Address: $it" }, lensNote.value).joinToString("\n").ifEmpty { null }
-        if (engine == Engine.GOOGLE && lens != null && Remote.config.text("lensDebug", "off") == "on") Text(
+        if (engine == Engine.GOOGLE && lens != null && isDebugBuild(androidx.compose.ui.platform.LocalContext.current)) Text(
             lens, color = cs.onSurfaceVariant, fontSize = TextSize.Caption,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(cs.surfaceContainerHigh).padding(8.dp),
         )

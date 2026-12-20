@@ -104,3 +104,7 @@ class RecentWidget : AppWidgetProvider() {
         }
     }
 }
+
+/** True only for debug builds (never the APK people install): debug tools stay out of release. */
+fun isDebugBuild(ctx: android.content.Context): Boolean =
+    (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0

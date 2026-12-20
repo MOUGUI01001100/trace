@@ -352,4 +352,8 @@
         <item quantity="one">Search %1$d frame</item>
         <item quantity="other">Search %1$d frames</item>
     </plurals>
+    <string name="found_with_trace">Found with Trace</string>
+    <string name="found_with_trace_on">Found with Trace · %1$s</string>
+    <string name="of_duration">of %1$s</string>
+    <string name="engine_lens_short">Lens</string>
 </resources>

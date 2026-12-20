@@ -372,4 +372,8 @@
         <item quantity="many">ابحث عن %1$d لقطة</item>
         <item quantity="other">ابحث عن %1$d لقطة</item>
     </plurals>
+    <string name="found_with_trace">وُجد عبر Trace</string>
+    <string name="found_with_trace_on">وُجد عبر Trace · %1$s</string>
+    <string name="of_duration">من %1$s</string>
+    <string name="engine_lens_short">Lens</string>
 </resources>

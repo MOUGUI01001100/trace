@@ -646,15 +646,15 @@ private fun ResultsContent(
         // sideways and keeps the chosen one in view.
         val scroll = rememberScrollState()
         LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
-        val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) "Lens" else it.title }
+        val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) str(R.string.engine_lens_short) else it.title }
         // Up to 5 engines share the bar evenly; more than that, it scrolls sideways.
         val even = labels.size <= 5
         Box(
             // Same size as the top card: 62 dp tall, full width with the same 10 dp side margins, same colours.
             Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(62.dp)
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
-                .background(if (Palette.dark) Color(0xF22B2A27) else Color(0xF2F1EFE8))
-                .border(1.dp, if (Palette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f), CircleShape).padding(9.dp),
+                .background(Cards.bg)
+                .border(1.dp, Cards.edge, CircleShape).padding(9.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
           Box(if (even) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll)) {
@@ -755,9 +755,9 @@ private fun ResultsContent(
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
             // Floating card (Claude style): one rounded card with a fine edge and soft shadow, matching the glass
             // engine bar below. Two shades inside: the card, and lighter round buttons; New is the white one.
-            val cardBg = if (Palette.dark) Color(0xF22B2A27) else Color(0xF2F1EFE8)
-            val btnBg = if (Palette.dark) Color(0xFF353431) else Color(0xFFE4E1D8)
-            val edge = if (Palette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+            val cardBg = Cards.bg
+            val btnBg = Cards.button
+            val edge = Cards.edge
             val barTitle = overview?.first?.takeIf { t -> t.isNotBlank() && BORING_NAMES.none { it.equals(t, true) } }
                 ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } }
                 ?: if (showAll) str(R.string.all_engines) else engine.title

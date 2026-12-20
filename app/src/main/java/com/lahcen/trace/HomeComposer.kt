@@ -235,7 +235,7 @@ private fun ComposerViewfinder(act: HomeActions) {
                 Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
                     .clickable(onClickLabel = str(R.string.close_camera)) { haptics.tap(); Finder.open = false },
                 contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            ) { Icon(LineIcons.Close, str(R.string.close_camera), tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
             Row(
                 Modifier.weight(1f).height(52.dp).clip(CircleShape).background(if (busy) cs.surfaceContainerHighest else cs.onSurface)
                     .clickable(enabled = !busy, onClickLabel = str(R.string.take_photo)) { haptics.success(); shooter.value?.invoke() },
@@ -248,7 +248,7 @@ private fun ComposerViewfinder(act: HomeActions) {
                 Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
                     .clickable(onClickLabel = str(R.string.photos)) { haptics.tap(); Finder.open = false; act.gallery() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.Photo, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            ) { Icon(LineIcons.Photo, str(R.string.photos), tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
         }
     }
 }
@@ -692,8 +692,6 @@ private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -
 }
 
 /** Delete a past search from a menu outside the History screen. */
-internal fun deleteHistoryQuietly(item: HistoryItem) { Store.takeHistory(item.id)?.let { Store.dropFile(it.second.photoPath) } }
-
 @Composable
 private fun DrawerIcon(icon: ImageVector) = Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
 

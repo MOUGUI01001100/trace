@@ -353,4 +353,8 @@
         <item quantity="many">Chercher %1$d images</item>
         <item quantity="other">Chercher %1$d images</item>
     </plurals>
+    <string name="found_with_trace">Trouvé avec Trace</string>
+    <string name="found_with_trace_on">Trouvé avec Trace · %1$s</string>
+    <string name="of_duration">sur %1$s</string>
+    <string name="engine_lens_short">Lens</string>
 </resources>

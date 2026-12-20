@@ -334,7 +334,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             is SharedInput.Action -> when (s.name) {
                 ACTION_OPEN_CAMERA -> push(Screen.Camera)
                 ACTION_LAST_SEARCH -> {
-                    val q = Store.lastQuery()
+                    // In incognito the last search is never reopened (another app could send this action).
+                    val q = if (Store.incognito) null else Store.lastQuery()
                     if (q == null) toast(str(R.string.no_searches_yet)) else { query = q; push(Screen.Results(q)) }
                 }
                 else -> {

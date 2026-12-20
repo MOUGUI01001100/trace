@@ -49,7 +49,6 @@
     "filterPhotos": "Photos",
     "filterLinks": "Links",
     "historyHint": "Swipe a search left to delete it",
-    "lensDebug": "off",
     "copyMatch": "0.88"
   },
   "engineOrder": [

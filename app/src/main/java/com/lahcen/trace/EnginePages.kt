@@ -200,10 +200,11 @@ fun shareLink(ctx: Context, url: String) {
     ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+/** The settings every Trace WebView shares (engine pages and opened websites): one place, so a fix lands in both. */
 @SuppressLint("SetJavaScriptEnabled")
-internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx).apply {
+internal fun WebView.useBrowserSettings(ctx: Context, background: Int, thirdPartyCookies: Boolean) {
     IncognitoWeb.apply(this)
-    setBackgroundColor(Bg.toArgb())
+    setBackgroundColor(background)
     with(settings) {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -212,10 +213,18 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
         builtInZoomControls = true
         displayZoomControls = false
         isAlgorithmicDarkeningAllowed = Palette.dark
-        // Look like regular mobile Chrome so engines serve their full mobile site.
+        // Look like regular mobile Chrome so sites serve their full mobile version.
         userAgentString = browserUserAgent(ctx)
+        // No local files or content from other apps inside web pages.
+        allowFileAccess = false
+        allowContentAccess = false
     }
-    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this, thirdPartyCookies)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx).apply {
+    useBrowserSettings(ctx, Bg.toArgb(), thirdPartyCookies = true)
 
     webChromeClient = object : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) = events.onProgress(newProgress)
@@ -320,13 +329,16 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ct
                     // e.g. Google trying to hand off to its app: stay here, use the web fallback.
                     runCatching {
                         val i = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
-                        i.getStringExtra("browser_fallback_url")?.let { view.loadUrl(it) }
+                        // Only a web address: a fallback can't run script or open another scheme.
+                        i.getStringExtra("browser_fallback_url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { view.loadUrl(it) }
                     }
                     true
                 }
                 else -> {
-                    runCatching {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    // Another app (store, phone, mail, an app's own link) opens only after a real tap, never from a
+                    // page that redirects by itself; javascript:, file: and content: links are never handed out.
+                    if (request.hasGesture() && uri.scheme !in setOf("javascript", "file", "content", "data", "about")) runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                     true
                 }
@@ -479,7 +491,7 @@ object IncognitoWeb {
  * photo on the page, then finds Lens's selection box: first from the page's own elements, otherwise from a
  * picture of the page (the four white corner brackets). It then drags the box's corners out to the photo's
  * corners with real touches, and Lens searches again. features.googleWholePhoto = false turns it off;
- * texts.lensDebug = "on" shows a short note of what was found (for testing over the air).
+ * debug builds show a short note of what was found.
  */
 private const val LENS_BOX_JS = """(function(){try{
   var H=window.innerHeight,W=window.innerWidth;
@@ -609,7 +621,7 @@ private suspend fun readLens(wv: WebView): LensRects? = kotlinx.coroutines.suspe
     }
 }
 
-/** The last thing the Lens widening did (shown above the list while texts.lensDebug is "on"). */
+/** The last thing the Lens widening did (shown above the list in debug builds). */
 val lensNote = androidx.compose.runtime.mutableStateOf<String?>(null)
 /** Test note: the area Lens's address asked for, and whether Trace sent the whole photo instead. */
 val lensAddr = androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -618,7 +630,7 @@ val lensAddr = androidx.compose.runtime.mutableStateOf<String?>(null)
 internal val lensWholeAsked: MutableSet<WebView> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
 
 internal fun expandLensBox(wv: WebView, scope: CoroutineScope, done: (Boolean) -> Unit) {
-    val debug = Remote.config.text("lensDebug", "off") == "on"
+    val debug = isDebugBuild(wv.context)
     val log = StringBuilder()
     fun note(t: String) {
         if (!debug) return
