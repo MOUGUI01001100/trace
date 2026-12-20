@@ -138,8 +138,9 @@ fun engineTint(e: Engine): androidx.compose.ui.graphics.Color = when (e) {
 
 @Composable
 fun EngineBadge(e: Engine, size: androidx.compose.ui.unit.Dp = 22.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(engineTint(e)), contentAlignment = Alignment.Center) {
-        Text(e.title.take(1), color = androidx.compose.ui.graphics.Color(0xFF111111), fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Bold)
+    // The engine's real icon on a small white tile (the same icons as the bottom bar).
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(androidx.compose.ui.graphics.Color.White), contentAlignment = Alignment.Center) {
+        SiteDot(UrlParams.host(e.origin) ?: e.title, (size.value * 0.78f).toInt())
     }
 }
 
