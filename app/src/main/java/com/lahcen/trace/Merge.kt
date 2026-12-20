@@ -52,13 +52,28 @@ object Merge {
      * but at least [minClose] (so a picture with few close matches still shows a page of results).
      * With nothing compared (no model), the list is unchanged and every result counts as close.
      */
-    fun rank(merged: List<Merged>, sim: Map<String, Float>, same: Set<String>, threshold: Float, minClose: Int = 12): Pair<List<Merged>, Int> {
-        val scored = merged.filter { it.item.img in sim || it.item.img in same }
-        if (scored.isEmpty()) return merged to merged.size
-        fun score(m: Merged) = (sim[m.item.img] ?: 0f) + 0.03f * (m.engines.size - 1) + if (m.item.img in same) 1f else 0f
-        val sorted = scored.sortedByDescending { score(it) }
-        val rest = merged.filter { it.item.img !in sim && it.item.img !in same }
-        val close = sorted.count { it.item.img in same || (sim[it.item.img] ?: 0f) >= threshold }
-        return (sorted + rest) to maxOf(close, minOf(minClose, sorted.size))
+    /**
+     * "All" by likeness to your photo. Exact copies first; then a blend of how alike the picture is *compared with
+     * the other results* (the picture model scores most pictures fairly high, so the raw number alone lifts flyers
+     * and screenshots) and where the engines themselves placed it (Lens's own order is good), plus a little for
+     * results several engines agree on. Gives the order and the pictures that count as close matches
+     * (copies, plus clearly-above-average likeness; at least [minClose]); all of them when nothing could be compared.
+     */
+    fun rank(merged: List<Merged>, sim: Map<String, Float>, same: Set<String>, threshold: Float, minClose: Int = 12): Pair<List<Merged>, Set<String>> {
+        val vals = merged.mapNotNull { sim[it.item.img] }
+        if (vals.isEmpty() && merged.none { it.item.img in same }) return merged to merged.map { it.item.img }.toSet()
+        val lo = vals.minOrNull() ?: 0f; val hi = vals.maxOrNull() ?: 1f
+        val n = merged.size.coerceAtLeast(1)
+        fun rel(img: String) = sim[img]?.let { if (hi - lo < 0.02f) 0.5f else (it - lo) / (hi - lo) } ?: 0f
+        val score = merged.withIndex().associate { (i, m) ->
+            m to (if (m.item.img in same) 2f else 0f) + 0.65f * rel(m.item.img) + 0.30f * (1f - i.toFloat() / n) + 0.05f * minOf(m.engines.size - 1, 2)
+        }
+        val order = merged.sortedByDescending { score[it] }
+        val mean = if (vals.isEmpty()) 1f else vals.average().toFloat()
+        val sd = if (vals.size < 2) 0f else kotlin.math.sqrt(vals.map { (it - mean) * (it - mean) }.average()).toFloat()
+        val cut = maxOf(threshold, mean + 0.25f * sd)
+        val close = order.filter { it.item.img in same || (sim[it.item.img] ?: -1f) >= cut }.map { it.item.img }.toMutableSet()
+        order.take(minClose).forEach { close += it.item.img }
+        return order to close
     }
 }

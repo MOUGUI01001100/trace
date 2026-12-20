@@ -170,7 +170,7 @@ internal object ResultsCache {
 /** Frees the result pages kept for [q] (a photo removed from a set, or a set cleared). */
 fun dropCachedResults(q: Query) = ResultsCache.dropIfHidden(q)
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Browsing the results stays neutral like Claude's app: white accents, not orange. */
 @Composable
 fun ResultsScreen(
     query: Query,
@@ -179,6 +179,17 @@ fun ResultsScreen(
     batch: BatchInfo? = null,
     source: Query.Photo? = null,
     region: android.graphics.RectF? = null,
+) = MonoAccent { ResultsContent(query, onClose, onOcr, batch, source, region) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResultsContent(
+    query: Query,
+    onClose: () -> Unit,
+    onOcr: (Query.Photo) -> Unit,
+    batch: BatchInfo?,
+    source: Query.Photo?,
+    region: android.graphics.RectF?,
 ) {
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
@@ -250,7 +261,13 @@ fun ResultsScreen(
     val copies = remember(query) { androidx.compose.runtime.mutableStateListOf<String>() }
     var comparing by remember(query) { mutableStateOf(false) }
     // The order shown: worked out again only after a whole batch was compared, so tiles don't jump one by one.
-    var ranked by remember(query) { mutableStateOf<Pair<List<Merged>, Int>?>(null) }
+    var ranked by remember(query) { mutableStateOf<Pair<List<Merged>, Set<String>>?>(null) }
+    // The order on screen is fixed once shown: later arrivals only join at the end, so tiles never jump under
+    // your finger. Shown when every engine was read and compared, or after a few seconds at the latest.
+    var frozen by remember(query) { mutableStateOf<List<String>?>(null) }
+    var waitedEnough by remember(query) { mutableStateOf(false) }
+    val anyResults = native.values.any { it.isNotEmpty() }
+    LaunchedEffect(query, anyResults) { if (anyResults) { delay(7_000); waitedEnough = true } }
     LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }) {
         val photo = query as? Query.Photo
         if (!mergedOn || photo == null || Remote.config.text("rankAll", "on") != "on") return@LaunchedEffect
@@ -731,16 +748,30 @@ fun ResultsScreen(
             val ua = remember { browserUserAgent(ctx) }
             val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
             // Sorted by likeness when that's done: the ranked list, plus anything that arrived since at the end.
-            val (list, close) = ranked?.let { (order, close) ->
+            val canRank = query is Query.Photo && Remote.config.text("rankAll", "on") == "on"
+            val base = ranked?.let { (order, _) ->
                 val keys = order.map { Merge.key(it.item.href) }.toHashSet()
-                (order + merged.filter { Merge.key(it.item.href) !in keys }) to close
-            } ?: (merged to merged.size)
+                order + merged.filter { Merge.key(it.item.href) !in keys }
+            } ?: merged
+            val reading = engines.any { native[it] == null }
+            val rankedAll = ranked?.let { r -> !comparing && r.first.size >= merged.size } == true
+            val ready = merged.isNotEmpty() && (!canRank || waitedEnough || (!reading && rankedAll))
+            LaunchedEffect(ready) { if (ready && frozen == null) frozen = base.map { Merge.key(it.item.href) } }
+            val list = frozen?.let { fz ->
+                val byKey = base.associateBy { Merge.key(it.item.href) }; val fzSet = fz.toHashSet()
+                fz.mapNotNull { byKey[it] } + base.filter { Merge.key(it.item.href) !in fzSet }
+            } ?: base
+            val close = ranked?.second
             // Calm grid header: a name for the photo (Google's, else the history label) and Google's overview.
             val label = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }
             val title = overview?.first?.takeIf { it.isNotBlank() }
                 ?: label?.takeIf { l -> BORING_NAMES.none { it.equals(l, ignoreCase = true) } && !l.equals("Screenshot", true) && !l.equals("Photo", true) }
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                MergedResultsView(list, engines.any { native[it] == null }, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
+                MergedResultsView(
+                    list, reading, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size,
+                    ordering = frozen == null && !ready && merged.isNotEmpty(),
+                    headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
+                ) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
             }
             BackHandler { if (realPages) onClose() else showAll = false }
         }

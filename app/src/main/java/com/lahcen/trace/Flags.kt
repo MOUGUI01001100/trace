@@ -49,6 +49,7 @@ object Flags {
     /** Real site icons (favicons) next to each result, instead of the coloured letter. */
     val siteIcons get() = f("siteIcons", true)
     val realPages get() = f("realPages", true)
+    val pageTitles get() = f("pageTitles", true)
     /** "Find the original" also compares the pictures on the phone and marks the closest copy. */
     val originalOnPhone get() = f("originalOnPhone", true)
     /** Google Lens searches the whole photo (Trace drags Lens's selection box out to the photo's edges). */
