@@ -97,7 +97,7 @@ private val DEFAULT_JS = """
   }
   // Nudge lazy pictures to load: run to the bottom once, then back to the top.
   if(!window.__traceScrolled&&!window.__traceStop){window.__traceScrolled=1;var y=0,H=document.documentElement.scrollHeight;
-    var t=setInterval(function(){if(window.__traceStop){clearInterval(t);return;}y+=window.innerHeight;window.scrollTo(0,y);if(y>=H||y>12000){clearInterval(t);setTimeout(function(){if(!window.__traceStop)window.scrollTo(0,0)},400);}},120);}
+    var t=setInterval(function(){if(window.__traceStop){clearInterval(t);return;}y+=window.innerHeight;window.scrollTo(0,y);if(y>=H||y>12000){clearInterval(t);setTimeout(function(){if(!window.__traceStop)window.scrollTo(0,0)},300);}},90);}
   var out=[],seen={},imgs=document.querySelectorAll('img');
   for(var i=0;i<imgs.length&&out.length<60;i++){
     var img=imgs[i];var w=img.naturalWidth||parseInt(img.getAttribute('width')||'0')||img.getBoundingClientRect().width;

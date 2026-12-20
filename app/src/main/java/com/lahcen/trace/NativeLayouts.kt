@@ -394,20 +394,25 @@ fun MergedResultsView(
                     Shimmer(Modifier.fillMaxWidth(0.6f).height(14.dp), RoundedCornerShape(6.dp))
                 }
             }
-            if (!title.isNullOrBlank()) Text(
-                title, color = cs.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-            )
+            if (!title.isNullOrBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(
+                    title, color = cs.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+                )
+            }
             if (!overview.isNullOrBlank()) {
                 // Three lines, so results start high; the link opens the rest in place.
                 var full by remember(overview) { mutableStateOf(false) }
                 var longer by remember(overview) { mutableStateOf(false) }
                 Column {
-                    Text(
-                        overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp,
-                        maxLines = if (full) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { if (!full) longer = it.hasVisualOverflow },
-                    )
+                    // Long-press to select any part of Google's overview and copy it.
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp,
+                            maxLines = if (full) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (!full) longer = it.hasVisualOverflow },
+                        )
+                    }
                     if (longer || full) Text(
                         if (full) str(R.string.show_less) else str(R.string.read_google_overview),
                         color = cs.primary, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold,

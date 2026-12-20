@@ -422,7 +422,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
             Icon(LineIcons.Search, null, tint = cs.surface, modifier = Modifier.size(20.dp))
             Text(
                 when {
-                    kept.isNotEmpty() && onFrames != null -> str(R.string.search_x_frames, kept.size)
+                    kept.isNotEmpty() && onFrames != null -> plural(R.plurals.search_frames, kept.size)
                     playing -> str(R.string.pause_to_circle); highlight != null -> str(R.string.search_circled_part); else -> str(R.string.search_whole_frame)
                 },
                 color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1,

@@ -132,7 +132,7 @@ private const val OVERVIEW_JS = """(function(){try{
     }}
   return JSON.stringify({text:'',title:''});
 }catch(e){return JSON.stringify({text:'',title:''})}})()"""
-private val BORING_NAMES = listOf("Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search", "AI Overview", "AI Mode", "Overview")
+private val BORING_NAMES = listOf("Searching", "Searching…", "Searching...", "Loading", "Loading…", "Please wait", "Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search", "AI Overview", "AI Mode", "Overview")
 
 internal object ResultsCache {
     class Entry {
@@ -271,11 +271,11 @@ private fun ResultsContent(
     var frozen by remember(query) { mutableStateOf<List<String>?>(null) }
     var waitedEnough by remember(query) { mutableStateOf(false) }
     val anyResults = native.values.any { it.isNotEmpty() }
-    LaunchedEffect(query, anyResults) { if (anyResults) { delay(4_500); waitedEnough = true } }
+    LaunchedEffect(query, anyResults) { if (anyResults) { delay(Remote.config.text("allWaitMs", "3000").toLongOrNull() ?: 3000L); waitedEnough = true } }
     LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }) {
         val photo = query as? Query.Photo
         if (!mergedOn || photo == null || Remote.config.text("rankAll", "on") != "on") return@LaunchedEffect
-        delay(400) // let a burst of engine reads settle
+        delay(250) // let a burst of engine reads settle
         val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
         if (merged.isEmpty()) return@LaunchedEffect
         val ua = browserUserAgent(ctx)
@@ -295,9 +295,13 @@ private fun ResultsContent(
                             val bmp = loadThumb(img, ua)?.asAndroidBitmap() ?: return@async
                             kotlinx.coroutines.withContext(Dispatchers.Default) {
                                 val h = mineHash?.let { m -> runCatching { ImageHash.distance(m, ImageHash.of(bmp)) }.getOrNull() }
-                                if (h != null && h <= ImageHash.SAME) copies += img
                                 val v = mineVec?.let { Similar.embed(ctx, bmp) }
-                                if (v != null && mineVec != null) likeness[img] = Similar.cosine(mineVec, v)
+                                val cos = if (v != null && mineVec != null) Similar.cosine(mineVec, v) else null
+                                if (cos != null) likeness[img] = cos
+                                // The same picture: nearly equal fingerprint, or (engines crop and resize thumbnails,
+                                // which changes the fingerprint) the picture model is almost certain.
+                                val copyAt = Remote.config.text("copyMatch", "0.93").toFloatOrNull() ?: 0.93f
+                                if ((h != null && h <= ImageHash.SAME) || (cos != null && cos >= copyAt)) copies += img
                             }
                         }
                     }.forEach { it.await() }
@@ -338,7 +342,10 @@ private fun ResultsContent(
             }
             // Read once the page is up, then again only if the page actually changed since (more pictures loaded in).
             var prevCount = -1 // results found by the previous read (to spot a small list that has settled)
-            for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
+            // Reads at about 1 s, 2.8 s and 5.3 s after the page is up (were 1.5 s, 4 s and 7 s). OTA texts.readWaits.
+            val waits = Remote.config.text("readWaits", "1000,1800,2500").split(',').mapNotNull { it.trim().toLongOrNull() }
+                .takeIf { it.size == 3 } ?: listOf(1000L, 1800L, 2500L)
+            for ((i, wait) in waits.withIndex()) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
                 // The full page was opened meanwhile: never read (or scroll) the page you're looking at.
@@ -346,7 +353,7 @@ private fun ResultsContent(
                 // Only read the engine's own results page — never a site opened from it (that replaced the
                 // results with the site's products and scrolled the site up and down).
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
-                val last = wait == 3000L
+                val last = i == waits.lastIndex
                 val sig = kotlinx.coroutines.CompletableDeferred<String?>()
                 wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
                 val now = sig.await()
@@ -397,13 +404,16 @@ private fun ResultsContent(
     fun readOverview() {
         val wv = views[Engine.GOOGLE] ?: return
         uiScope.launch {
-            for (wait in listOf(1500L, 2500L, 3500L)) {
+            // Earlier and more often (was 1.5 s, 4 s, 7.5 s): the name and overview show sooner.
+            for (wait in listOf(800L, 1000L, 1400L, 2000L, 2800L)) {
                 delay(wait)
                 val raw = kotlinx.coroutines.CompletableDeferred<String?>()
                 wv.evaluateJavascript(OVERVIEW_JS) { raw.complete(it) }
                 val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: continue
                 val text = o.optString("text")
-                if (text.isNotBlank()) {
+                // Sometimes the page's own code is read instead of the overview: skip that and look again.
+                val code = listOf("function(", "window.", "=>", "{var ", "try{").any { text.contains(it) } || text.count { it == '{' } > 2
+                if (text.isNotBlank() && !code) {
                     val t = o.optString("title").trim().trim('"', '“', '”', '«', '»', '\'').trim()
                     overview = t to text
                     // A better name in Recent and History than the phone's guess ("Sky", "Product").
@@ -797,10 +807,11 @@ private fun ResultsContent(
                 val byKey = base.associateBy { Merge.key(it.item.href) }; val fzSet = fz.toHashSet()
                 fz.mapNotNull { byKey[it] } + base.filter { Merge.key(it.item.href) !in fzSet }
             } ?: base
-            val close = ranked?.second
+            // Close matches only when they really narrow the list (not "86 of 89").
+            val close = ranked?.let { (order, c) -> c.takeIf { it.size <= order.size * 3 / 4 } }
             // Calm grid header: a name for the photo (Google's, else the history label) and Google's overview.
             val label = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }
-            val title = overview?.first?.takeIf { it.isNotBlank() }
+            val title = overview?.first?.takeIf { t -> t.isNotBlank() && BORING_NAMES.none { it.equals(t, true) } }
                 ?: label?.takeIf { l -> BORING_NAMES.none { it.equals(l, ignoreCase = true) } && !l.equals("Screenshot", true) && !l.equals("Photo", true) }
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
                 MergedResultsView(
