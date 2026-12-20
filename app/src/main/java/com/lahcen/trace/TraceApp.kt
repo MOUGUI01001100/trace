@@ -45,6 +45,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.Dispatchers
@@ -486,6 +493,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             UndoBar.host,
             androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp),
         ) { ClaudeSnackbar(it) }
+        RewardOffer(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp))
     }
 
     if (newSheet) NewSearchSheet(
@@ -507,4 +515,43 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             dismiss = str(R.string.not_now),
         )
     }
+}
+
+
+/** Right after a full-screen ad (once a day): "Tired of ads? Watch one video, no ads for 24 h", for 10 seconds. */
+@Composable
+private fun RewardOffer(modifier: androidx.compose.ui.Modifier) {
+    val ctx = LocalContext.current
+    val haptics = rememberHaptics()
+    val show = Ads.offerReward
+    androidx.compose.runtime.LaunchedEffect(show) { if (show) { kotlinx.coroutines.delay(10_000); Ads.offerReward = false } }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = show, modifier = modifier,
+        enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+        content = {
+        val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        androidx.compose.foundation.layout.Row(
+            androidx.compose.ui.Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(62.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape).background(Cards.bg)
+                .border(1.dp, Cards.edge, androidx.compose.foundation.shape.CircleShape).padding(start = 18.dp, end = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Text(str(R.string.reward_offer), color = cs.onSurface, fontSize = TextSize.Subhead, modifier = androidx.compose.ui.Modifier.weight(1f), maxLines = 2)
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.height(50.dp).clip(androidx.compose.foundation.shape.CircleShape).background(cs.onSurface)
+                    .clickable(onClickLabel = str(R.string.reward_watch)) {
+                        haptics.tap(); Ads.offerReward = false
+                        (ctx as? android.app.Activity)?.let { act ->
+                            Ads.watchForAdFree(act) { ok -> android.widget.Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), android.widget.Toast.LENGTH_SHORT).show() }
+                        }
+                    }.padding(horizontal = 18.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) { androidx.compose.material3.Text(str(R.string.reward_watch), color = cs.surface, fontSize = TextSize.Subhead, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = str(R.string.close)) { Ads.offerReward = false },
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) { androidx.compose.material3.Icon(LineIcons.Close, str(R.string.close), tint = cs.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.size(18.dp)) }
+        }
+    })
 }

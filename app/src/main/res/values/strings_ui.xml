@@ -171,7 +171,7 @@
     <string name="find_where_any_image_comes_from">Find where any image comes from</string>
     <string name="pick_a_photo_take_one_or">Pick a photo, take one, or share an image to Trace from any app. Google Lens, Bing and Yandex search it at once.</string>
     <string name="circle_what_you_want">Circle what you want</string>
-    <string name="draw_around_any_part_of_the">Draw around any part of the photo, or tap one of the small dots, to search just that shoe, plant or bag.</string>
+    <string name="draw_around_any_part_of_the">Draw around any part of the photo to search just that shoe, plant or bag. Or search the whole photo.</string>
     <string name="search_from_anywhere">Search from anywhere</string>
     <string name="add_the_search_screenshot_tile_to">Add the \"Search screenshot\" tile to Quick Settings, put the widget on your home screen, or long-press the Trace icon.</string>
     <string name="skip">Skip</string>
@@ -380,4 +380,7 @@
         <item quantity="one">%1$d engine</item>
         <item quantity="other">%1$d engines</item>
     </plurals>
+    <string name="reward_offer">Tired of ads? Watch one video for 24 hours without ads.</string>
+    <string name="reward_watch">Watch</string>
+    <string name="no_ads_hours_left">No ads · %1$d h left</string>
 </resources>
