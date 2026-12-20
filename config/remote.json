@@ -24,7 +24,7 @@
     }
   },
   "features": {
-    "objectDots": true,
+    "objectDots": false,
     "circleToSearch": true,
     "swipeTabs": false,
     "instantUploadDefault": true,
