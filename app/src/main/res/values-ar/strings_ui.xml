@@ -349,4 +349,5 @@
     <string name="back_to_results">العودة إلى النتائج</string>
     <string name="show_my_photo">أظهر صورتي</string>
     <string name="ad_blocker_on_this_site">مانع الإعلانات في هذا الموقع</string>
+    <string name="photo_not_found_on_page">تعذّر العثور على صورتك في هذه الصفحة</string>
 </resources>

@@ -333,4 +333,5 @@
     <string name="back_to_results">Back to results</string>
     <string name="show_my_photo">Show my photo</string>
     <string name="ad_blocker_on_this_site">Ad blocker on this site</string>
+    <string name="photo_not_found_on_page">Couldn\'t find your photo on this page</string>
 </resources>
