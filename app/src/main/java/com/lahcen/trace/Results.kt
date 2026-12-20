@@ -574,9 +574,6 @@ private fun ResultsContent(
         Toast.makeText(ctx, str(R.string.exact_copies_the_biggest_and_oldest), Toast.LENGTH_LONG).show()
     }
     fun menuEntries(): List<MenuEntry> = buildList {
-                // Save lives here now (the floating top card keeps only Back, photo, name, New and More).
-                val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
-                add(MenuEntry(if (savedHere) str(R.string.saved) else str(R.string.save), if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark) { withPage { saveDialog = true } })
                 // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
                 // links open empty in a browser. For those, hand the photo to the engine's own app instead.
                 val photoQ = query as? Query.Photo
@@ -651,8 +648,10 @@ private fun ResultsContent(
         LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
         Box(
             Modifier.widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 32.dp)
-                .shadow(14.dp, CircleShape).clip(CircleShape).background(Tok.popup.copy(alpha = 0.9f))
-                .border(1.dp, Tok.popupLine, CircleShape).padding(4.dp),
+                // Same card as the top bar: solid warm grey, fine edge, soft shadow (results no longer show through).
+                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
+                .background(if (Palette.dark) Color(0xFF2B2A27) else Color(0xFFF1EFE8))
+                .border(1.dp, if (Palette.dark) Color(0xFF3D3C38) else Color(0xFFD9D6CC), CircleShape).padding(4.dp),
         ) {
           Box(Modifier.horizontalScroll(scroll)) {
             if (w > 0) Box(
@@ -794,6 +793,12 @@ private fun ResultsContent(
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                 )
+                // Save: just the bookmark, no circle (fills in once this page is saved).
+                val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
+                Box(
+                    Modifier.padding(end = 4.dp).size(44.dp).clip(CircleShape).clickable(onClickLabel = if (savedHere) str(R.string.saved) else str(R.string.save)) { haptics.tap(); withPage { saveDialog = true } },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark, if (savedHere) str(R.string.saved) else str(R.string.save), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
                 // New search without going home: latest photos, Camera, All photos.
                 if (onNew != null) Box(
                     Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
