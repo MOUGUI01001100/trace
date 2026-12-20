@@ -252,8 +252,19 @@ private fun ResultsContent(
                                 // The same picture: nearly equal fingerprint, or (engines crop and resize thumbnails,
                                 // which changes the fingerprint) the picture model is almost certain.
                                 val copyAt = Remote.config.text("copyMatch", "0.88").toFloatOrNull() ?: 0.88f
-                                val mid = mineMid?.let { m -> runCatching { ImageHash.distance(m, ImageHash.of(middleOf(bmp))) }.getOrNull() }
-                                if ((h != null && h <= ImageHash.SAME) || (mid != null && mid <= ImageHash.SAME) || (cos != null && cos >= copyAt)) copies += img
+                                val theirMid = runCatching { ImageHash.of(middleOf(bmp)) }.getOrNull()
+                                val theirFull = runCatching { ImageHash.of(bmp) }.getOrNull()
+                                val mid = if (mineMid != null && theirMid != null) ImageHash.distance(mineMid, theirMid) else null
+                                // A slightly different crop (your screenshot has a border, or theirs is cut tighter):
+                                // compare your whole photo with the middle of theirs, and the middle of yours with all of theirs.
+                                val cross = listOfNotNull(
+                                    if (mineHash != null && theirMid != null) ImageHash.distance(mineHash, theirMid) else null,
+                                    if (mineMid != null && theirFull != null) ImageHash.distance(mineMid, theirFull) else null,
+                                ).minOrNull()
+                                val near = listOfNotNull(h, mid, cross).minOrNull()
+                                if ((near != null && near <= ImageHash.SAME) || (cos != null && cos >= copyAt) ||
+                                    // Fingerprint close but not equal, and the picture model agrees: still the same picture.
+                                    (near != null && near <= ImageHash.SAME + 6 && cos != null && cos >= copyAt - 0.06f)) copies += img
                             }
                         }
                     }.forEach { it.await() }

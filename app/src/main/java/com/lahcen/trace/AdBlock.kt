@@ -10,7 +10,9 @@ object AdBlock {
     private val HOSTS = setOf(
         // Google ad serving (not search, maps or fonts)
         "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "pagead2.googlesyndication.com",
-        "googletagservices.com", "google-analytics.com", "imasdk.googleapis.com",
+        "googletagservices.com", "google-analytics.com",
+        // (imasdk.googleapis.com, the video-ad player kit, is allowed: blocking it makes some video players hang. Its ads
+        // still come from doubleclick, which is blocked, so the player gives up on the ad and plays the video.)
         // Ad exchanges and networks
         "adnxs.com", "amazon-adsystem.com", "pubmatic.com", "rubiconproject.com", "openx.net", "adsrvr.org", "casalemedia.com",
         "criteo.com", "criteo.net", "smartadserver.com", "adform.net", "teads.tv", "yieldmo.com", "sharethrough.com", "33across.com",

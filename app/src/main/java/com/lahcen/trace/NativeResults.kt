@@ -98,8 +98,13 @@ private val DEFAULT_JS = """
   // Nudge lazy pictures to load: run to the bottom once, then back to the top.
   if(!window.__traceScrolled&&!window.__traceStop){window.__traceScrolled=1;var y=0,H=document.documentElement.scrollHeight;
     var t=setInterval(function(){if(window.__traceStop){clearInterval(t);return;}y+=window.innerHeight;window.scrollTo(0,y);if(y>=H||y>12000){clearInterval(t);setTimeout(function(){if(!window.__traceStop)window.scrollTo(0,0)},300);}},90);}
+  // Yandex "Sites" shows a first batch and a "Show more" button: open two more batches so every site with your picture is read.
+  if(/yandex\./.test(location.hostname)&&/cbir_page=sites/.test(location.search)&&(window.__traceMore||0)<2){
+    var mb=[].slice.call(document.querySelectorAll('button,a,[role=button]')).filter(function(b){var t=(b.innerText||'').trim().toLowerCase();
+      return /^(show more|more|ещё|еще|показать ещё|показать еще|plus|voir plus|daha fazla)$/.test(t)&&b.offsetParent!==null;})[0];
+    if(mb){window.__traceMore=(window.__traceMore||0)+1;mb.click();}}
   var out=[],seen={},imgs=document.querySelectorAll('img');
-  for(var i=0;i<imgs.length&&out.length<60;i++){
+  for(var i=0;i<imgs.length&&out.length<90;i++){
     var img=imgs[i];var w=img.naturalWidth||parseInt(img.getAttribute('width')||'0')||img.getBoundingClientRect().width;
     var h=img.naturalHeight||parseInt(img.getAttribute('height')||'0')||img.getBoundingClientRect().height;
     if(w&&w<56)continue; if(h&&h<56)continue;
@@ -108,8 +113,12 @@ private val DEFAULT_JS = """
     if(!a){var p=img.parentElement;for(var k=0;k<4&&p&&!a;k++){var c=p.querySelectorAll('a[href]');for(var j=0;j<c.length;j++){var hh=unwrap(c[j].getAttribute('href'));try{if(hh&&!isEngine(new URL(hh).hostname)){a=c[j];break;}}catch(e){}}p=p.parentElement;}}
     if(!a)continue;
     var href=unwrap(a.getAttribute('href'));
-    // Only a picture file (or the engine's own page): look for the real web page in the card's data.
-    if(!href||isPic(href)||(function(){try{return isEngine(new URL(href).hostname)}catch(e){return true}})()){var pg=pageNear(a);if(pg)href=pg;}
+    // Only a picture file (or the engine's own page): first the page link next to it in the same card (Yandex
+    // "Sites" puts the thumbnail and the page title in separate links), then the page named in the card's data.
+    function bad(u){try{return !u||isPic(u)||isEngine(new URL(u).hostname)}catch(e){return true}}
+    if(bad(href)){var q=a.parentElement;for(var k2=0;k2<5&&q&&bad(href);k2++,q=q.parentElement){var cs=q.querySelectorAll('a[href]');
+      for(var j2=0;j2<cs.length&&cs.length<12;j2++){var u2=unwrap(cs[j2].getAttribute('href'));if(!bad(u2)){href=u2;break;}}}}
+    if(bad(href)){var pg=pageNear(a);if(pg)href=pg;}
     if(!href||href.indexOf('http')!=0)continue;
     var src=srcOf(img);if(!src)continue;
     // Key on link + picture: Yandex's similar-images grid gives many cards the same link.
