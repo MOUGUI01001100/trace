@@ -184,6 +184,10 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                         Gap()
                         Group {
                             SwitchRow(str(R.string.start_uploading_right_away), str(R.string.results_appear_faster_after_you_pick), instant) { on -> instant = on; prefs.instantUpload = on }
+                            var latest by remember { mutableStateOf(prefs.showLatestPhotos) }
+                            SwitchRow(str(R.string.show_latest_photos_on_home), str(R.string.show_latest_photos_hint), latest) { on -> latest = on; prefs.showLatestPhotos = on }
+                            var editFirst by remember { mutableStateOf(prefs.editFirst) }
+                            SwitchRow(str(R.string.edit_before_searching), str(R.string.edit_before_searching_hint), editFirst) { on -> editFirst = on; prefs.editFirst = on }
                         }
                         Hint(str(R.string.results_show_in_trace_s_own))
                     }

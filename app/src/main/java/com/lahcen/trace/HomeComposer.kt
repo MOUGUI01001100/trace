@@ -150,6 +150,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         listOfNotNull(
             clip?.let { MenuEntry(if (it is ClipOffer.Image) str(R.string.copied_image) else str(R.string.copied_image_link), LineIcons.Photo, onClick = go(act.clipSearch)) },
             MenuEntry(str(R.string.screenshot), LineIcons.Screenshot, onClick = go(act.screenshot)),
+            MenuEntry(str(R.string.several_photos), LineIcons.Several, onClick = go(act.batch)),
             MenuEntry(str(R.string.frame_from_a_video), LineIcons.Video, onClick = go(act.video)),
             MenuEntry(str(R.string.image_link), LineIcons.Link, onClick = go(ui.askLink)),
         )
@@ -265,6 +266,12 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
         )
         Spacer(Modifier.height(18.dp))
         HomeNotices(s, act, showClip = false)
+        // Your latest photos: one tap searches (no picker, no Done, no edit screen).
+        val ctxS = LocalContext.current
+        if (s.query == null && remember(Store.incognito) { showLatestStrip(ctxS) }) {
+            Text(str(R.string.your_latest_photos), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+            PhotoStrip(act.photoSearch, act.photoEdit, Modifier.padding(bottom = 14.dp))
+        }
         val clip = s.clip
         if (clip != null) {
             Row(

@@ -179,7 +179,9 @@ fun ResultsScreen(
     batch: BatchInfo? = null,
     source: Query.Photo? = null,
     region: android.graphics.RectF? = null,
-) = MonoAccent { ResultsContent(query, onClose, onOcr, batch, source, region) }
+    onEdit: (() -> Unit)? = null,
+    onNew: (() -> Unit)? = null,
+) = MonoAccent { ResultsContent(query, onClose, onOcr, batch, source, region, onEdit ?: onClose, onNew) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -190,6 +192,8 @@ private fun ResultsContent(
     batch: BatchInfo?,
     source: Query.Photo?,
     region: android.graphics.RectF?,
+    onEdit: () -> Unit,
+    onNew: (() -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
@@ -717,18 +721,43 @@ private fun ResultsContent(
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
                 // What you searched: a small thumbnail of the photo (or circled part); tap it to circle again.
+                // With a searched part: the whole photo with that part outlined, so it's clear what was searched.
                 (query as? Query.Photo)?.let { p ->
-                    androidx.compose.foundation.Image(
-                        p.preview, str(R.string.your_photo), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
+                    val whole = if (source != null && region != null) source else null
+                    Box(
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
                             .onGloballyPositioned { thumbBounds = it.boundsInRoot() }
-                            .clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onClose() },
-                    )
+                            .clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onEdit() },
+                    ) {
+                        androidx.compose.foundation.Image(
+                            (whole ?: p).preview, str(R.string.your_photo),
+                            contentScale = if (whole != null) androidx.compose.ui.layout.ContentScale.FillBounds else androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (whole != null && region != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            val r = androidx.compose.ui.geometry.Rect(region.left * size.width, region.top * size.height, region.right * size.width, region.bottom * size.height)
+                            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+                            drawRect(androidx.compose.ui.graphics.Color.White, r.topLeft, r.size, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                        }
+                    }
                 }
                 Text(if (showAll) str(R.string.all_engines) else engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
+                // New search without going home: latest photos, Camera, All photos.
+                if (onNew != null) Box(
+                    Modifier.padding(horizontal = 2.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
+                        .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); onNew() }.padding(horizontal = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(LineIcons.Plus, null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(15.dp))
+                        Text(str(R.string.new_short), color = MaterialTheme.colorScheme.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
                 SaveButton(); MoreButton()
             }
         }
+        // First time a part was searched for you: how to change it.
+        if (source != null && region != null) Tip("editAfter", str(R.string.tap_your_photo_to_change), Modifier.padding(horizontal = 16.dp))
         ProgressLine()
         if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
