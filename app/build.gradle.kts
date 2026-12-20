@@ -60,7 +60,8 @@ android {
     androidResources { noCompress += "tflite" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
-    lint { checkReleaseBuilds = false; abortOnError = true; textReport = true; textOutput = file("build/reports/lint-results-release.txt"); explainIssues = false }
+    // ProduceStateDoesNotAssignValue: wrongly flags every produceState here (they all assign value) with Kotlin 2.1.
+    lint { disable += "ProduceStateDoesNotAssignValue"; checkReleaseBuilds = false; abortOnError = true; textReport = true; textOutput = file("build/reports/lint-results-release.txt"); explainIssues = false }
 }
 
 dependencies {
