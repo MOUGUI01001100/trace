@@ -76,7 +76,7 @@ class Prefs(ctx: Context) {
 
     /** Old flow: a picked photo opens to circle or crop first, instead of searching its main object right away. */
     var editFirst: Boolean
-        get() = sp.getBoolean("editFirst", false)
+        get() = sp.getBoolean("editFirst", true)
         set(value) = sp.edit().putBoolean("editFirst", value).apply()
 
     var instantUpload: Boolean
