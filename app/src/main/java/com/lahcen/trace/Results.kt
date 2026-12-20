@@ -600,7 +600,7 @@ private fun ResultsContent(
             // Same size as the top card: 62 dp tall, full width with the same 10 dp side margins, same colours.
             Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(62.dp)
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
-                .background(Cards.bg)
+                .background(Cards.solid)
                 .border(1.dp, Cards.edge, CircleShape).padding(9.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -837,7 +837,7 @@ private fun ResultsContent(
     // The engine switch floats at the bottom.
     if (engines.size > 1 && !docked) Box(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)
-            .graphicsLayer { translationY = barShift * 110.dp.toPx(); alpha = 1f - barShift * 0.6f },
+            .graphicsLayer { translationY = barShift * 110.dp.toPx() },
     ) { FloatingEngineSwitch() }
     // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
