@@ -232,7 +232,7 @@
     <string name="strict">Strict</string>
     <string name="moderate">Modéré</string>
     <string name="off">Désactivé</string>
-    <string name="bing_may_keep_strict_in_some">Bing peut rester en Strict dans certains pays — Google et Yandex suivent ce choix. S\'applique à votre prochaine recherche.</string>
+    <string name="bing_may_keep_strict_in_some">Google, Bing et Yandex suivent ce réglage. Prend effet à votre prochaine recherche.</string>
     <string name="each_engine_decides_what_counts_as">Chaque moteur décide de ce qui est explicite. S\'applique à votre prochaine recherche.</string>
     <string name="results_appear_faster_after_you_pick">Les résultats arrivent plus vite après le choix d\'une photo</string>
     <string name="results_show_in_trace_s_own">Les résultats s\'affichent dans la liste de Trace. « Ouvrir la page complète » montre la page du moteur à tout moment.</string>

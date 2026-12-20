@@ -99,8 +99,26 @@ import java.net.URLEncoder
  * Returns [url] with the engine's own setting added, or null if it already has it / isn't a search page.
  * The parameters can be changed over the air: texts.safe_GOOGLE = "safe=active|-|safe=off" ("-" = leave as is).
  */
-fun withSafeSearch(url: String): String? = safeSearchUrl(url, Palette.safeSearch) { engine ->
-    Remote.config.text("safe_$engine", defaultSafeSpec(engine))
+fun withSafeSearch(url: String): String? {
+    val safe = safeSearchUrl(url, Palette.safeSearch) { engine -> Remote.config.text("safe_$engine", defaultSafeSpec(engine)) }
+    return withBingMarket(safe ?: url) ?: safe
+}
+
+/**
+ * Bing forces Strict SafeSearch in some countries (Morocco among them), whatever you choose. Asking Bing for the
+ * US market lifts that, so Moderate and Off work. Only when SafeSearch isn't Strict; OTA texts.bingMarket
+ * ("en-US" by default, "off" to stop).
+ */
+fun bingMarket(): String? = Remote.config.text("bingMarket", "en-US").takeIf { it.isNotBlank() && it != "off" && Palette.safeSearch != 0 }
+
+/** [url] with Bing's market added (a Bing search page without it), else null. */
+fun withBingMarket(url: String): String? {
+    val m = bingMarket() ?: return null
+    val host = UrlParams.host(url) ?: return null
+    val path = UrlParams.path(url)
+    if (!host.contains("bing.com") || !(path.startsWith("/images") || path.startsWith("/search") || path.startsWith("/visualsearch"))) return null
+    if (UrlParams.get(url, "mkt").equals(m, true)) return null
+    return UrlParams.set(url, "mkt", m)
 }
 
 /** Built-in SafeSearch parameters per engine, for Strict | Moderate | Off ("-" = add nothing). */
@@ -141,5 +159,7 @@ fun applySafeSearchCookies() {
     }
     val adlt = when (level) { 0 -> "STRICT"; 1 -> "DEMOTE"; else -> "OFF" }
     cm.setCookie("https://www.bing.com", "SRCHHPGUSR=ADLT=$adlt; Domain=.bing.com; Path=/; Secure")
+    // Bing's region (see bingMarket): the US market, where SafeSearch isn't forced to Strict.
+    bingMarket()?.lowercase()?.let { m -> cm.setCookie("https://www.bing.com", "_EDGE_CD=m=$m&u=$m; Domain=.bing.com; Path=/; Secure") }
     cm.flush()
 }

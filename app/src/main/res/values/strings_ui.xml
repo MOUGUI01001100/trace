@@ -232,7 +232,7 @@
     <string name="strict">Strict</string>
     <string name="moderate">Moderate</string>
     <string name="off">Off</string>
-    <string name="bing_may_keep_strict_in_some">Bing may keep Strict in some countries — Google and Yandex follow this. Takes effect on your next search.</string>
+    <string name="bing_may_keep_strict_in_some">Google, Bing and Yandex follow this. Takes effect on your next search.</string>
     <string name="each_engine_decides_what_counts_as">Each engine decides what counts as explicit. Takes effect on your next search.</string>
     <string name="results_appear_faster_after_you_pick">Results appear faster after you pick a photo</string>
     <string name="results_show_in_trace_s_own">Results show in Trace\'s own list. \"Open full page\" shows an engine\'s own page any time.</string>

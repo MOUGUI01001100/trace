@@ -38,10 +38,10 @@ enum class Engine(
     BING(
         "Bing",
         "https://www.bing.com/",
-        { "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIIDP" },
+        { "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIIDP" + (bingMarket()?.let { "&mkt=$it" } ?: "") },
         field = "imageBin",
         mode = Upload.VIA_HOSTED,
-        byUrl = { "https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${enc(it)}" },
+        byUrl = { "https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${enc(it)}" + (bingMarket()?.let { "&mkt=$it" } ?: "") },
     ),
     YANDEX(
         "Yandex",

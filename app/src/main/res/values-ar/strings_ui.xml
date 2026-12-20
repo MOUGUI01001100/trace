@@ -232,7 +232,7 @@
     <string name="strict">صارم</string>
     <string name="moderate">معتدل</string>
     <string name="off">متوقف</string>
-    <string name="bing_may_keep_strict_in_some">قد يُبقي Bing الوضع الصارم في بعض البلدان — يتبع Google وYandex هذا الاختيار. يُطبَّق في بحثك التالي.</string>
+    <string name="bing_may_keep_strict_in_some">يتبع Google وBing وYandex هذا الإعداد. يسري في بحثك التالي.</string>
     <string name="each_engine_decides_what_counts_as">كل محرك يقرر ما يُعدّ صريحًا. يُطبَّق في بحثك التالي.</string>
     <string name="results_appear_faster_after_you_pick">تظهر النتائج أسرع بعد اختيار صورة</string>
     <string name="results_show_in_trace_s_own">تظهر النتائج في قائمة Trace. «فتح الصفحة كاملة» يعرض صفحة المحرك في أي وقت.</string>
