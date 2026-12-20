@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -174,7 +175,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // The title fades out while the incognito pill is stretched across the bar.
                 val titleAlpha by animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
                 Text(
-                    if (s.photo != null) str(R.string.circle_what_to_search) else str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
+                    str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
                 IncognitoPill()
@@ -372,12 +373,14 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)) {
         HomeNotices(s, act, showClip = false)
+        // The frame is the photo's own shape (no dark side bars), centred.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box {
-            PhotoPanel(s, act, shape = RoundedCornerShape(28.dp), minHeight = 360.dp, background = cs.surfaceContainer)
+            PhotoPanel(s, act, shape = RoundedCornerShape(20.dp), minHeight = 360.dp, background = cs.surfaceContainer, fitPhoto = true)
             // Soft shadows at the top and bottom of the photo, so the ✕ and the hint stay readable on bright pictures.
             if (s.photo != null) {
                 Box(
-                    Modifier.matchParentSize().clip(RoundedCornerShape(28.dp)).drawBehind {
+                    Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)).drawBehind {
                         val h = size.height
                         drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
                             0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.38f), (72.dp.toPx() / h).coerceAtMost(0.4f) to androidx.compose.ui.graphics.Color.Transparent,
@@ -396,16 +399,17 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             ) {
                 Text(
                     if (s.highlight != null) tx("circledChip", str(R.string.circled_part_tap_it_to_undo))
-                    else if (s.found.isNotEmpty()) tx("dotHint", str(R.string.tap_a_dot_or_circle_anything))
                     else tx("circleHint", str(R.string.draw_around_anything_to_search_just)),
                     color = androidx.compose.ui.graphics.Color.White, fontSize = TextSize.Footnote,
                 )
             }
         }
+        }
         if (s.photo != null && !s.busy) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ComposerTool(LineIcons.Photo, str(R.string.crop), Modifier.weight(1f)) { haptics.tap(); act.crop() }
             ComposerTool(TraceIcons.Text, str(R.string.copy_text), Modifier.weight(1f)) { haptics.tap(); act.ocr() }
-            ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), enabled = s.highlight != null) { haptics.tap(); act.clearHighlight() }
+            // Selected (white) while the whole photo is what will be searched; tap it to drop a circled part.
+            ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
         }
         if (s.photo != null && Batch.photos.isNotEmpty()) PhotoStrip(
             Batch.photos.map { it.preview }, Batch.index, onPick = { nav.batchSelect(it) },
@@ -417,15 +421,16 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
 }
 
 @Composable
-private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, selected: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    // Claude-style pill: round ends, soft fill, no outline; the chosen one is white like Claude's main button.
     Row(
-        modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
+        modifier.height(44.dp).clip(CircleShape).background(if (selected) cs.onSurface else Cards.button)
+            .clickable(enabled = !selected, onClickLabel = label, onClick = onClick)
+            .semantics { this.selected = selected },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        val c = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f)
+        val c = if (selected) cs.surface else cs.onSurface
         Icon(icon, null, tint = c, modifier = Modifier.size(18.dp))
         Text(label, color = c, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
     }
@@ -470,15 +475,16 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                         Box(
                             Modifier.offset(x = (21 * i).dp).zIndex((all.size - i).toFloat())
                                 .size(30.dp).clip(CircleShape).background(cs.surfaceContainerHigh).padding(2.dp).clip(CircleShape)
-                                .background(if (on) engineTint(e) else cs.surfaceContainerHigh)
+                                .background(if (on) androidx.compose.ui.graphics.Color.White else cs.surfaceContainerHigh)
                                 .then(if (on) Modifier else Modifier.border(1.dp, cs.outline, CircleShape)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(e.title.take(1), color = if (on) androidx.compose.ui.graphics.Color(0xFF111111) else cs.onSurfaceVariant, fontSize = TextSize.Caption, fontWeight = FontWeight.Bold)
+                            // The engine's real icon (left out of this search: faded).
+                            Box(Modifier.graphicsLayer { alpha = if (on) 1f else 0.35f }) { SiteDot(UrlParams.host(e.origin) ?: e.title, 18) }
                         }
                     }
                 }
-                Text(str(R.string.x_of_x, engines.size, all.size), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 10.dp))
+                Text(plural(R.plurals.x_engines, engines.size), color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 10.dp))
                 Icon(LineIcons.ChevronDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp).size(14.dp))
             }
             if (picker) {
@@ -530,7 +536,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             if (s.busy) Text(str(R.string.getting_ready), color = c, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, maxLines = 1)
             else {
                 Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(if (s.highlight != null) tx("searchPart", str(R.string.search_circled_part)) else tx("searchShort", str(R.string.search)), color = c, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+                Text(if (s.highlight != null) tx("searchPart", str(R.string.search_circled_part)) else str(R.string.search_whole_photo), color = c, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
             }
         }
     }
