@@ -5,6 +5,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -240,10 +241,10 @@ private fun ResultsContent(
     // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
     val fullPage = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Boolean>() }
     // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
-    val mergedOn = engines.size > 1 && Flags.mergedList
+    val mergedOn = engines.size > 1
     // Real pages (features.realPages): results open on "All"; an engine's tab shows its real page, so a page is
     // "full" exactly while its tab is on screen. Pages out of sight are read for "All" (never the one you look at).
-    val realPages = mergedOn && Flags.realPages
+    val realPages = mergedOn
     var showAll by remember(query) { mutableStateOf(realPages) }
     fun isFull(e: Engine) = if (realPages) !showAll && e == engine else fullPage[e] == true
     // Find the original, on the phone: each result's picture is compared with your photo; exact copies get a badge
@@ -489,7 +490,7 @@ private fun ResultsContent(
         SwipeRefreshLayout(ctx).apply {
             // Pull-to-refresh fights Google's own scrolling (its page scrolls inside, so the WebView always looks
             // "at the top"). Off by default; "Search again" is in the ⋯ menu. features.pullRefresh = true brings it back.
-            isEnabled = Flags.pullRefresh
+            isEnabled = false
             setColorSchemeColors(Accent.toArgb())
             setProgressBackgroundColorSchemeColor(Card.toArgb())
             addView(watcher, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -589,7 +590,7 @@ private fun ResultsContent(
                             val link = runCatching {
                                 val u = up.get()
                                 when (engine) {
-                                    Engine.YANDEX -> if (Flags.mergeSources) u.sourcesUrl else u.resultsUrl
+                                    Engine.YANDEX -> u.sourcesUrl
                                     Engine.SOURCES -> u.sourcesUrl
                                     else -> u.imageUrl?.let { engine.linkSearch(it) }
                                 }
@@ -754,7 +755,19 @@ private fun ResultsContent(
     // On an engine's full page the switch sits in its own row under the page, so it never covers the
     // engine's own bottom bar (Google Lens has one); over Trace's list it floats.
     val docked = engines.size > 1 && isFull(engine) && !showAll
-    Box(Modifier.fillMaxSize()) {
+    // Scrolling down through results slides the engine bar away for more room; scrolling up brings it back.
+    var barAway by remember { mutableStateOf(false) }
+    val barShift by androidx.compose.animation.core.animateFloatAsState(if (barAway) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f), label = "barAway")
+    val hideOnScroll = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y < -12f) barAway = true else if (available.y > 12f) barAway = false
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(engine, showAll) { barAway = false }
+    Box(Modifier.fillMaxSize().nestedScroll(hideOnScroll)) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
@@ -832,7 +845,7 @@ private fun ResultsContent(
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = engines.size,
-            userScrollEnabled = Flags.swipeTabs,
+            userScrollEnabled = false,
             key = { engines[it].name },
             modifier = Modifier.fillMaxSize().then(if (docked) Modifier else Modifier.navigationBarsPadding()),
         ) { page ->
@@ -877,7 +890,10 @@ private fun ResultsContent(
         }
     }
     // The engine switch floats at the bottom.
-    if (engines.size > 1 && !docked) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) { FloatingEngineSwitch() }
+    if (engines.size > 1 && !docked) Box(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)
+            .graphicsLayer { translationY = barShift * 110.dp.toPx(); alpha = 1f - barShift * 0.6f },
+    ) { FloatingEngineSwitch() }
     // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
     val fly = remember(query) { androidx.compose.animation.core.Animatable(0f) }
@@ -909,6 +925,13 @@ private fun ResultsContent(
             )
         }
     }
+    // Offline: the search starts by itself as soon as the connection is back (checked every 2 s, nothing else runs).
+    LaunchedEffect(offline) {
+        while (offline) {
+            delay(2000)
+            if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
+        }
+    }
     if (offline) Column(
         Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -927,7 +950,7 @@ private fun ResultsContent(
         val myPhoto = remember(query) { (query as? Query.Photo)?.bitmap?.let { b -> b.asImageBitmap() } }
         SavedPageScreen(
             Favorite("", System.currentTimeMillis(), item.site.ifBlank { item.title.take(40) }, item.href, engine.title, "", null),
-            // Back to the results grid (where the ad tiles are); a full-screen ad may follow every few visits.
+            // Back to the results grid (where the ad tiles are). The full-screen ad here is off unless ad_every_visits is set.
             onBack = { openItem = null; Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
             fromResults = true, photo = myPhoto, pictureUrl = item.img,
         )

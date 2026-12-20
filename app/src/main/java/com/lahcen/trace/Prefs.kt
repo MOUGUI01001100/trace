@@ -122,7 +122,7 @@ class Prefs(ctx: Context) {
     // Sources is the same Yandex search on its "Sites" view; Yandex now opens there, so Sources is merged in
     // (features.mergeSources = false brings the separate tab back).
     fun visibleEngines(): List<Engine> = order.filter {
-        it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Flags.mergeSources) && !(it == Engine.TINEYE && !Flags.tineye)
+        it !in hidden && it !in Remote.config.hiddenEngines && it != Engine.SOURCES && !(it == Engine.TINEYE && !Flags.tineye)
     }
         .ifEmpty { listOf(Engine.GOOGLE) }
 

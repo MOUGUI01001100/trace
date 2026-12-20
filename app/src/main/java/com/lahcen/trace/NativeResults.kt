@@ -272,7 +272,7 @@ fun sectionUrl(e: Engine, current: String?, i: Int): String? {
 
 /** The section a tab opens on: Yandex starts on Sites (Sources is merged into it), otherwise Similar images; others on the first. */
 fun defaultSection(e: Engine): Int = when (e) {
-    Engine.YANDEX -> if (Flags.mergeSources) 2 else 1
+    Engine.YANDEX -> 2
     else -> 0
 }
 

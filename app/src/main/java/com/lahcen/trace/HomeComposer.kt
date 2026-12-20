@@ -171,9 +171,6 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                     if (s.photo != null) str(R.string.circle_what_to_search) else str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
-                if (Flags.newSearchButton && s.query != null) {
-                    RoundIconButton(LineIcons.Plus, str(R.string.new_search), { act.clear() }, Modifier.padding(end = 8.dp))
-                }
                 IncognitoPill()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {

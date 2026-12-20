@@ -145,8 +145,10 @@ object Ads {
         val ad = interstitial
         val now = System.currentTimeMillis()
         val gap = (Remote.config.text("ad_gap_minutes", "4").toLongOrNull() ?: 4L) * 60_000L
-        val every = Remote.config.text("ad_every_visits", "3").toIntOrNull() ?: 3
-        if (!Flags.adsInterstitial || activity == null || ad == null || adFree(activity) || visitsSinceAd < every || now - lastFullScreen < gap || now - startedAt < 120_000L) { then(); return }
+        // Off by default (0): coming back to your results is the worst moment for a full-screen ad. Set
+        // texts.ad_every_visits in remote.json (e.g. "3") to bring it back without a new APK.
+        val every = Remote.config.text("ad_every_visits", "0").toIntOrNull() ?: 0
+        if (every <= 0 || !Flags.adsInterstitial || activity == null || ad == null || adFree(activity) || visitsSinceAd < every || now - lastFullScreen < gap || now - startedAt < 120_000L) { then(); return }
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() { interstitial = null; loadInterstitial(); then() }
             override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { interstitial = null; loadInterstitial(); then() }

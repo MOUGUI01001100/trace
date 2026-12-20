@@ -68,6 +68,9 @@ object Remote {
                 }
             }.getOrNull()
         } ?: return
+        // A file written for newer builds ("minBuild" above this install) is ignored: the last good copy stays.
+        val minBuild = runCatching { JSONObject(text).optInt("minBuild", 0) }.getOrDefault(0)
+        if (minBuild > installedBuild(ctx)) return
         val parsed = runCatching { parse(text) }.getOrNull() ?: return
         config = parsed
         withContext(Dispatchers.IO) { runCatching { File(ctx.filesDir, CACHE).writeText(text) } }

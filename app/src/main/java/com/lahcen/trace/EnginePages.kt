@@ -144,7 +144,7 @@ internal fun start(wv: WebView, e: Engine, q: Query, scope: CoroutineScope, uplo
                             ?: throw IllegalStateException("No public copy of the photo to search")
                         Upload.YANDEX_SOURCES -> up.sourcesUrl
                         // Yandex opens on "Sites" (where the picture appears); its own switch still has Similar images.
-                        else -> if (Flags.mergeSources) up.sourcesUrl else up.resultsUrl
+                        else -> up.sourcesUrl
                     }
                     runCatching { wv.loadUrl(url) }
                 } catch (ex: CancellationException) {
