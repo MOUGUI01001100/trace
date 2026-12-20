@@ -328,4 +328,6 @@
     </plurals>
     <string name="ad_blocker_off_here">Bloqueur désactivé ici</string>
     <string name="ad_blocker">Bloqueur de pubs</string>
+    <string name="read_google_overview">Lire l\'aperçu de Google</string>
+    <string name="show_less">Afficher moins</string>
 </resources>

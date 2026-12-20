@@ -344,4 +344,6 @@
     </plurals>
     <string name="ad_blocker_off_here">مانع الإعلانات متوقف هنا</string>
     <string name="ad_blocker">مانع الإعلانات</string>
+    <string name="read_google_overview">اقرأ ملخص Google</string>
+    <string name="show_less">عرض أقل</string>
 </resources>

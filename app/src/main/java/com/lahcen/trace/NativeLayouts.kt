@@ -249,7 +249,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
         columns = StaggeredGridCells.Fixed(2),
         // Room at the bottom for the floating engine switch.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 14.dp,
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 16.dp,
     ) {
         // A header across both columns that scrolls away with the grid (the "All" calm-grid top).
         if (header != null) item(key = "header", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { header() }
@@ -282,7 +282,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             Column(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Box {
-                    Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true)
+                    Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true, corner = 16)
                     badge(it)?.let { b ->
                         Text(
                             b, color = Color.White, fontSize = TextSize.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -371,11 +371,27 @@ fun MergedResultsView(
                 title, color = cs.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Medium, maxLines = 2,
             )
-            if (!overview.isNullOrBlank()) Text(overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp)
+            if (!overview.isNullOrBlank()) {
+                // Three lines, so results start high; the link opens the rest in place.
+                var full by remember(overview) { mutableStateOf(false) }
+                var longer by remember(overview) { mutableStateOf(false) }
+                Column {
+                    Text(
+                        overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp,
+                        maxLines = if (full) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!full) longer = it.hasVisualOverflow },
+                    )
+                    if (longer || full) Text(
+                        if (full) str(R.string.show_less) else str(R.string.read_google_overview),
+                        color = cs.primary, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp)).clickable { haptics.tick(); full = !full }.padding(vertical = 10.dp, horizontal = 2.dp),
+                    )
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(str(R.string.all_engines), str(R.string.exact_copies), str(R.string.shops)).forEachIndexed { i, label ->
                     val n = when (i) { 1 -> merged.count { it.item.img in copies }; 2 -> merged.count { it.item.price.isNotBlank() }; else -> 1 }
-                    if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = label)
+                    if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0) label else "$label  $n")
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
