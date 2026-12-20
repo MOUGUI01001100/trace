@@ -134,6 +134,27 @@ object Ads {
     }
     private val startedAt = System.currentTimeMillis()
 
+    private var visitsSinceAd = 0
+    /**
+     * Back from a website to the results: a natural pause. A full-screen ad after every 3rd visit (ad_every_visits),
+     * with the same rules as between searches: 4+ minutes since the last full-screen ad, never in the first 2
+     * minutes, never when ad-free. [then] runs right away when no ad shows, else when it's closed.
+     */
+    fun afterVisit(activity: Activity?, then: () -> Unit = {}) {
+        visitsSinceAd++
+        val ad = interstitial
+        val now = System.currentTimeMillis()
+        val gap = (Remote.config.text("ad_gap_minutes", "4").toLongOrNull() ?: 4L) * 60_000L
+        val every = Remote.config.text("ad_every_visits", "3").toIntOrNull() ?: 3
+        if (!Flags.adsInterstitial || activity == null || ad == null || adFree(activity) || visitsSinceAd < every || now - lastFullScreen < gap || now - startedAt < 120_000L) { then(); return }
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { interstitial = null; loadInterstitial(); then() }
+            override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { interstitial = null; loadInterstitial(); then() }
+        }
+        visitsSinceAd = 0; lastFullScreen = now
+        runCatching { ad.show(activity) }.onFailure { then() }
+    }
+
     /** Settings → "No ads for 24 hours": one rewarded video. [done] gets true if it was watched to the end. */
     fun watchForAdFree(activity: Activity, done: (Boolean) -> Unit) {
         if (!ready) { done(false); return }
@@ -174,7 +195,7 @@ object Ads {
             setImageScaleType(ImageView.ScaleType.CENTER_CROP)
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 14 * d) }
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 16 * d) }
             }
         }
         col.addView(media, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(150)))

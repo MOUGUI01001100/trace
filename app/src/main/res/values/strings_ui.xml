@@ -328,4 +328,9 @@
     </plurals>
     <string name="ad_blocker_off_here">Ad blocker off here</string>
     <string name="ad_blocker">Ad blocker</string>
+    <string name="read_google_overview">Read Google\'s overview</string>
+    <string name="show_less">Show less</string>
+    <string name="back_to_results">Back to results</string>
+    <string name="show_my_photo">Show my photo</string>
+    <string name="ad_blocker_on_this_site">Ad blocker on this site</string>
 </resources>

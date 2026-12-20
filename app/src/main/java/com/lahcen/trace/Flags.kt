@@ -46,6 +46,8 @@ object Flags {
      *  per-engine Trace lists with "Open full page". */
     /** Block ads and trackers on sites opened from the results (not engine pages, not Trace's own ads). */
     val adBlockSites get() = f("adBlockSites", true)
+    /** Real site icons (favicons) next to each result, instead of the coloured letter. */
+    val siteIcons get() = f("siteIcons", true)
     val realPages get() = f("realPages", true)
     /** "Find the original" also compares the pictures on the phone and marks the closest copy. */
     val originalOnPhone get() = f("originalOnPhone", true)

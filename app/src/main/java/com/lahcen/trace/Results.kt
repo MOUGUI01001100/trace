@@ -3,6 +3,7 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.semantics.selected
@@ -796,9 +797,12 @@ fun ResultsScreen(
         }
     }
     openItem?.let { item ->
+        val myPhoto = remember(query) { (query as? Query.Photo)?.bitmap?.let { b -> b.asImageBitmap() } }
         SavedPageScreen(
             Favorite("", System.currentTimeMillis(), item.site.ifBlank { item.title.take(40) }, item.href, engine.title, "", null),
-            onBack = { openItem = null }, onSearchAgain = null,
+            // Back to the results grid (where the ad tiles are); a full-screen ad may follow every few visits.
+            onBack = { openItem = null; Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
+            fromResults = true, photo = myPhoto, pictureUrl = item.img,
         )
     }
     }
