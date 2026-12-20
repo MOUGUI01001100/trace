@@ -31,7 +31,8 @@ object Merge {
     }
 
     /** "All" lists web pages only: results that are just a picture file are left out (they stay on the engine's page). */
-    fun merge(lists: List<Pair<String, List<NativeItem>>>): List<Merged> = mergeAll(lists.map { (e, l) -> e to l.filterNot { isPicture(it.href) } })
+    // Results with no web site (they link back into the engine itself, shown as "Image") are left out too.
+    fun merge(lists: List<Pair<String, List<NativeItem>>>): List<Merged> = mergeAll(lists.map { (e, l) -> e to l.filterNot { isPicture(it.href) || it.site.isBlank() } })
 
     private fun mergeAll(lists: List<Pair<String, List<NativeItem>>>): List<Merged> {
         val order = LinkedHashMap<String, Pair<NativeItem, MutableList<String>>>()

@@ -295,9 +295,13 @@ private fun ResultsContent(
                             val bmp = loadThumb(img, ua)?.asAndroidBitmap() ?: return@async
                             kotlinx.coroutines.withContext(Dispatchers.Default) {
                                 val h = mineHash?.let { m -> runCatching { ImageHash.distance(m, ImageHash.of(bmp)) }.getOrNull() }
-                                if (h != null && h <= ImageHash.SAME) copies += img
                                 val v = mineVec?.let { Similar.embed(ctx, bmp) }
-                                if (v != null && mineVec != null) likeness[img] = Similar.cosine(mineVec, v)
+                                val cos = if (v != null && mineVec != null) Similar.cosine(mineVec, v) else null
+                                if (cos != null) likeness[img] = cos
+                                // The same picture: nearly equal fingerprint, or (engines crop and resize thumbnails,
+                                // which changes the fingerprint) the picture model is almost certain.
+                                val copyAt = Remote.config.text("copyMatch", "0.93").toFloatOrNull() ?: 0.93f
+                                if ((h != null && h <= ImageHash.SAME) || (cos != null && cos >= copyAt)) copies += img
                             }
                         }
                     }.forEach { it.await() }
