@@ -282,6 +282,9 @@ private fun ResultsContent(
         val threshold = Remote.config.text("closeMatch", "0.62").toFloatOrNull() ?: 0.62f
         val mineVec = kotlinx.coroutines.withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
         val mineHash = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
+        // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
+        // the engines' thumbnails don't have, and engines crop their thumbnails too.
+        val mineMid = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
         // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
         val todo = merged.take(48).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
@@ -300,8 +303,9 @@ private fun ResultsContent(
                                 if (cos != null) likeness[img] = cos
                                 // The same picture: nearly equal fingerprint, or (engines crop and resize thumbnails,
                                 // which changes the fingerprint) the picture model is almost certain.
-                                val copyAt = Remote.config.text("copyMatch", "0.93").toFloatOrNull() ?: 0.93f
-                                if ((h != null && h <= ImageHash.SAME) || (cos != null && cos >= copyAt)) copies += img
+                                val copyAt = Remote.config.text("copyMatch", "0.88").toFloatOrNull() ?: 0.88f
+                                val mid = mineMid?.let { m -> runCatching { ImageHash.distance(m, ImageHash.of(middleOf(bmp))) }.getOrNull() }
+                                if ((h != null && h <= ImageHash.SAME) || (mid != null && mid <= ImageHash.SAME) || (cos != null && cos >= copyAt)) copies += img
                             }
                         }
                     }.forEach { it.await() }
@@ -1023,4 +1027,12 @@ internal fun keepOrder(old: List<NativeItem>?, new: List<NativeItem>): List<Nati
     val kept = old.mapNotNull { fresh[it.href + it.img] }
     val keys = kept.map { it.href + it.img }.toHashSet()
     return kept + new.filter { (it.href + it.img) !in keys }
+}
+
+/** The middle 76% of a picture (drops borders, corners and edge crops before comparing). */
+internal fun middleOf(b: android.graphics.Bitmap): android.graphics.Bitmap {
+    val w = b.width; val h = b.height
+    if (w < 20 || h < 20) return b
+    val dx = (w * 0.12f).toInt(); val dy = (h * 0.12f).toInt()
+    return runCatching { android.graphics.Bitmap.createBitmap(b, dx, dy, w - 2 * dx, h - 2 * dy) }.getOrDefault(b)
 }
