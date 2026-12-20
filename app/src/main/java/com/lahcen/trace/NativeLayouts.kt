@@ -190,7 +190,7 @@ private fun PriceTag(p: String, modifier: Modifier) = Text(
  * or when the site has none (Google then answers with a small generic globe), the site's coloured letter shows.
  */
 @Composable
-private fun SiteDot(site: String) {
+internal fun SiteDot(site: String, size: Int = 16) {
     val url = remember(site) { "https://www.google.com/s2/favicons?sz=64&domain=" + android.net.Uri.encode(site) }
     val ctx = LocalContext.current
     val ua = remember { browserUserAgent(ctx) }
@@ -200,11 +200,11 @@ private fun SiteDot(site: String) {
     val ic = icon
     if (ic != null) androidx.compose.foundation.Image(
         ic, null, contentScale = ContentScale.Crop,
-        modifier = Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(Color.White),
+        modifier = Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(Color.White),
     ) else {
         val hue = (site.hashCode().toLong() and 0xFFFF).toFloat() / 0xFFFF * 360f
         Box(
-            Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(Color.hsv(hue, 0.55f, 0.78f)),
+            Modifier.size(size.dp).clip(RoundedCornerShape((size / 3).dp)).background(Color.hsv(hue, 0.55f, 0.78f)),
             contentAlignment = Alignment.Center,
         ) { Text(site.firstOrNull()?.uppercase() ?: "•", color = Color.White, fontSize = TextSize.Caption, fontWeight = FontWeight.Bold) }
     }

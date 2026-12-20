@@ -1,4 +1,9 @@
 package com.lahcen.trace
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import android.content.Context
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.drawBehind
@@ -56,7 +61,12 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Unit)?) {
+fun SavedPageScreen(
+    fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Unit)?,
+    // Opened from the results: clean floating controls, one big "Back to results" (other results are picked in
+    // the grid, where the ads are), "Show my photo" (scrolls to the picture on the page) and the privacy shield.
+    fromResults: Boolean = false, photo: androidx.compose.ui.graphics.ImageBitmap? = null, pictureUrl: String? = null,
+) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -153,17 +163,50 @@ fun SavedPageScreen(fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Uni
     LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
     DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() }
+    val toggleBlocker = {
+        val site = pageSite.get()
+        if (site in AdBlock.paused) AdBlock.paused -= site else AdBlock.paused += site
+        blockerOff = site in AdBlock.paused; blocked = 0; web?.reload()
+    }
+    if (fromResults) {
+        Box(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
+            Column(Modifier.fillMaxSize()) {
+                Spacer(Modifier.height(64.dp))
+                Box(Modifier.fillMaxWidth().height(2.dp)) {
+                    if (progress in 0..99 && failed == null) Box(Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(androidx.compose.ui.graphics.Color(0xFFD97757)))
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    web?.let { w -> AndroidView(factory = { w }, modifier = Modifier.fillMaxSize()) }
+                    androidx.compose.animation.AnimatedVisibility(!drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250))) { PageSkeleton() }
+                    failed?.let { why ->
+                        Column(Modifier.fillMaxSize().background(cs.surface).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            EmptyState(str(R.string.this_page_didn_t_open), why, LineIcons.Link, fill = false)
+                            ClaudeButton(str(R.string.open_in_browser), { haptics.tap(); openInBrowser(ctx, web?.url ?: fav.url) }, Modifier.fillMaxWidth(), true, null, false)
+                        }
+                    }
+                }
+            }
+            WebsiteTopBar(
+                shownUrl, blocked, if (blockAds) blockerOff else null,
+                onBack = { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() },
+                onToggleBlocker = toggleBlocker,
+                onCopy = { copyLink(ctx, web?.url ?: fav.url) },
+                onBrowser = { openInBrowser(ctx, web?.url ?: fav.url) },
+            )
+            WebsiteDock(
+                photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                onResults = { haptics.tap(); onBack() },
+                onShowPhoto = if (pictureUrl != null) ({ haptics.tick(); web?.evaluateJavascript(findPhotoJs(pictureUrl), null) }) else null,
+            )
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
         ScreenBar(fav.title, onBack) {
             if (onSearchAgain != null) RoundIconButton(LineIcons.Refresh, str(R.string.search_again), { onSearchAgain() }, Modifier.padding(end = 8.dp))
             RoundIconButton(LineIcons.Link, str(R.string.open_in_browser), { openInBrowser(ctx, web?.url ?: fav.url) })
         }
-        AddressLine(shownUrl, blocked, if (blockAds) blockerOff else null) {
-            // Tap the blocker note: switch it off (or on again) for this site and reload.
-            val site = pageSite.get()
-            if (site in AdBlock.paused) AdBlock.paused -= site else AdBlock.paused += site
-            blockerOff = site in AdBlock.paused; blocked = 0; web?.reload()
-        }
+        AddressLine(shownUrl, blocked, if (blockAds) blockerOff else null) { toggleBlocker() }
         // Thin white line while loading, like the results page.
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (progress in 0..99 && failed == null) Box(
@@ -305,3 +348,104 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
   }
   run();var n=0,id=setInterval(function(){run();if(++n>=10)clearInterval(id);},800);
 }catch(e){}})()"""
+
+/** Glass-like surface for the floating controls over a website. */
+@Composable
+private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val cs = MaterialTheme.colorScheme
+    return this.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.18f))
+        .clip(shape).background(cs.surfaceContainerHigh.copy(alpha = 0.96f)).border(1.dp, cs.outlineVariant.copy(alpha = 0.35f), shape)
+}
+
+/** Top of a website opened from the results: back, the site (icon, name, lock), and the privacy shield. */
+@Composable
+private fun WebsiteTopBar(
+    url: String, blocked: Int, blockerOff: Boolean?, onBack: () -> Unit, onToggleBlocker: () -> Unit, onCopy: () -> Unit, onBrowser: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
+    val host = u?.host.orEmpty().removePrefix("www.")
+    val secure = u?.scheme == "https"
+    val green = if (Palette.dark) Color(0xFF7FD39B) else Color(0xFF2E7D4F)
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).floating(CircleShape).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() }, contentAlignment = Alignment.Center) {
+            Icon(LineIcons.Back, str(R.string.back), tint = cs.onSurface, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.height(40.dp).floating(CircleShape).padding(start = 9.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            SiteDot(host, 22)
+            Text(host, color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 170.dp))
+            Icon(if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
+                tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.padding(start = 6.dp).size(13.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Box {
+            Row(
+                Modifier.height(44.dp).floating(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) cs.onSurfaceVariant else green, modifier = Modifier.size(18.dp))
+                if (blockerOff != true && blocked > 0) Text("$blocked", color = green, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
+            }
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(18.dp), containerColor = cs.surfaceContainerHigh) {
+                if (blockerOff != null) androidx.compose.material3.DropdownMenuItem(
+                    text = { Column {
+                        Text(str(R.string.ad_blocker_on_this_site), fontSize = TextSize.Body)
+                        Text(if (blockerOff) str(R.string.ad_blocker_off_here) else plural(R.plurals.ads_blocked, blocked), color = cs.onSurfaceVariant, fontSize = TextSize.Caption)
+                    } },
+                    trailingIcon = { androidx.compose.material3.Switch(checked = !blockerOff, onCheckedChange = { menu = false; onToggleBlocker() }) },
+                    onClick = { menu = false; onToggleBlocker() },
+                )
+                androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.copy_link)) }, leadingIcon = { Icon(LineIcons.Link, null, Modifier.size(18.dp)) }, onClick = { menu = false; onCopy() })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_browser)) }, leadingIcon = { Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp)) }, onClick = { menu = false; onBrowser() })
+            }
+        }
+    }
+}
+
+/** Bottom of a website opened from the results: one big "Back to results" and "Show my photo". */
+@Composable
+private fun WebsiteDock(photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, onResults: () -> Unit, onShowPhoto: (() -> Unit)?) {
+    val cs = MaterialTheme.colorScheme
+    Row(modifier.floating(RoundedCornerShape(28.dp)).padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.height(50.dp).clip(RoundedCornerShape(22.dp)).background(cs.onSurface).clickable(onClick = onResults).padding(start = 16.dp, end = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Several, null, tint = cs.surface, modifier = Modifier.size(18.dp))
+            Text(str(R.string.back_to_results), color = cs.surface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+        }
+        if (onShowPhoto != null) Row(
+            Modifier.height(50.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onShowPhoto).padding(start = 8.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)))
+            Text(str(R.string.show_my_photo), color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+private fun copyLink(ctx: Context, url: String) {
+    runCatching {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("link", url))
+        android.widget.Toast.makeText(ctx, str(R.string.link_copied), android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * Scroll to the result's picture on the page and outline it: the image whose file name matches the result's
+ * picture, else the biggest picture on the page (usually the product or the post).
+ */
+internal fun findPhotoJs(pictureUrl: String): String = """(function(src){try{
+  var f=(src||'').split('?')[0].split('/').pop().toLowerCase(),best=null,bs=-1;
+  [].slice.call(document.images).forEach(function(im){var r=im.getBoundingClientRect();if(r.width<80||r.height<80)return;
+    var s=r.width*r.height/1e4,u=(im.currentSrc||im.src||'').toLowerCase();if(f.length>5&&u.indexOf(f)>=0)s+=1e4;if(s>bs){bs=s;best=im;}});
+  if(!best)return 'none';
+  best.scrollIntoView({behavior:'smooth',block:'center'});
+  best.style.setProperty('outline','3px solid #D97757','important');best.style.setProperty('outline-offset','3px','important');
+  return 'ok';
+}catch(e){return 'err'}})(""" + org.json.JSONObject.quote(pictureUrl) + ")"

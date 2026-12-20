@@ -346,4 +346,7 @@
     <string name="ad_blocker">مانع الإعلانات</string>
     <string name="read_google_overview">اقرأ ملخص Google</string>
     <string name="show_less">عرض أقل</string>
+    <string name="back_to_results">العودة إلى النتائج</string>
+    <string name="show_my_photo">أظهر صورتي</string>
+    <string name="ad_blocker_on_this_site">مانع الإعلانات في هذا الموقع</string>
 </resources>
