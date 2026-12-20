@@ -80,6 +80,8 @@ fun SavedPageScreen(
     // The address actually shown, so a look-alike or a redirect to another site is easy to spot.
     var shownUrl by remember { mutableStateOf(fav.url) }
     val scope = rememberCoroutineScope()
+    // Where your photo is on the page, once found (null = not found yet, or not on this page).
+    var photoAt by remember { mutableStateOf<Int?>(null) }
     val surface = cs.surface.toArgb()
     // The WebView is made one frame after the screen appears, so the top bar and the skeleton show at once
     // (making a WebView takes a moment; before, the whole screen stayed black meanwhile).
@@ -162,6 +164,17 @@ fun SavedPageScreen(
         }
     }
     // Never leave the skeleton up forever on a slow site.
+    // Look for your photo on the page by itself once the page shows, and again a little later for pictures
+    // that load late; the button appears only when a real match is found.
+    LaunchedEffect(drawing, web, pictureUrl) {
+        if (!drawing) { photoAt = null; return@LaunchedEffect }
+        val w = web ?: return@LaunchedEffect
+        if (!fromResults || pictureUrl == null) return@LaunchedEffect
+        for (wait in listOf(1_200L, 3_500L, 6_000L)) {
+            kotlinx.coroutines.delay(wait)
+            findPhotoOnPage(w, pictureUrl, photo)?.let { photoAt = it; return@LaunchedEffect }
+        }
+    }
     LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
     DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() }
@@ -200,10 +213,8 @@ fun SavedPageScreen(
             WebsiteDock(
                 photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                 onResults = { haptics.tap(); onBack() },
-                onShowPhoto = if (pictureUrl != null) ({
-                    haptics.tick()
-                    web?.let { w -> scope.launch { if (!showPhotoOnPage(w, pictureUrl, photo)) android.widget.Toast.makeText(ctx, str(R.string.photo_not_found_on_page), android.widget.Toast.LENGTH_SHORT).show() } }
-                }) else null,
+                // Only offered once the photo's exact place on the page is known.
+                onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i), null); Unit } },
             )
         }
         return
@@ -425,12 +436,14 @@ private fun WebsiteDock(photo: androidx.compose.ui.graphics.ImageBitmap?, modifi
             Icon(LineIcons.Several, null, tint = cs.surface, modifier = Modifier.size(18.dp))
             Text(str(R.string.back_to_results), color = cs.surface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
         }
-        if (onShowPhoto != null) Row(
-            Modifier.height(50.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onShowPhoto).padding(start = 8.dp, end = 16.dp),
+        androidx.compose.animation.AnimatedVisibility(onShowPhoto != null, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally()) {
+        Row(
+            Modifier.height(50.dp).clip(RoundedCornerShape(22.dp)).clickable { onShowPhoto?.invoke() }.padding(start = 8.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)))
             Text(str(R.string.show_my_photo), color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+        }
         }
     }
 }
@@ -481,38 +494,33 @@ private fun scrollToPictureJs(i: Int) = """(function(){var im=document.querySele
   im.style.setProperty('outline','3px solid #D97757','important');im.style.setProperty('outline-offset','3px','important');})()"""
 
 /**
- * "Show my photo": compare each picture on the page with the result's picture (and your photo) the same way
- * "All" is sorted, on the phone, and scroll to the one that really matches. False when none looks alike.
+ * Finds your photo on the page: each picture is compared with the result's picture (and your photo) the same way
+ * "All" is sorted, on the phone. Gives the picture's mark only for a real match (near-identical), else null.
  */
-private suspend fun showPhotoOnPage(wv: WebView, pictureUrl: String, photo: androidx.compose.ui.graphics.ImageBitmap?): Boolean {
+private suspend fun findPhotoOnPage(wv: WebView, pictureUrl: String, photo: androidx.compose.ui.graphics.ImageBitmap?): Int? {
     val ctx = wv.context
     val raw = kotlinx.coroutines.CompletableDeferred<String?>()
     wv.evaluateJavascript(PAGE_PICTURES_JS) { raw.complete(it) }
-    val list = runCatching { org.json.JSONArray(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: return false
-    if (list.length() == 0) return false
+    val list = runCatching { org.json.JSONArray(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: return null
+    if (list.length() == 0) return null
     val ua = browserUserAgent(ctx)
-    val targets = listOfNotNull(
-        loadThumb(pictureUrl, ua)?.asAndroidBitmap(),
-        photo?.asAndroidBitmap(),
-    )
-    if (targets.isEmpty()) return false
+    val targets = listOfNotNull(loadThumb(pictureUrl, ua)?.asAndroidBitmap(), photo?.asAndroidBitmap())
+    if (targets.isEmpty()) return null
     val tVec = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { Similar.embed(ctx, it) } }
     val tHash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { runCatching { ImageHash.of(it) }.getOrNull() } }
-    var best = -1; var bestScore = -1f
+    var best: Int? = null; var bestScore = 0f
     for (k in 0 until list.length()) {
         val o = list.getJSONObject(k)
         val bmp = loadThumb(o.getString("src"), ua)?.asAndroidBitmap() ?: continue
         val score = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val v = Similar.embed(ctx, bmp)
             val h = runCatching { ImageHash.of(bmp) }.getOrNull()
-            // Likeness 0..1 from the picture model, else from the hash (64 bits: 0 = same picture).
-            val byVec = tVec.mapNotNull { t -> if (t != null && v != null) Similar.cosine(t, v) else null }.maxOrNull()
-            val byHash = tHash.mapNotNull { t -> if (t != null && h != null) 1f - ImageHash.distance(t, h) / 32f else null }.maxOrNull()
-            maxOf(byVec ?: -1f, byHash ?: -1f)
+            val byVec = tVec.mapNotNull { t -> if (t != null && v != null) Similar.cosine(t, v) else null }.maxOrNull() ?: 0f
+            val near = tHash.any { t -> t != null && h != null && ImageHash.distance(t, h) <= ImageHash.SAME }
+            // Same picture (copy or resize): hash nearly equal, or the picture model is very sure.
+            if (near) 2f + byVec else if (byVec >= 0.86f) byVec else 0f
         }
         if (score > bestScore) { bestScore = score; best = o.getInt("i") }
     }
-    if (best < 0 || bestScore < 0.5f) return false
-    wv.evaluateJavascript(scrollToPictureJs(best), null)
-    return true
+    return best
 }
