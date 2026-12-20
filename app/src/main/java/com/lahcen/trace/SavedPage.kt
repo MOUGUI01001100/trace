@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import android.content.Context
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.drawBehind
@@ -169,15 +171,17 @@ fun SavedPageScreen(
         blockerOff = site in AdBlock.paused; blocked = 0; web?.reload(); Unit
     }
     if (fromResults) {
-        Box(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
+        // Below the status bar (the floating controls used to sit under the clock).
+        Box(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(64.dp))
+                // Thin white loading line, like Claude's.
                 Box(Modifier.fillMaxWidth().height(2.dp)) {
-                    if (progress in 0..99 && failed == null) Box(Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(androidx.compose.ui.graphics.Color(0xFFD97757)))
+                    if (progress in 0..99 && failed == null) Box(Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(cs.onSurface))
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     web?.let { w -> AndroidView(factory = { w }, modifier = Modifier.fillMaxSize()) }
-                    androidx.compose.animation.AnimatedVisibility(!drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250))) { PageSkeleton() }
+                    androidx.compose.animation.AnimatedVisibility(!drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250))) { SiteLoading(shownUrl) }
                     failed?.let { why ->
                         Column(Modifier.fillMaxSize().background(cs.surface).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             EmptyState(str(R.string.this_page_didn_t_open), why, LineIcons.Link, fill = false)
@@ -196,7 +200,10 @@ fun SavedPageScreen(
             WebsiteDock(
                 photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                 onResults = { haptics.tap(); onBack() },
-                onShowPhoto = if (pictureUrl != null) ({ haptics.tick(); web?.evaluateJavascript(findPhotoJs(pictureUrl), null) }) else null,
+                onShowPhoto = if (pictureUrl != null) ({
+                    haptics.tick()
+                    web?.let { w -> scope.launch { if (!showPhotoOnPage(w, pictureUrl, photo)) android.widget.Toast.makeText(ctx, str(R.string.photo_not_found_on_page), android.widget.Toast.LENGTH_SHORT).show() } }
+                }) else null,
             )
         }
         return
@@ -449,3 +456,63 @@ internal fun findPhotoJs(pictureUrl: String): String = """(function(src){try{
   best.style.setProperty('outline','3px solid #D97757','important');best.style.setProperty('outline-offset','3px','important');
   return 'ok';
 }catch(e){return 'err'}})(""" + org.json.JSONObject.quote(pictureUrl) + ")"
+
+/** While a site loads: its icon, softly breathing, and its name; calm like Claude's own loading. */
+@Composable
+private fun SiteLoading(url: String) {
+    val cs = MaterialTheme.colorScheme
+    val host = remember(url) { runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("") }
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "breathe")
+    val a: Float by t.animateFloat(0.45f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    Column(Modifier.fillMaxSize().background(cs.surface), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.graphicsLayer { alpha = a; scaleX = 0.94f + 0.06f * a; scaleY = 0.94f + 0.06f * a }) { SiteDot(host, 44) }
+        Text(host, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(top = 14.dp))
+    }
+}
+
+/** Every picture on the page big enough to matter, tagged so one can be scrolled to afterwards. */
+private const val PAGE_PICTURES_JS = """(function(){try{var out=[];
+  [].slice.call(document.images).forEach(function(im,i){var r=im.getBoundingClientRect();var w=Math.max(r.width,im.naturalWidth||0),h=Math.max(r.height,im.naturalHeight||0);
+    var src=im.currentSrc||im.src||'';if(w<90||h<90||!src||src.indexOf('data:')==0)return;im.setAttribute('data-trace-i',String(i));out.push({i:i,src:src,a:r.width*r.height});});
+  out.sort(function(a,b){return b.a-a.a});return JSON.stringify(out.slice(0,14));}catch(e){return '[]'}})()"""
+
+private fun scrollToPictureJs(i: Int) = """(function(){var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;
+  im.scrollIntoView({behavior:'smooth',block:'center'});
+  im.style.setProperty('outline','3px solid #D97757','important');im.style.setProperty('outline-offset','3px','important');})()"""
+
+/**
+ * "Show my photo": compare each picture on the page with the result's picture (and your photo) the same way
+ * "All" is sorted, on the phone, and scroll to the one that really matches. False when none looks alike.
+ */
+private suspend fun showPhotoOnPage(wv: WebView, pictureUrl: String, photo: androidx.compose.ui.graphics.ImageBitmap?): Boolean {
+    val ctx = wv.context
+    val raw = kotlinx.coroutines.CompletableDeferred<String?>()
+    wv.evaluateJavascript(PAGE_PICTURES_JS) { raw.complete(it) }
+    val list = runCatching { org.json.JSONArray(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: return false
+    if (list.length() == 0) return false
+    val ua = browserUserAgent(ctx)
+    val targets = listOfNotNull(
+        loadThumb(pictureUrl, ua)?.asAndroidBitmap(),
+        photo?.asAndroidBitmap(),
+    )
+    if (targets.isEmpty()) return false
+    val tVec = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { Similar.embed(ctx, it) } }
+    val tHash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { runCatching { ImageHash.of(it) }.getOrNull() } }
+    var best = -1; var bestScore = -1f
+    for (k in 0 until list.length()) {
+        val o = list.getJSONObject(k)
+        val bmp = loadThumb(o.getString("src"), ua)?.asAndroidBitmap() ?: continue
+        val score = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val v = Similar.embed(ctx, bmp)
+            val h = runCatching { ImageHash.of(bmp) }.getOrNull()
+            // Likeness 0..1 from the picture model, else from the hash (64 bits: 0 = same picture).
+            val byVec = tVec.mapNotNull { t -> if (t != null && v != null) Similar.cosine(t, v) else null }.maxOrNull()
+            val byHash = tHash.mapNotNull { t -> if (t != null && h != null) 1f - ImageHash.distance(t, h) / 32f else null }.maxOrNull()
+            maxOf(byVec ?: -1f, byHash ?: -1f)
+        }
+        if (score > bestScore) { bestScore = score; best = o.getInt("i") }
+    }
+    if (best < 0 || bestScore < 0.5f) return false
+    wv.evaluateJavascript(scrollToPictureJs(best), null)
+    return true
+}
