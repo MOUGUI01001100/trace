@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 
 import kotlinx.coroutines.async
@@ -572,6 +574,9 @@ private fun ResultsContent(
         Toast.makeText(ctx, str(R.string.exact_copies_the_biggest_and_oldest), Toast.LENGTH_LONG).show()
     }
     fun menuEntries(): List<MenuEntry> = buildList {
+                // Save lives here now (the floating top card keeps only Back, photo, name, New and More).
+                val savedHere = Store.favorites.any { it.url == currentUrl(views[engine]) }
+                add(MenuEntry(if (savedHere) str(R.string.saved) else str(R.string.save), if (savedHere) LineIcons.BookmarkFilled else LineIcons.Bookmark) { withPage { saveDialog = true } })
                 // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
                 // links open empty in a browser. For those, hand the photo to the engine's own app instead.
                 val photoQ = query as? Query.Photo
@@ -640,10 +645,16 @@ private fun ResultsContent(
             widths[target] ?: 0, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlW",
         )
         val d = androidx.compose.ui.platform.LocalDensity.current
+        // Refined glass: a see-through pill with a soft shadow. With many engines (TinEye added) it scrolls
+        // sideways and keeps the chosen one in view.
+        val scroll = rememberScrollState()
+        LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
         Box(
-            Modifier.clip(CircleShape).background(Tok.popup)
+            Modifier.widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 32.dp)
+                .shadow(14.dp, CircleShape).clip(CircleShape).background(Tok.popup.copy(alpha = 0.9f))
                 .border(1.dp, Tok.popupLine, CircleShape).padding(4.dp),
         ) {
+          Box(Modifier.horizontalScroll(scroll)) {
             if (w > 0) Box(
                 Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(44.dp)
                     .clip(CircleShape).background(cs.onSurface),
@@ -670,9 +681,10 @@ private fun ResultsContent(
                             .semantics { selected = on }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium) }
+                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium, maxLines = 1) }
                 }
             }
+          }
         }
     }
     @Composable fun ProgressLine() {
@@ -739,14 +751,29 @@ private fun ResultsContent(
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
-            Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
-                // What you searched: a small thumbnail of the photo (or circled part); tap it to circle again.
-                // With a searched part: the whole photo with that part outlined, so it's clear what was searched.
+            // Floating card (Claude style): one rounded card with a fine edge and soft shadow, matching the glass
+            // engine bar below. Two shades inside: the card, and lighter round buttons; New is the white one.
+            val cardBg = if (Palette.dark) Color(0xFF2B2A27) else Color(0xFFF1EFE8)
+            val btnBg = if (Palette.dark) Color(0xFF353431) else Color(0xFFE4E1D8)
+            val edge = if (Palette.dark) Color(0xFF3D3C38) else Color(0xFFD9D6CC)
+            val barTitle = overview?.first?.takeIf { t -> t.isNotBlank() && BORING_NAMES.none { it.equals(t, true) } }
+                ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } }
+                ?: if (showAll) str(R.string.all_engines) else engine.title
+            Row(
+                Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(62.dp)
+                    .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
+                    .clip(CircleShape).background(cardBg).border(1.dp, edge, CircleShape).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onClose() },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp)) }
+                // What you searched: your photo (or the whole photo with the searched part outlined); tap to change it.
                 (query as? Query.Photo)?.let { p ->
                     val whole = if (source != null && region != null) source else null
                     Box(
-                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.padding(start = 8.dp).size(38.dp).clip(RoundedCornerShape(11.dp))
                             .onGloballyPositioned { thumbBounds = it.boundsInRoot() }
                             .clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onEdit() },
                     ) {
@@ -756,25 +783,30 @@ private fun ResultsContent(
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (whole != null && region != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                            val r = androidx.compose.ui.geometry.Rect(region.left * size.width, region.top * size.height, region.right * size.width, region.bottom * size.height)
-                            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
-                            drawRect(androidx.compose.ui.graphics.Color.White, r.topLeft, r.size, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                            val rr = androidx.compose.ui.geometry.Rect(region.left * size.width, region.top * size.height, region.right * size.width, region.bottom * size.height)
+                            drawRect(Color.Black.copy(alpha = 0.45f))
+                            drawRect(Color.White, rr.topLeft, rr.size, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
                         }
                     }
                 }
-                Text(if (showAll) str(R.string.all_engines) else engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
+                Text(
+                    barTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                )
                 // New search without going home: latest photos, Camera, All photos.
                 if (onNew != null) Box(
-                    Modifier.padding(horizontal = 2.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
-                        .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); onNew() }.padding(horizontal = 11.dp),
+                    Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
+                        .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); onNew() },
                     contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(LineIcons.Plus, null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(15.dp))
-                        Text(str(R.string.new_short), color = MaterialTheme.colorScheme.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
-                    }
+                ) { Icon(LineIcons.Plus, str(R.string.new_search), tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(22.dp)) }
+                Box(Modifier.padding(start = 6.dp)) {
+                    Box(
+                        Modifier.size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.more_options)) { haptics.tap(); menu = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LineIcons.MoreH, str(R.string.more_options), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
+                    AppMenu(menu, { menu = false }, menuEntries())
                 }
-                SaveButton(); MoreButton()
             }
         }
         // First time a part was searched for you: how to change it.
