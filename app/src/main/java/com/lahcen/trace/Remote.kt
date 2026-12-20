@@ -79,7 +79,7 @@ object Remote {
     private fun engine(name: String) = Engine.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
 
-    private fun parse(text: String): RemoteConfig {
+    internal fun parse(text: String): RemoteConfig {
         val o = JSONObject(text)
         val texts = o.optJSONObject("texts")?.let { t -> t.keys().asSequence().associateWith { t.optString(it) } }.orEmpty()
         val order = o.optJSONArray("engineOrder")?.let { a -> (0 until a.length()).mapNotNull { engine(a.optString(it)) } }.orEmpty()

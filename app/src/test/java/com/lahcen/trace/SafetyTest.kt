@@ -1,0 +1,49 @@
+package com.lahcen.trace
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The rules that keep config/remote.json harmless, and the cookie-banner script's modes. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SafetyTest {
+    @Test fun onlyTraceRepoLinksAreTrusted() {
+        assertTrue(Safe.isTrusted("https://github.com/MOUGUI01001100/trace"))
+        assertTrue(Safe.isTrusted("https://github.com/MOUGUI01001100/trace/releases"))
+        assertFalse(Safe.isTrusted("https://github.com/MOUGUI01001100/trace-evil"))
+        assertFalse(Safe.isTrusted("https://evil.example/https://github.com/MOUGUI01001100/trace"))
+    }
+
+    @Test fun engineAddressesStayOnTheirSite() {
+        assertTrue(Safe.onHost("https://www.bing.com/images/search?q=1", "www.bing.com"))
+        assertTrue(Safe.onHost("https://lens.google.com/upload", "lens.google.com"))
+        assertFalse(Safe.onHost("http://www.bing.com/images", "www.bing.com")) // not https
+        assertFalse(Safe.onHost("https://bing.com.evil.example/", "www.bing.com"))
+    }
+
+    @Test fun remoteFileCantSendSearchesOrPeopleElsewhere() {
+        val c = Remote.parse(
+            """{"engineUrls":{"BING":{"upload":"https://evil.example/u","byUrl":"https://www.bing.com/images/search?q={url}"}},
+               "banner":{"id":"b","text":"Hi","url":"https://evil.example"},"updateUrl":"https://evil.example/apk",
+               "features":{"ads":false},"texts":{"copyMatch":"0.9"}}""",
+        )
+        assertEquals(setOf("byUrl"), c.engineUrls[Engine.BING]?.keys)
+        assertNull(c.banner?.url)
+        assertNull(c.updateUrl)
+        assertFalse(c.feature("ads", true))
+        assertEquals("0.9", c.text("copyMatch", "0.88"))
+    }
+
+    @Test fun cookieScriptModes() {
+        assertTrue(unlockPageJs("refuse").contains("var mode='refuse'"))
+        assertTrue(unlockPageJs("leave").contains("var mode='leave'"))
+        // Nothing but letters reaches the script.
+        assertTrue(unlockPageJs("x';alert(1);'").contains("var mode='xalert'"))
+    }
+}
