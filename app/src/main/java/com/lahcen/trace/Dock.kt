@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 
 /**
  * The home bottom bar: one rounded box with the camera, a white "Choose a photo" pill and "+".
@@ -57,11 +58,13 @@ fun TraceDock(
 ) {
     val cs = MaterialTheme.colorScheme
     val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f), label = "plusTurn")
-    val radius by androidx.compose.animation.core.animateDpAsState(if (open && unfold != null) 30.dp else 34.dp, label = "dockRadius")
+    val radius by androidx.compose.animation.core.animateDpAsState(if (open && unfold != null) 30.dp else 31.dp, label = "dockRadius")
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
     Column(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 14.dp)
-            .clip(shape).background(cs.surfaceContainerHigh).border(1.dp, cs.surfaceContainerHighest, shape),
+        // The same floating card as the results and website bars: 10 dp margins, 62 dp tall, same colours and edge.
+        modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 12.dp)
+            .shadow(14.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+            .clip(shape).background(Cards.bg).border(1.dp, Cards.edge, shape),
     ) {
         // Smooth grow: the rows open upward from the bar (the bar itself never moves), fade in after the
         // height, and on close fade out first, then the panel shrinks back down.
@@ -77,11 +80,11 @@ fun TraceDock(
             }
         }
         Row(
-            Modifier.fillMaxWidth().height(68.dp).padding(7.dp),
+            Modifier.fillMaxWidth().height(62.dp).padding(6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledCircle(LineIcons.Camera, str(R.string.camera), onCamera)
-            WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = 54.dp)
+            WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = 50.dp)
             FilledCircle(LineIcons.Plus, if (open) str(R.string.close) else str(R.string.more_ways_to_search), onMore, rotate = turn)
         }
     }
@@ -102,10 +105,10 @@ private fun DockRow(e: MenuEntry) {
 }
 
 @Composable
-private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 54.dp, rotate: Float = 0f) {
+private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 50.dp, rotate: Float = 0f) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(size).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClickLabel = label, onClick = onClick),
+        Modifier.size(size).clip(CircleShape).background(Cards.button).clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = cs.onSurface, modifier = Modifier.size(size * 0.42f).graphicsLayer { rotationZ = rotate }) }
 }

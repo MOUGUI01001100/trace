@@ -352,7 +352,8 @@ private fun ResultsContent(
             val waits = Remote.config.text("readWaits", "1000,1800,2500").split(',').mapNotNull { it.trim().toLongOrNull() }
                 .takeIf { it.size == 3 } ?: listOf(1000L, 1800L, 2500L)
             for ((i, wait) in waits.withIndex()) { // the first read also scrolls the page so lazy pictures load
-                delay(wait)
+                // Up to [wait] ms, but sooner once the page has stopped changing (no new elements for ~0.45 s).
+                views[e]?.let { waitUntilQuiet(it, wait) } ?: delay(wait)
                 val wv = views[e] ?: return@launch
                 // The full page was opened meanwhile: never read (or scroll) the page you're looking at.
                 if (isFull(e)) return@launch
@@ -647,8 +648,8 @@ private fun ResultsContent(
         val scroll = rememberScrollState()
         LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
         val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) str(R.string.engine_lens_short) else it.title }
-        // Up to 5 engines share the bar evenly; more than that, it scrolls sideways.
-        val even = labels.size <= 5
+        // Up to 5 engines share the bar evenly; more than that, or with large text (so no name is cut), it scrolls sideways.
+        val even = labels.size <= 5 && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
         Box(
             // Same size as the top card: 62 dp tall, full width with the same 10 dp side margins, same colours.
             Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(62.dp)
@@ -703,12 +704,16 @@ private fun ResultsContent(
         // Hiding it in place wasn't enough: the WebView can draw on its own layer above the app, so the full page
         // suddenly covered the list while it was being read. Off screen, it keeps its size, so reading still works.
         val coverList = !isFull(e)
+        // Once its results are read, a covered page is paused (animations, image decoding) to save battery;
+        // JavaScript still answers, so later reads keep working. It wakes up when it is shown again.
+        val doneReading = e in ready && e !in readingNow
         AndroidView(
             factory = { holderFor(e).also { (it.parent as? ViewGroup)?.removeView(it) } },
             update = { h ->
                 h.visibility = android.view.View.VISIBLE
                 h.translationX = if (coverList) 100_000f else 0f
                 if (coverList) views[e]?.evaluateJavascript(PAUSE_MEDIA_JS, null)
+                if (coverList && doneReading) views[e]?.onPause() else views[e]?.onResume()
             },
             modifier = Modifier.fillMaxSize().clipToBounds(),
         )
@@ -1075,4 +1080,23 @@ internal fun middleOf(b: android.graphics.Bitmap): android.graphics.Bitmap {
     if (w < 20 || h < 20) return b
     val dx = (w * 0.12f).toInt(); val dy = (h * 0.12f).toInt()
     return runCatching { android.graphics.Bitmap.createBitmap(b, dx, dy, w - 2 * dx, h - 2 * dy) }.getOrDefault(b)
+}
+
+/** Watches the page for changes (once per page) and answers how long it has been quiet, in ms. */
+private const val QUIET_JS = """(function(){try{if(!window.__tq){window.__tq=Date.now();new MutationObserver(function(){window.__tq=Date.now()})
+.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src','srcset']});return 0}
+return Date.now()-window.__tq}catch(e){return -1}})()"""
+
+/** Waits at most [maxMs], but returns early (after at least 0.5 s) once the page has been quiet for 0.45 s, so a
+ *  fast page is read as soon as its results are in. A page that can't be watched just waits the full time. */
+internal suspend fun waitUntilQuiet(wv: WebView, maxMs: Long) {
+    val start = System.currentTimeMillis()
+    delay(minOf(500L, maxMs))
+    while (System.currentTimeMillis() - start < maxMs) {
+        val quiet = kotlinx.coroutines.CompletableDeferred<Long>()
+        wv.evaluateJavascript(QUIET_JS) { quiet.complete(it?.toLongOrNull() ?: -1L) }
+        val q = kotlinx.coroutines.withTimeoutOrNull(300) { quiet.await() } ?: -1L
+        if (q >= 450) return
+        delay(minOf(250L, maxOf(0L, maxMs - (System.currentTimeMillis() - start))))
+    }
 }

@@ -265,7 +265,6 @@ object Store {
     }
 
     /** The most recent search, for the "Last search" app shortcut. */
-    fun lastQuery(): Query? = history.firstOrNull()?.let { queryOf(it) }
 
     // ---- Files ----
 

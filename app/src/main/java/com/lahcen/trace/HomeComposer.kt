@@ -428,14 +428,16 @@ private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, e
     }
 }
 
-private val DockShape = RoundedCornerShape(28.dp)
+private val DockShape = RoundedCornerShape(31.dp)
 
 @Composable
 private fun Modifier.dock(): Modifier {
     val cs = MaterialTheme.colorScheme
-    return this.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp).fillMaxWidth()
-        .shadow(14.dp, DockShape).clip(DockShape).background(cs.surfaceContainerHigh)
-        .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), DockShape)
+    // Same floating card as the results and website bars.
+    return this.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 12.dp).fillMaxWidth()
+        .shadow(14.dp, DockShape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+        .clip(DockShape).background(Cards.bg)
+        .border(1.dp, Cards.edge, DockShape)
 }
 
 /** The dock once a photo or link is chosen: which engines will run, and one big Search button. */
@@ -450,10 +452,10 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
     val engines = all.filter { it !in off }
     var picker by remember { mutableStateOf(false) }
     // Concept 2: an engine stack ("G B Y S · 3 of 4 ⌄") that opens the engine picker, and a white Search pill.
-    Row(Modifier.dock().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.dock().padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box {
             Row(
-                Modifier.height(56.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                Modifier.height(50.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
                     .clickable(onClickLabel = str(R.string.choose_engines)) { haptics.tick(); picker = true }
                     .padding(start = 12.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -514,8 +516,8 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             }
         }
         Row(
-            Modifier.weight(1f).height(56.dp).clip(CircleShape)
-                .background(if (s.ready) cs.onSurface else cs.surfaceContainerHighest)
+            Modifier.weight(1f).height(50.dp).clip(CircleShape)
+                .background(if (s.ready) cs.onSurface else Cards.button)
                 .clickable(enabled = s.ready, onClickLabel = str(R.string.search)) {
                     haptics.success(); SearchSession.engines = engines.takeIf { off.isNotEmpty() }; act.search()
                 },

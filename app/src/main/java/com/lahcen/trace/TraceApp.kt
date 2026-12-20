@@ -134,8 +134,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     /** Search a past entry again (from History or a recent thumbnail on home). */
-    fun openHistoryItem(item: HistoryItem, engine: Engine? = null) {
-        val q = Store.queryOf(item)
+    fun openHistoryItem(item: HistoryItem, engine: Engine? = null) = scope.launch {
+        // The saved photo is read and decoded off the main thread, so a big photo never makes the screen stutter.
+        val q = withContext(Dispatchers.IO) { runCatching { Store.queryOf(item) }.getOrNull() }
         if (q == null) toast(str(R.string.that_search_is_no_longer_available))
         else {
             Batch.clear(); query = q
@@ -335,8 +336,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 ACTION_OPEN_CAMERA -> push(Screen.Camera)
                 ACTION_LAST_SEARCH -> {
                     // In incognito the last search is never reopened (another app could send this action).
-                    val q = if (Store.incognito) null else Store.lastQuery()
-                    if (q == null) toast(str(R.string.no_searches_yet)) else { query = q; push(Screen.Results(q)) }
+                    val last = if (Store.incognito) null else Store.history.firstOrNull()
+                    if (last == null) toast(str(R.string.no_searches_yet)) else openHistoryItem(last)
                 }
                 else -> {
                     cropAfterPick = s.name == ACTION_SEARCH_SCREENSHOT
