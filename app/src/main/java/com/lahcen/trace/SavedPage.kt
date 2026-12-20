@@ -97,6 +97,7 @@ private fun SavedPageContent(
     // Ads blocked on this page (only on sites, never on the engines' own result pages).
     var blocked by remember { mutableStateOf(0) }
     val blockAds = remember(fav.url) { Flags.adBlockSites && !isEngineResultsUrl(fav.url) }
+    val cookieMode = remember { Prefs(ctx).cookieMode }
     // The site on screen (read on the network thread, so kept here rather than asked from the WebView there).
     val pageSite = remember { java.util.concurrent.atomic.AtomicReference(AdBlock.siteOf(fav.url)) }
     var blockerOff by remember { mutableStateOf(AdBlock.siteOf(fav.url) in AdBlock.paused) }
@@ -111,7 +112,7 @@ private fun SavedPageContent(
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                     progress = newProgress
                     // Accept cookie walls as soon as the page is half loaded, not only at the very end.
-                    if (newProgress >= 50) view.url?.takeIf { !isEngineResultsUrl(it) }?.let { view.evaluateJavascript(UNLOCK_PAGE_JS, null) }
+                    if (newProgress >= 50) view.url?.takeIf { !isEngineResultsUrl(it) }?.let { view.evaluateJavascript(unlockPageJs(cookieMode), null) }
                 }
             }
             webViewClient = object : WebViewClient() {
@@ -138,7 +139,7 @@ private fun SavedPageContent(
                 override fun onPageFinished(view: WebView, url: String?) {
                     drawing = true
                     // Cookie walls that freeze the page: say no where the site offers it, and let the page scroll.
-                    if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(UNLOCK_PAGE_JS, null)
+                    if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(unlockPageJs(cookieMode), null)
                     val site = AdBlock.siteOf(url)
                     if (blockAds && site !in AdBlock.paused) {
                         view.evaluateJavascript(AdBlock.HIDE_JS, null)
@@ -372,13 +373,35 @@ private const val EMPTY_JS = """(function(){
  * by their exact words), and if the page is taller than the screen but its scrolling is switched off,
  * switch it back on. Runs a few times while the page settles.
  */
-internal const val UNLOCK_PAGE_JS = """(function(){try{
+/**
+ * Cookie banners and "open the app" walls on opened websites. mode (Settings → Cookie banners): "refuse" clicks
+ * Reject / Necessary only where the banner offers it and accepts only when there is no way to refuse; "accept"
+ * accepts; "leave" never touches cookie banners. "Open in the app" walls are always closed with their own ×.
+ */
+internal fun unlockPageJs(mode: String): String = UNLOCK_PAGE_JS.replace("__MODE__", mode.filter { it.isLetter() })
+
+private const val UNLOCK_PAGE_JS = """(function(){try{
   if(window.__traceUnlock)return;window.__traceUnlock=1;
-  // Cookie walls are accepted by themselves (fast, and they no longer hide under Trace's bottom buttons).
+  var mode='__MODE__';
   var accept=['accept all','accept all cookies','accept cookies','accept','i accept','agree','i agree','agree and close','agree & close','allow all','allow all cookies','allow cookies','allow','got it','ok','okay','tout accepter','accepter','accepter et fermer','j\'accepte','oui, j\'accepte','alle akzeptieren','akzeptieren','zustimmen','einverstanden','aceptar','aceptar todo','aceptar todas','accetta','accetta tutto','accetto','aceitar','aceitar todos','accepteren','alles accepteren','zaakceptuj','kabul et','\u0642\u0628\u0648\u0644','\u0645\u0648\u0627\u0641\u0642','\u0623\u0648\u0627\u0641\u0642','\u043f\u0440\u0438\u043d\u044f\u0442\u044c','\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d'];
   var known='#onetrust-accept-btn-handler,#accept-recommended-btn-handler,#didomi-notice-agree-button,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,#CybotCookiebotDialogBodyButtonAccept,.cky-btn-accept,.cmplz-accept,#cookie_action_close_header,.qc-cmp2-summary-buttons button[mode=primary],button[data-testid=uc-accept-all-button],.fc-cta-consent,#L2AGLb,button[aria-label*=accept i][class*=cookie i],.sp_choice_type_11,#truste-consent-button,.osano-cm-accept-all,#gdpr-banner-accept,.cc-allow,.cc-accept,.cc-btn.cc-dismiss';
-  var words=accept;
+  var reject=['reject all','reject all cookies','reject','reject cookies','decline','decline all','deny','deny all','refuse','refuse all','necessary only','only necessary','only necessary cookies','use necessary cookies only','accept necessary','accept only necessary','essential only','only essential','continue without accepting','tout refuser','refuser','refuser tout','continuer sans accepter','alle ablehnen','ablehnen','nur notwendige','rechazar','rechazar todo','rifiuta','rifiuta tutto','rejeitar','weigeren','alles weigeren','odrzu\u0107','reddet','\u0631\u0641\u0636','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644','\u043e\u0442\u043a\u043b\u043e\u043d\u0438\u0442\u044c'];
+  var knownReject='#onetrust-reject-all-handler,#didomi-notice-disagree-button,#CybotCookiebotDialogBodyButtonDecline,#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll,.cky-btn-reject,.cmplz-deny,button[data-testid=uc-deny-all-button],.fc-cta-do-not-consent,#W0wltc,.sp_choice_type_13,.osano-cm-denyAll,.cc-deny,#truste-consent-required,button[aria-label*=reject i][class*=cookie i]';
   var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[role=dialog],[aria-modal=true]';
+  function label(b){return ((b.innerText||b.value||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').trim();}
+  function press(sel,words){
+    var hit=false;
+    [].slice.call(document.querySelectorAll(sel)).forEach(function(b){if(!hit&&b.offsetParent!==null){b.click();hit=true;}});
+    // Consent frames inside an iframe of the same site (Sourcepoint, TCF…) are reached too.
+    if(!hit)[].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{var dd=f.contentDocument;if(!dd)return;
+      [].slice.call(dd.querySelectorAll(sel+',button')).forEach(function(b){var t=label(b);
+        if(!hit&&(b.matches(sel)||(t&&t.length<40&&words.indexOf(t)>=0))){b.click();hit=true;}});}catch(e){}});
+    if(!hit)[].slice.call(document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')).forEach(function(b){
+      var t=label(b);
+      if(!hit&&t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent!==null&&b.closest(box)){b.click();hit=true;}
+    });
+    return hit;
+  }
   function run(){
     // "See this post in the app" walls (Instagram, Reddit, Pinterest…): close them with their own × button.
     [].slice.call(document.querySelectorAll('[role=dialog],[aria-modal=true]')).forEach(function(d){
@@ -387,16 +410,8 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
       var x=d.querySelector('[aria-label=Close i],[aria-label=Fermer i],[aria-label=Dismiss i],button[aria-label*=close i]');
       if(x){(x.closest('button,[role=button]')||x).click();}
     });
-    var hit=false;
-    [].slice.call(document.querySelectorAll(known)).forEach(function(b){if(!hit&&b.offsetParent!==null){b.click();hit=true;}});
-    // Consent frames inside an iframe of the same site (Sourcepoint, TCF…) are reached too.
-    [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{var dd=f.contentDocument;if(!dd)return;
-      [].slice.call(dd.querySelectorAll(known+',button')).forEach(function(b){var t=(b.innerText||'').trim().toLowerCase();
-        if(!hit&&(b.matches(known)||(t&&t.length<40&&words.indexOf(t)>=0))){b.click();hit=true;}});}catch(e){}});
-    if(!hit)[].slice.call(document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')).forEach(function(b){
-      var t=((b.innerText||b.value||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').trim();
-      if(!hit&&t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent!==null&&b.closest(box)){b.click();hit=true;}
-    });
+    if(mode==='leave')return;
+    if(!(mode==='refuse'&&press(knownReject,reject)))press(known,accept);
     var d=document.documentElement,b=document.body;if(!b)return;
     var H=Math.max(d.scrollHeight,b.scrollHeight);
     if(H>innerHeight+50)[d,b].forEach(function(e){

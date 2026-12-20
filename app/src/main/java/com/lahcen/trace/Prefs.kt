@@ -37,6 +37,11 @@ class Prefs(ctx: Context) {
         get() = Engine.entries.firstOrNull { it.name == sp.getString("default", null) } ?: Engine.GOOGLE
         set(value) = sp.edit().putString("default", value.name).apply()
 
+    /** Cookie banners on opened websites: "refuse" (Reject / Necessary only when offered), "accept" or "leave". */
+    var cookieMode: String
+        get() = sp.getString("cookieMode", null)?.takeIf { it in setOf("refuse", "accept", "leave") } ?: "refuse"
+        set(value) = sp.edit().putString("cookieMode", value).apply()
+
     var translateLang: TranslateLang
         get() = TranslateLang.entries.firstOrNull { it.name == sp.getString("lang", null) } ?: TranslateLang.ARABIC
         set(value) = sp.edit().putString("lang", value.name).apply()

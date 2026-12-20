@@ -108,3 +108,10 @@ class RecentWidget : AppWidgetProvider() {
 /** True only for debug builds (never the APK people install): debug tools stay out of release. */
 fun isDebugBuild(ctx: android.content.Context): Boolean =
     (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+/** Trace's privacy policy (in the GitHub repo, so it is public and versioned). */
+const val PRIVACY_URL = "https://github.com/MOUGUI01001100/trace/blob/main/docs/privacy.md"
+
+fun openPrivacyPolicy(ctx: android.content.Context) {
+    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}

@@ -375,4 +375,11 @@
     <string name="found_with_trace_on">وُجد عبر Trace · %1$s</string>
     <string name="of_duration">من %1$s</string>
     <string name="engine_lens_short">Lens</string>
+    <string name="cookie_banners">لافتات ملفات تعريف الارتباط</string>
+    <string name="cookie_refuse">رفض</string>
+    <string name="cookie_accept">قبول</string>
+    <string name="cookie_leave">تركها</string>
+    <string name="cookie_banners_hint">في المواقع التي تفتحها، يجيب Trace على لافتات ملفات تعريف الارتباط نيابةً عنك. يختار «رفض» زر الرفض أو «الضرورية فقط» عندما يتيحه الموقع، ولا يقبل إلا إذا لم تكن هناك طريقة أخرى لإغلاق اللافتة.</string>
+    <string name="privacy_policy">سياسة الخصوصية</string>
+    <string name="photos_go_to_engines">تُرسل صورتك إلى محركات البحث التي تفعّلها (Google وBing وYandex وTinEye) للعثور على نتائج مطابقة. سياسة الخصوصية</string>
 </resources>

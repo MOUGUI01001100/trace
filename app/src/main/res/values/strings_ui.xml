@@ -355,4 +355,11 @@
     <string name="found_with_trace_on">Found with Trace · %1$s</string>
     <string name="of_duration">of %1$s</string>
     <string name="engine_lens_short">Lens</string>
+    <string name="cookie_banners">Cookie banners</string>
+    <string name="cookie_refuse">Refuse</string>
+    <string name="cookie_accept">Accept</string>
+    <string name="cookie_leave">Leave them</string>
+    <string name="cookie_banners_hint">On websites you open, Trace answers cookie banners for you. Refuse picks Reject or Necessary only when the site offers it, and accepts only when there is no other way to close the banner.</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="photos_go_to_engines">Your photo is sent to the search engines you turn on (Google, Bing, Yandex, TinEye) to find matches. Privacy policy</string>
 </resources>

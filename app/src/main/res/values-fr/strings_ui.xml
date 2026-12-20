@@ -356,4 +356,11 @@
     <string name="found_with_trace_on">Trouvé avec Trace · %1$s</string>
     <string name="of_duration">sur %1$s</string>
     <string name="engine_lens_short">Lens</string>
+    <string name="cookie_banners">Bannières de cookies</string>
+    <string name="cookie_refuse">Refuser</string>
+    <string name="cookie_accept">Accepter</string>
+    <string name="cookie_leave">Ne rien faire</string>
+    <string name="cookie_banners_hint">Sur les sites que vous ouvrez, Trace répond aux bannières de cookies pour vous. Refuser choisit Refuser ou Nécessaires seulement quand le site le propose, et n’accepte que s’il n’y a pas d’autre moyen de fermer la bannière.</string>
+    <string name="privacy_policy">Politique de confidentialité</string>
+    <string name="photos_go_to_engines">Votre photo est envoyée aux moteurs de recherche que vous activez (Google, Bing, Yandex, TinEye) pour trouver des correspondances. Politique de confidentialité</string>
 </resources>

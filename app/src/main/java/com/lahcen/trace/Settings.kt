@@ -97,6 +97,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     var instant by remember { mutableStateOf(prefs.instantUpload) }
     var haptic by remember { mutableStateOf(prefs.haptics) }
     var confirmClear by remember { mutableStateOf(false) }
+    var cookieMode by remember { mutableStateOf(prefs.cookieMode) }
     val cs = MaterialTheme.colorScheme
 
     fun move(e: Engine, by: Int) {
@@ -231,6 +232,15 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             NavRow(LineIcons.Trash, str(R.string.clear_engine_data), null, chevron = false) { confirmClear = true }
                         }
                         Hint(str(R.string.clear_engine_data_signs_trace_out))
+                        Gap()
+                        Group {
+                            val modes = listOf("refuse", "accept", "leave")
+                            ChoiceRow(str(R.string.cookie_banners), listOf(str(R.string.cookie_refuse), str(R.string.cookie_accept), str(R.string.cookie_leave)), modes.indexOf(cookieMode).coerceAtLeast(0)) { i ->
+                                cookieMode = modes[i]; prefs.cookieMode = modes[i]
+                            }
+                            NavRow(LineIcons.Shield, str(R.string.privacy_policy), null) { openPrivacyPolicy(ctx) }
+                        }
+                        Hint(str(R.string.cookie_banners_hint))
                         if (confirmClear) AppDialog(
                             onDismiss = { confirmClear = false }, title = str(R.string.clear_engine_data_2),
                             message = str(R.string.you_ll_be_signed_out_of),

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,6 +96,15 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 val c by animateColorAsState(if (selected) Ink else Muted.copy(alpha = 0.35f), label = "dotColor")
                 Box(Modifier.padding(horizontal = 4.dp).height(8.dp).width(w).clip(CircleShape).background(c))
             }
+        }
+        // Before the first search: where the photo goes, with the full policy one tap away.
+        if (last) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Text(
+                str(R.string.photos_go_to_engines), color = Muted, fontSize = TextSize.Footnote, lineHeight = 18.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).clip(RoundedCornerShape(8.dp))
+                    .clickable(onClickLabel = str(R.string.privacy_policy)) { openPrivacyPolicy(ctx) }.padding(vertical = 6.dp),
+            )
         }
         ClaudeButton(
             if (last) str(R.string.get_started) else str(R.string.next),
