@@ -380,4 +380,7 @@
         <item quantity="one">%1$d engine</item>
         <item quantity="other">%1$d engines</item>
     </plurals>
+    <string name="reward_offer">Tired of ads? Watch one video for 24 hours without ads.</string>
+    <string name="reward_watch">Watch</string>
+    <string name="no_ads_hours_left">No ads · %1$d h left</string>
 </resources>

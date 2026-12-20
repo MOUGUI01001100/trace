@@ -387,4 +387,7 @@
         <item quantity="many">%1$d moteurs</item>
         <item quantity="other">%1$d moteurs</item>
     </plurals>
+    <string name="reward_offer">Marre des pubs ? Regardez une vidéo : 24 heures sans pub.</string>
+    <string name="reward_watch">Regarder</string>
+    <string name="no_ads_hours_left">Sans pub · encore %1$d h</string>
 </resources>

@@ -57,6 +57,25 @@ object Ads {
 
     private val robolectric get() = Build.FINGERPRINT == "robolectric"
 
+    /** True right after a full-screen ad closes (once a day): the app shows "Watch one video, no ads for 24 h". */
+    var offerReward by androidx.compose.runtime.mutableStateOf(false)
+
+    /** After a full-screen ad: offer the 24 h ad-free video, at most once a day, only when one can be shown. */
+    private fun offerAfterAd() {
+        if (!Flags.ads || !Flags.adsRewarded || !::app.isInitialized || adFree(app)) return
+        val sp = app.getSharedPreferences("ads", Context.MODE_PRIVATE)
+        val today = System.currentTimeMillis() / 86_400_000L
+        if (sp.getLong("offerDay", -1L) == today) return
+        sp.edit().putLong("offerDay", today).apply()
+        offerReward = true
+    }
+
+    /** Whole hours of the ad-free reward left (rounded up), or 0. */
+    fun freeHoursLeft(ctx: Context): Int {
+        val left = ctx.getSharedPreferences("ads", Context.MODE_PRIVATE).getLong("freeUntil", 0L) - System.currentTimeMillis()
+        return if (left <= 0) 0 else ((left + 3_599_999L) / 3_600_000L).toInt()
+    }
+
     /** No ads at all right now (24 h ad-free reward, or switched off). */
     fun adFree(ctx: Context): Boolean =
         System.currentTimeMillis() < ctx.getSharedPreferences("ads", Context.MODE_PRIVATE).getLong("freeUntil", 0L)
@@ -128,7 +147,7 @@ object Ads {
         val every = Remote.config.text("ad_every_searches", "3").toIntOrNull() ?: 3
         if (!Flags.adsInterstitial || activity == null || ad == null || adFree(activity) || searchesSinceAd < every || now - lastFullScreen < gap || now - startedAt < 120_000L) { then(); return }
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { interstitial = null; loadInterstitial(); then() }
+            override fun onAdDismissedFullScreenContent() { interstitial = null; loadInterstitial(); then(); offerAfterAd() }
             override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { interstitial = null; loadInterstitial(); then() }
         }
         searchesSinceAd = 0; lastFullScreen = now
@@ -152,7 +171,7 @@ object Ads {
         val every = Remote.config.text("ad_every_visits", "0").toIntOrNull() ?: 0
         if (every <= 0 || !Flags.adsInterstitial || activity == null || ad == null || adFree(activity) || visitsSinceAd < every || now - lastFullScreen < gap || now - startedAt < 120_000L) { then(); return }
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { interstitial = null; loadInterstitial(); then() }
+            override fun onAdDismissedFullScreenContent() { interstitial = null; loadInterstitial(); then(); offerAfterAd() }
             override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { interstitial = null; loadInterstitial(); then() }
         }
         visitsSinceAd = 0; lastFullScreen = now

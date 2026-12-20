@@ -408,4 +408,7 @@
         <item quantity="many">%1$d محركات</item>
         <item quantity="other">%1$d محركات</item>
     </plurals>
+    <string name="reward_offer">مللت من الإعلانات؟ شاهد فيديو واحدًا لتحصل على 24 ساعة بدون إعلانات.</string>
+    <string name="reward_watch">شاهد</string>
+    <string name="no_ads_hours_left">بدون إعلانات · متبقٍ %1$d س</string>
 </resources>
