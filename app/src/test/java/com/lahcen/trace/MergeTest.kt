@@ -97,3 +97,13 @@ class PageTitleTest {
         org.junit.Assert.assertEquals("OG one", PageTitles.fromHtml("<meta property=\"og:title\" content=\"OG one\"><title>x</title>"))
     }
 }
+
+class PictureHostTest {
+    @Test fun pictureHostsLeftOut() {
+        org.junit.Assert.assertTrue(Merge.isPicture("https://static.wikia.nocookie.net/x/images/a/ab/Dream/revision/latest?cb=1"))
+        org.junit.Assert.assertTrue(Merge.isPicture("https://media.neimanmarcus.com/f_auto/01/abc"))
+        org.junit.Assert.assertFalse(Merge.isPicture("https://www.telanganatoday.com/opinion-achieving-self-sufficiency"))
+        org.junit.Assert.assertFalse(Merge.isPicture("https://www.instagram.com/p/abc/"))
+        org.junit.Assert.assertEquals("", PageTitles.clean("1080×1920", "tiktok.com"))
+    }
+}

@@ -12,7 +12,8 @@ import java.net.URL
  */
 object PageTitles {
     private val cache = LruCache<String, String>(300)
-    private val NOISE = Regex("^(visit( site)?|visiter|image|images|photo|similar images|related|voir|more|plus|открыть|подробнее|перейти|زيارة|صورة)$", RegexOption.IGNORE_CASE)
+    private val NOISE = Regex("^(log ?in|sign ?up|login.*|visit( site)?|visiter|image|images|photo|similar images|related|voir|more|plus|открыть|подробнее|перейти|زيارة|صورة)$", RegexOption.IGNORE_CASE)
+    private val SIZE = Regex("""^\d{2,5}\s*[×xX]\s*\d{2,5}$""")
     private val PRICE = Regex("""(?:[$€£¥₹₽]|MAD|DH|Dhs|USD|EUR)\s?\d[\d\s.,]{0,9}\d|\d[\d\s.,]{0,9}\s?(?:€|\$|MAD|DH|Dhs|руб\.?|₽|zł|TL)""", RegexOption.IGNORE_CASE)
 
     /** The card's text without the site name, prices, "Visit" and leftovers; "" when nothing real is left. */
@@ -23,7 +24,7 @@ object PageTitles {
         for (s in listOf(site, bare)) if (s.isNotBlank()) t = t.replace(s, "", ignoreCase = true)
         t = t.replace(PRICE, "").replace(Regex("^(visit|visiter)\\s+", RegexOption.IGNORE_CASE), "")
         t = t.trim(' ', '·', '|', '-', '–', '—', ':', '•', ',').trim()
-        if (t.length < 4 || NOISE.matches(t) || (name.length > 2 && t.equals(name, true))) return ""
+        if (t.length < 4 || NOISE.matches(t) || SIZE.matches(t) || (name.length > 2 && t.equals(name, true))) return ""
         return t.take(140)
     }
 
@@ -44,7 +45,8 @@ object PageTitles {
                     while (buf.size() < 96_000) { val n = s.read(b); if (n < 0) break; buf.write(b, 0, n); if (buf.toString().contains("</head>", true)) break }
                     buf.toString(Charsets.UTF_8.name())
                 }
-                fromHtml(head)
+                // The page's own title can be just the site's name ("Instagram") or a login wall: none then.
+                clean(fromHtml(head), URL(href).host)
             }.getOrDefault("")
         }
         cache.put(href, t)

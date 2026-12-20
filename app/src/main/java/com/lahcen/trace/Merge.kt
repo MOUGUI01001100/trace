@@ -16,8 +16,19 @@ object Merge {
     }
 
     /** A link straight to a picture file (…/photo.jpg) rather than a web page: tapping it would open only the image. */
-    fun isPicture(href: String): Boolean =
-        UrlParams.path(href).lowercase().let { p -> listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".heic").any { p.endsWith(it) } }
+    /** Hosts that only serve picture files (a "page" there opens just the image). */
+    private val PICTURE_HOSTS = listOf("nocookie.net", "pinimg.com", "twimg.com", "fbcdn.net", "cdninstagram.com", "redd.it", "imgur.com",
+        "googleusercontent.com", "ytimg.com", "tiktokcdn.com", "staticflickr.com", "media.tumblr.com", "wp.com", "cloudfront.net")
+    private val PICTURE_HOST_START = Regex("^(static|media|img|images|image|cdn|pics?|photos?|thumbs?|i|pbs|preview)\\d*\\.")
+
+    fun isPicture(href: String): Boolean {
+        val p = UrlParams.path(href).lowercase()
+        if (listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".heic").any { p.endsWith(it) }) return true
+        val host = runCatching { java.net.URI(href).host }.getOrNull()?.lowercase()?.removePrefix("www.") ?: return false
+        if (PICTURE_HOSTS.any { host == it || host.endsWith(".$it") }) return true
+        // media.shop.com/…, static.site.net/… with no web page in the path
+        return PICTURE_HOST_START.containsMatchIn(host) && !p.endsWith(".html") && !p.endsWith(".htm") && !p.endsWith(".php")
+    }
 
     /** "All" lists web pages only: results that are just a picture file are left out (they stay on the engine's page). */
     fun merge(lists: List<Pair<String, List<NativeItem>>>): List<Merged> = mergeAll(lists.map { (e, l) -> e to l.filterNot { isPicture(it.href) } })

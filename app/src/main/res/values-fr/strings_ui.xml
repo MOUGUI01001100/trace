@@ -348,4 +348,5 @@
     <string name="add_frame">Ajouter l\'image</string>
     <string name="search_x_frames">Chercher %d images</string>
     <string name="remove">Retirer</string>
+    <string name="open_in_app">Ouvrir dans l\'app</string>
 </resources>

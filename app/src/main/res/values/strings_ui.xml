@@ -348,4 +348,5 @@
     <string name="add_frame">Add frame</string>
     <string name="search_x_frames">Search %d frames</string>
     <string name="remove">Remove</string>
+    <string name="open_in_app">Open in app</string>
 </resources>

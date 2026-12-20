@@ -176,8 +176,11 @@ fun ClaudeField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) { Icon(leading, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
+        // The cursor starts at the end of any text already there (typing used to go in front of it).
+        var tfv by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+        if (tfv.text != value) tfv = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
         BasicTextField(
-            value = value, onValueChange = onValueChange, singleLine = true,
+            value = tfv, onValueChange = { tfv = it; if (it.text != value) onValueChange(it.text) }, singleLine = true,
             textStyle = TextStyle(color = cs.onSurface, fontSize = TextSize.Headline), cursorBrush = SolidColor(FocusBlue),
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused },

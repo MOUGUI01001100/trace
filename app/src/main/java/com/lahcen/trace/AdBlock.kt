@@ -56,5 +56,12 @@ object AdBlock {
     '.ad-slot,.ad-container,.ad-wrapper,.ad-banner,.adbox,.advert,.advertisement,[aria-label="Advertisement"],[aria-label="Publicité"]'+
     '{display:none!important}';
   var s=document.createElement('style');s.id='trace-adblock';s.textContent=css;(document.head||document.documentElement).appendChild(s);
+  // Empty ad slots leave big blank boxes: hide the "Advertisement" labels and the empty box around them.
+  function tidy(){[].slice.call(document.querySelectorAll('div,span,p,section,aside')).forEach(function(e){
+    if(e.children.length>2)return;var t=(e.innerText||'').trim().toLowerCase().replace(/[-–—\s]/g,'');
+    if(t==='advertisement'||t==='advertisements'||t==='ad'||t==='sponsored'||t==='publicité'||t==='anzeige'||t==='إعلان'){
+      var box=e.parentElement&&e.parentElement.innerText.trim().length<40?e.parentElement:e;
+      box.style.setProperty('display','none','important');}});}
+  tidy();var n=0,id=setInterval(function(){tidy();if(++n>=6)clearInterval(id);},1200);
 }catch(e){}})()"""
 }

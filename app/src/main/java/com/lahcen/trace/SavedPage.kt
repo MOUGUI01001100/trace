@@ -181,6 +181,13 @@ private fun SavedPageContent(
             kotlinx.coroutines.delay(wait)
             findPhotoOnPage(w, pictureUrl, photo)?.let { photoAt = it; return@LaunchedEffect }
         }
+        // Pictures that load only when scrolled to: look again after you scroll (a few times, then stop).
+        var lastY = -1
+        repeat(12) {
+            kotlinx.coroutines.delay(2_500)
+            val y = w.scrollY
+            if (y != lastY) { lastY = y; findPhotoOnPage(w, pictureUrl, photo)?.let { photoAt = it; return@LaunchedEffect } }
+        }
     }
     LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
     DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
@@ -216,6 +223,8 @@ private fun SavedPageContent(
                 onToggleBlocker = toggleBlocker,
                 onCopy = { copyLink(ctx, web?.url ?: fav.url) },
                 onBrowser = { openInBrowser(ctx, web?.url ?: fav.url) },
+                // Instagram, TikTok… open inside Trace; their own app is one tap away here.
+                onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.url ?: fav.url); Unit }) else null,
             )
             WebsiteDock(
                 photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
@@ -358,6 +367,13 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
   var words=['reject all','refuse all','reject','decline','only necessary','necessary only','tout refuser','refuser','continuer sans accepter','ablehnen','alle ablehnen','nur notwendige','rechazar todo','rifiuta tutto','\u0631\u0641\u0636','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644'];
   var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[role=dialog],[aria-modal=true]';
   function run(){
+    // "See this post in the app" walls (Instagram, Reddit, Pinterest…): close them with their own × button.
+    [].slice.call(document.querySelectorAll('[role=dialog],[aria-modal=true]')).forEach(function(d){
+      var t=(d.innerText||'').toLowerCase();
+      if(t.indexOf('in the app')<0&&t.indexOf('open app')<0&&t.indexOf('dans l\'app')<0&&t.indexOf('get the app')<0)return;
+      var x=d.querySelector('[aria-label=Close i],[aria-label=Fermer i],[aria-label=Dismiss i],button[aria-label*=close i]');
+      if(x){(x.closest('button,[role=button]')||x).click();}
+    });
     [].slice.call(document.querySelectorAll('button,a,[role=button]')).forEach(function(b){
       var t=(b.innerText||'').trim().toLowerCase();
       if(t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent&&b.closest(box))b.click();
@@ -386,6 +402,7 @@ private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifi
 @Composable
 private fun WebsiteTopBar(
     url: String, blocked: Int, blockerOff: Boolean?, onBack: () -> Unit, onToggleBlocker: () -> Unit, onCopy: () -> Unit, onBrowser: () -> Unit,
+    onApp: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -425,6 +442,7 @@ private fun WebsiteTopBar(
                     onClick = { menu = false; onToggleBlocker() },
                 )
                 androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.copy_link)) }, leadingIcon = { Icon(LineIcons.Link, null, Modifier.size(18.dp)) }, onClick = { menu = false; onCopy() })
+                if (onApp != null) androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_app)) }, leadingIcon = { Icon(LineIcons.Phone, null, Modifier.size(18.dp)) }, onClick = { menu = false; onApp() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_browser)) }, leadingIcon = { Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp)) }, onClick = { menu = false; onBrowser() })
             }
         }
@@ -493,7 +511,10 @@ private fun SiteLoading(url: String) {
 /** Every picture on the page big enough to matter, tagged so one can be scrolled to afterwards. */
 private const val PAGE_PICTURES_JS = """(function(){try{var out=[];
   [].slice.call(document.images).forEach(function(im,i){var r=im.getBoundingClientRect();var w=Math.max(r.width,im.naturalWidth||0),h=Math.max(r.height,im.naturalHeight||0);
-    var src=im.currentSrc||im.src||'';if(w<90||h<90||!src||src.indexOf('data:')==0)return;im.setAttribute('data-trace-i',String(i));out.push({i:i,src:src,a:r.width*r.height});});
+    var lazy=im.getAttribute('data-src')||im.getAttribute('data-lazy-src')||im.getAttribute('data-original')||((im.getAttribute('data-srcset')||im.getAttribute('srcset')||'').split(' ')[0]);
+    var src=im.currentSrc||im.src||'';if(!src||src.indexOf('data:')==0)src=lazy||'';
+    if(src&&src.indexOf('//')==0)src=location.protocol+src;else if(src&&src.indexOf('http')!=0){try{src=new URL(src,location.href).href}catch(e){}}
+    if(w<90||h<90||!src||src.indexOf('data:')==0)return;im.setAttribute('data-trace-i',String(i));out.push({i:i,src:src,a:r.width*r.height});});
   out.sort(function(a,b){return b.a-a.a});return JSON.stringify(out.slice(0,14));}catch(e){return '[]'}})()"""
 
 private fun scrollToPictureJs(i: Int) = """(function(){var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;

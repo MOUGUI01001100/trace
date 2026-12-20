@@ -50,6 +50,8 @@ object Flags {
     val siteIcons get() = f("siteIcons", true)
     val realPages get() = f("realPages", true)
     val pageTitles get() = f("pageTitles", true)
+    /** Instagram, Facebook, TikTok… results open in their own app (true) or inside Trace with "Open in app" (false). */
+    val socialInApp get() = f("socialInApp", false)
     /** "Find the original" also compares the pictures on the phone and marks the closest copy. */
     val originalOnPhone get() = f("originalOnPhone", true)
     /** Google Lens searches the whole photo (Trace drags Lens's selection box out to the photo's edges). */
