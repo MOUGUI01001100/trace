@@ -337,10 +337,10 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
         }
         if (recent.isEmpty()) {
             EmptyState(str(R.string.no_searches_yet), str(R.string.choose_a_photo_or_take_one), LineIcons.History, fill = false)
-        } else recent.forEach { item ->
+        } else FastLongPress { recent.forEach { item ->
             var menu by remember { mutableStateOf(false) }
             Box {
-            Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(item, menu, { menu = false }, ::deleteHistoryQuietly) }
+            Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(item, menu, { menu = false }, ::deleteHistoryWithUndo) }
             Row(
                 Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(14.dp))
                     .combinedClickable(
@@ -358,7 +358,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             }
         }
         Spacer(Modifier.height(16.dp))
-    }
+    } }
 }
 
 /** B5: the photo (circle a part, tap a dot), with Crop / Copy text / Whole photo underneath. */
@@ -687,7 +687,7 @@ private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -
         }
         trail?.invoke()
     }
-    if (history != null) Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(history, menu, { menu = false }, ::deleteHistoryQuietly) }
+    if (history != null) Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(history, menu, { menu = false }, ::deleteHistoryWithUndo) }
     }
 }
 

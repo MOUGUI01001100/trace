@@ -77,16 +77,36 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
 
+/** How long the Undo pill stays (its countdown shows the seconds left). */
+const val UNDO_MS = 5_000L
+
 /** Remove something with a "Deleted – Undo" bar instead of deleting it at once. */
-private fun CoroutineScope.undoable(
+internal fun CoroutineScope.undoable(
     snackbar: SnackbarHostState,
     message: String,
     onUndo: () -> Unit,
     onGone: () -> Unit,
 ) = launch {
     snackbar.currentSnackbarData?.dismiss()
-    val r = snackbar.showSnackbar(message, actionLabel = str(R.string.undo), withDismissAction = false, duration = SnackbarDuration.Short)
+    // Shown for exactly UNDO_MS, so the countdown in the pill matches when it goes.
+    val timer = launch { kotlinx.coroutines.delay(UNDO_MS); snackbar.currentSnackbarData?.dismiss() }
+    val r = snackbar.showSnackbar(message, actionLabel = str(R.string.undo), withDismissAction = false, duration = SnackbarDuration.Indefinite)
+    timer.cancel()
     if (r == SnackbarResult.ActionPerformed) onUndo() else onGone()
+}
+
+/** One Undo pill for screens without their own (home's Recent, the drawer). Shown by the app over every screen. */
+object UndoBar {
+    val host = SnackbarHostState()
+    val scope = kotlinx.coroutines.MainScope()
+}
+
+/** Delete a past search with the Undo pill (home and drawer), like on the History screen. */
+internal fun deleteHistoryWithUndo(item: HistoryItem) {
+    val taken = Store.takeHistory(item.id) ?: return
+    UndoBar.scope.undoable(UndoBar.host, str(R.string.search_deleted), onUndo = { Store.putBackHistory(taken.first, taken.second) }) {
+        Store.dropFile(taken.second.photoPath)
+    }
 }
 
 /** Set by the app: search a past entry again, optionally on one engine only. */
