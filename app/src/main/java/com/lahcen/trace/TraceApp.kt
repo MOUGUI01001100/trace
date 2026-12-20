@@ -322,7 +322,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         home()
         Batch.clear()
         when (s) {
-            is SharedInput.Image -> usePhoto(s.uri, After.SEARCH)
+            // Shared photos open on home to circle (not searched straight away); videos on the frame picker.
+            is SharedInput.Image -> usePhoto(s.uri, After.NOTHING)
+            is SharedInput.Video -> push(Screen.VideoFrame(s.uri))
             is SharedInput.Text -> useLink(s.text)
             is SharedInput.History -> Store.history.firstOrNull { it.id == s.id }?.let { openHistoryItem(it) }
                 ?: toast(str(R.string.that_search_is_no_longer_available))

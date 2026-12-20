@@ -51,6 +51,8 @@ import kotlinx.coroutines.withContext
 
 sealed interface SharedInput {
     class Image(val uri: Uri) : SharedInput
+    /** A video shared to Trace: opens on the frame picker. */
+    class Video(val uri: Uri) : SharedInput
     class Text(val text: String) : SharedInput
     /** Opened from the widget or the Quick Settings tile. */
     class Action(val name: String) : SharedInput
@@ -266,6 +268,7 @@ class MainActivity : ComponentActivity() {
                 val uri = i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { it.scheme == "content" }
                 val text = i.getStringExtra(Intent.EXTRA_TEXT)
                 shared.value = when {
+                    uri != null && (i.type ?: contentResolver.getType(uri) ?: "").startsWith("video/") -> SharedInput.Video(uri)
                     uri != null -> SharedInput.Image(uri)
                     text != null -> SharedInput.Text(text)
                     else -> null
