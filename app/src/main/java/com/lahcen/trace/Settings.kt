@@ -79,7 +79,7 @@ private val SettingsIndex get() = listOf(
     Triple(str(R.string.app_lock), SettingsPage.PRIVACY, listOf("lock", "fingerprint", "face", "pin", "password", "biometric")),
     Triple(str(R.string.incognito), SettingsPage.PRIVACY, listOf("private", "history off", "ghost")),
     Triple(str(R.string.photo_privacy), SettingsPage.PRIVACY, listOf("location", "exif", "metadata")),
-    Triple(str(R.string.language), SettingsPage.APP, listOf("language", "arabic", "french", "english", "langue", "اللغة")),
+    Triple(str(R.string.language), SettingsPage.APP, listOf("language", "arabic", "french", "english", "spanish", "german", "turkish", "langue", "idioma", "sprache", "dil", "اللغة")),
     Triple(str(R.string.haptic_feedback), SettingsPage.APP, listOf("vibration", "vibrate", "haptics")),
     Triple(str(R.string.show_welcome_screens_again), SettingsPage.APP, listOf("onboarding", "intro", "tutorial")),
 )
