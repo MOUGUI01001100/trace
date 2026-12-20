@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 
 import kotlinx.coroutines.async
@@ -640,10 +642,16 @@ private fun ResultsContent(
             widths[target] ?: 0, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlW",
         )
         val d = androidx.compose.ui.platform.LocalDensity.current
+        // Refined glass: a see-through pill with a soft shadow. With many engines (TinEye added) it scrolls
+        // sideways and keeps the chosen one in view.
+        val scroll = rememberScrollState()
+        LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
         Box(
-            Modifier.clip(CircleShape).background(Tok.popup)
+            Modifier.widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 32.dp)
+                .shadow(14.dp, CircleShape).clip(CircleShape).background(Tok.popup.copy(alpha = 0.9f))
                 .border(1.dp, Tok.popupLine, CircleShape).padding(4.dp),
         ) {
+          Box(Modifier.horizontalScroll(scroll)) {
             if (w > 0) Box(
                 Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(44.dp)
                     .clip(CircleShape).background(cs.onSurface),
@@ -670,9 +678,10 @@ private fun ResultsContent(
                             .semantics { selected = on }
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium) }
+                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium, maxLines = 1) }
                 }
             }
+          }
         }
     }
     @Composable fun ProgressLine() {
@@ -739,14 +748,19 @@ private fun ResultsContent(
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
-            Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Refined glass: see-through pill, thin outline, soft shadow.
+            Row(
+                Modifier.height(50.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(ClaudeFill.copy(alpha = 0.92f))
+                    .border(1.dp, Tok.popupLine, CircleShape).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
                 // What you searched: a small thumbnail of the photo (or circled part); tap it to circle again.
                 // With a searched part: the whole photo with that part outlined, so it's clear what was searched.
                 (query as? Query.Photo)?.let { p ->
                     val whole = if (source != null && region != null) source else null
                     Box(
-                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
                             .onGloballyPositioned { thumbBounds = it.boundsInRoot() }
                             .clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onEdit() },
                     ) {
@@ -765,8 +779,8 @@ private fun ResultsContent(
                 Text(if (showAll) str(R.string.all_engines) else engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
                 // New search without going home: latest photos, Camera, All photos.
                 if (onNew != null) Box(
-                    Modifier.padding(horizontal = 2.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
-                        .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); onNew() }.padding(horizontal = 11.dp),
+                    Modifier.padding(horizontal = 2.dp).height(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
+                        .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); onNew() }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
