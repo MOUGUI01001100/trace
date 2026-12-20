@@ -646,20 +646,23 @@ private fun ResultsContent(
         // sideways and keeps the chosen one in view.
         val scroll = rememberScrollState()
         LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
+        val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) "Lens" else it.title }
+        // Up to 5 engines share the bar evenly; more than that, it scrolls sideways.
+        val even = labels.size <= 5
         Box(
-            Modifier.widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 32.dp)
-                // Same card as the top bar: solid warm grey, fine edge, soft shadow (results no longer show through).
+            // Same size as the top card: 62 dp tall, full width with the same 10 dp side margins, same colours.
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(62.dp)
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
                 .background(if (Palette.dark) Color(0xFF2B2A27) else Color(0xFFF1EFE8))
-                .border(1.dp, if (Palette.dark) Color(0xFF3D3C38) else Color(0xFFD9D6CC), CircleShape).padding(4.dp),
+                .border(1.dp, if (Palette.dark) Color(0xFF3D3C38) else Color(0xFFD9D6CC), CircleShape).padding(9.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-          Box(Modifier.horizontalScroll(scroll)) {
+          Box(if (even) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll)) {
             if (w > 0) Box(
                 Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(44.dp)
                     .clip(CircleShape).background(cs.onSurface),
             )
-            Row {
-                val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { it.title }
+            Row(if (even) Modifier.fillMaxWidth() else Modifier) {
                 labels.forEachIndexed { i, label ->
                     val on = i == target
                     // The text turns dark only as far as the white highlight actually sits under it, so a name is
@@ -671,16 +674,16 @@ private fun ResultsContent(
                     val color = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.surface, overlap)
                     Box(
                         // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
-                        Modifier.height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
+                        (if (even) Modifier.weight(1f) else Modifier).height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
                             .clickable(onClickLabel = str(R.string.show_x, label)) {
                                 haptics.tick()
                                 if (i < lead) showAll = true
                                 else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
                             }
                             .semantics { selected = on }
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = if (even) 6.dp else 16.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium, maxLines = 1) }
+                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
                 }
             }
           }
@@ -869,7 +872,7 @@ private fun ResultsContent(
         }
     }
     // The engine switch floats at the bottom.
-    if (engines.size > 1 && !docked) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) { FloatingEngineSwitch() }
+    if (engines.size > 1 && !docked) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) { FloatingEngineSwitch() }
     // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
     val fly = remember(query) { androidx.compose.animation.core.Animatable(0f) }
