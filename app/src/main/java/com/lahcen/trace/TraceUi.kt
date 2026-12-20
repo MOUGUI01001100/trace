@@ -447,3 +447,23 @@ fun AppTextField(
 
 @Composable
 fun AppSnackbar(data: SnackbarData) = ClaudeSnackbar(data)
+
+
+/**
+ * The accent becomes the text colour (white in dark, near-black in light), like Claude's app on web content:
+ * switches, loaders, links, text selection and progress lose the orange.
+ */
+@Composable
+fun MonoAccent(content: @Composable () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val mono = cs.copy(
+        primary = cs.onSurface, onPrimary = cs.surface, primaryContainer = cs.surfaceContainerHighest, onPrimaryContainer = cs.onSurface,
+        secondary = cs.onSurface, onSecondary = cs.surface, tertiary = cs.onSurface, onTertiary = cs.surface,
+    )
+    val sel = androidx.compose.foundation.text.selection.TextSelectionColors(cs.onSurface, cs.onSurface.copy(alpha = 0.3f))
+    MaterialTheme(colorScheme = mono, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides sel) {
+            content()
+        }
+    }
+}

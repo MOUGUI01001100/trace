@@ -170,7 +170,7 @@ internal object ResultsCache {
 /** Frees the result pages kept for [q] (a photo removed from a set, or a set cleared). */
 fun dropCachedResults(q: Query) = ResultsCache.dropIfHidden(q)
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Browsing the results stays neutral like Claude's app: white accents, not orange. */
 @Composable
 fun ResultsScreen(
     query: Query,
@@ -179,6 +179,17 @@ fun ResultsScreen(
     batch: BatchInfo? = null,
     source: Query.Photo? = null,
     region: android.graphics.RectF? = null,
+) = MonoAccent { ResultsContent(query, onClose, onOcr, batch, source, region) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResultsContent(
+    query: Query,
+    onClose: () -> Unit,
+    onOcr: (Query.Photo) -> Unit,
+    batch: BatchInfo?,
+    source: Query.Photo?,
+    region: android.graphics.RectF?,
 ) {
     val ctx = LocalContext.current
     val haptics = rememberHaptics()

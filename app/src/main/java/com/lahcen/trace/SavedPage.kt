@@ -61,9 +61,16 @@ import androidx.compose.ui.viewinterop.AndroidView
  * browser (same sign-in and cookies as the search), which is why engine pages still work here when
  * they open empty in Chrome. If the engine has forgotten the search, "Search again" runs it anew.
  */
-@SuppressLint("SetJavaScriptEnabled")
+/** Websites stay neutral like Claude's app: no orange accents (switches, loaders, selection), white instead. */
 @Composable
 fun SavedPageScreen(
+    fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Unit)?,
+    fromResults: Boolean = false, photo: androidx.compose.ui.graphics.ImageBitmap? = null, pictureUrl: String? = null,
+) = MonoAccent { SavedPageContent(fav, onBack, onSearchAgain, fromResults, photo, pictureUrl) }
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun SavedPageContent(
     fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Unit)?,
     // Opened from the results: clean floating controls, one big "Back to results" (other results are picked in
     // the grid, where the ads are), "Show my photo" (scrolls to the picture on the page) and the privacy shield.
@@ -466,7 +473,7 @@ internal fun findPhotoJs(pictureUrl: String): String = """(function(src){try{
     var s=r.width*r.height/1e4,u=(im.currentSrc||im.src||'').toLowerCase();if(f.length>5&&u.indexOf(f)>=0)s+=1e4;if(s>bs){bs=s;best=im;}});
   if(!best)return 'none';
   best.scrollIntoView({behavior:'smooth',block:'center'});
-  best.style.setProperty('outline','3px solid #D97757','important');best.style.setProperty('outline-offset','3px','important');
+  best.style.setProperty('outline','3px solid #FFFFFF','important');best.style.setProperty('box-shadow','0 0 0 9px rgba(0,0,0,.55)','important');best.style.setProperty('outline-offset','3px','important');
   return 'ok';
 }catch(e){return 'err'}})(""" + org.json.JSONObject.quote(pictureUrl) + ")"
 
@@ -491,7 +498,7 @@ private const val PAGE_PICTURES_JS = """(function(){try{var out=[];
 
 private fun scrollToPictureJs(i: Int) = """(function(){var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;
   im.scrollIntoView({behavior:'smooth',block:'center'});
-  im.style.setProperty('outline','3px solid #D97757','important');im.style.setProperty('outline-offset','3px','important');})()"""
+  im.style.setProperty('outline','3px solid #FFFFFF','important');im.style.setProperty('outline-offset','3px','important');im.style.setProperty('box-shadow','0 0 0 9px rgba(0,0,0,.55)','important');})()"""
 
 /**
  * Finds your photo on the page: each picture is compared with the result's picture (and your photo) the same way
