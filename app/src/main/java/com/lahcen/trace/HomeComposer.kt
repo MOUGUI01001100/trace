@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -278,12 +279,12 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             ) {
                 // The picture itself (screenshot or copied image), small; a link icon for links.
                 val ctx2 = LocalContext.current
-                val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, clip) {
-                    value = (clip as? ClipOffer.Image)?.let { c ->
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { ctx2.contentResolver.loadThumbnail(c.uri, android.util.Size(160, 160), null).asImageBitmap() }.getOrNull()
-                        }
+                val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, clip) {
+                    val c = clip as? ClipOffer.Image
+                    val loaded = if (c == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { ctx2.contentResolver.loadThumbnail(c.uri, android.util.Size(160, 160), null).asImageBitmap() }.getOrNull()
                     }
+                    value = loaded
                 }
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(ClaudeFill), contentAlignment = Alignment.Center) {
                     val t = thumb
