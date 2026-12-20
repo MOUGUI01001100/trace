@@ -799,7 +799,6 @@ private fun ResultsContent(
                 MergedResultsView(
                     list, reading, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size,
                     ordering = frozen == null && !ready && merged.isNotEmpty(),
-                    onExactMatches = if (query is Query.Photo) ({ findOriginal() }) else null,
                     headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
                 ) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
             }

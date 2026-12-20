@@ -365,8 +365,6 @@ fun MergedResultsView(
     // Still putting the results in order (or Google's name and overview are still coming): keep the skeleton up
     // so nothing jumps when they land.
     ordering: Boolean = false, headerPending: Boolean = false,
-    // "Exact copies" with none found on the phone: open the engines' own exact matches (Google Lens, Yandex).
-    onExactMatches: (() -> Unit)? = null,
     onOpenItem: (NativeItem) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -417,20 +415,13 @@ fun MergedResultsView(
                     )
                 }
             }
-            // All · Exact copies (always, like before) · Shops (when there are prices).
+            // Chips only when there is something to pick besides "All".
             val nCopies = merged.count { it.item.img in copies }; val nShops = merged.count { it.item.price.isNotBlank() }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppChip(selected = filter == 0, onClick = { haptics.tick(); filter = 0 }, label = str(R.string.all_engines))
-                AppChip(
-                    selected = filter == 1,
-                    onClick = {
-                        haptics.tick()
-                        // Copies found on the phone: show them here; none (yet): the engines' exact matches page.
-                        if (nCopies > 0 || onExactMatches == null) filter = 1 else onExactMatches()
-                    },
-                    label = if (nCopies > 0) "${str(R.string.exact_copies)}  $nCopies" else str(R.string.exact_copies),
-                )
-                if (nShops > 0) AppChip(selected = filter == 2, onClick = { haptics.tick(); filter = 2 }, label = "${str(R.string.shops)}  $nShops")
+            if (nCopies > 0 || nShops > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(str(R.string.all_engines), str(R.string.exact_copies), str(R.string.shops)).forEachIndexed { i, label ->
+                    val n = when (i) { 1 -> nCopies; 2 -> nShops; else -> 1 }
+                    if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0) label else "$label  $n")
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
