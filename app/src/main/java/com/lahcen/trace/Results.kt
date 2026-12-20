@@ -648,8 +648,10 @@ private fun ResultsContent(
         LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
         Box(
             Modifier.widthIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 32.dp)
-                .shadow(14.dp, CircleShape).clip(CircleShape).background(Tok.popup.copy(alpha = 0.9f))
-                .border(1.dp, Tok.popupLine, CircleShape).padding(4.dp),
+                // Same card as the top bar: solid warm grey, fine edge, soft shadow (results no longer show through).
+                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
+                .background(if (Palette.dark) Color(0xFF2B2A27) else Color(0xFFF1EFE8))
+                .border(1.dp, if (Palette.dark) Color(0xFF3D3C38) else Color(0xFFD9D6CC), CircleShape).padding(4.dp),
         ) {
           Box(Modifier.horizontalScroll(scroll)) {
             if (w > 0) Box(
