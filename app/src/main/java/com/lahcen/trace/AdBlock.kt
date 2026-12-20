@@ -40,6 +40,12 @@ object AdBlock {
         "clickaine.com", "adxpansion.com", "trafficstars.com", "tsyndicate.com", "realsrv.com", "a-mo.net", "highperformanceformat.com",
         "profitablecpmrate.com", "profitablegatecpm.com", "displayvertising.com", "acint.net", "bebi.com", "zeroredirect1.com",
         "redirectvoluum.com", "rdtk.io", "go2cloud.org", "linkvertise.com", "ouo.io", "shrinkme.io", "adf.ly", "exe.io",
+        // Video-ad and banner servers
+        "vidoomy.com", "smaato.net", "adtelligent.com", "ad.plus", "adpushup.com", "adnuntius.com", "adition.com",
+        "improvedigital.com", "360yield.com", "rhythmone.com", "1rx.io", "undertone.com", "yahoo.net", "adtech.de",
+        "advertising.amazon.com", "ads.pubmatic.com", "seedtag.com", "missena.io", "invibes.com", "optad360.io",
+        "playwire.com", "anyclip.com", "exco.net", "ex.co", "minutemedia-prebid.com", "stickyadstv.com", "tremorhub.com",
+        "innovid.com", "flashtalking.com", "adsrvr.org", "eyeota.net", "gumgum.com", "e-planning.net", "richaudience.com",
         // More trackers
         "googletagservices.com", "stats.g.doubleclick.net", "omtrdc.net", "demdex.net", "everesttech.net", "krxd.net",
         "bluekai.com", "exelator.com", "tapad.com", "agkn.com", "rlcdn.com", "crwdcntrl.net", "mathtag.com", "bidr.io",
@@ -48,7 +54,11 @@ object AdBlock {
     )
 
     /** Ad addresses on any server ("…/pagead/…", prebid): only blocked for other sites' files, never the site's own. */
-    private val AD_PATHS = listOf("/pagead/", "/gampad/", "/adserver", "/ads.js", "/adsbygoogle", "prebid", "/ad-delivery/", "/adsense/")
+    private val AD_PATHS = listOf(
+        "/pagead/", "/gampad/", "/adserver", "/ads.js", "/adsbygoogle", "prebid", "/ad-delivery/", "/adsense/",
+        // Video ads: the ad lists video players ask for before the video (VAST / VPAID / VMAP) and ad tags
+        "/vast", "vast.xml", "/vpaid", "/vmap", "/adtag", "/ad_tag", "/preroll", "/ads/video",
+    )
 
     /** Extra ad servers added over the air (texts.adHosts in remote.json, comma-separated), no new APK needed. */
     private fun extraHosts(): Set<String> =
@@ -130,6 +140,18 @@ object AdBlock {
         var box=e.parentElement&&e.parentElement.innerText.trim().length<40?e.parentElement:e;
         box.style.setProperty('display','none','important');}});
     var vh=innerHeight,vw=innerWidth,all=document.body?document.body.getElementsByTagName('*'):[];
+    // Banners: frames from other sites at the usual ad sizes (300×250, 728×90, 320×50…).
+    var sizes=['300x250','728x90','320x50','320x100','300x600','970x250','970x90','160x600','336x280','300x50','468x60','250x250','120x600'];
+    [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{
+      var src=f.getAttribute('src')||'';if(src&&src.indexOf('http')==0&&new URL(src).hostname.indexOf(location.hostname.replace(/^www\./,''))>=0)return;
+      var w=Math.round(f.offsetWidth),h=Math.round(f.offsetHeight),a=f.getAttribute('width')+'x'+f.getAttribute('height');
+      if(sizes.indexOf(w+'x'+h)>=0||sizes.indexOf(a)>=0)(f.closest('[id],[class]')||f).style.setProperty('display','none','important');}catch(e){}});
+    // Boxes named as ads ("ad-slot", "ads_top", "sponsor"…), when they are not the page itself.
+    var adWord={ad:1,ads:1,advert:1,adverts:1,advertisement:1,adunit:1,adslot:1,adbox:1,adbanner:1,adcontainer:1,sponsor:1,sponsored:1,dfp:1,gpt:1,pubad:1,adsense:1,taboola:1,outbrain:1};
+    for(var q=0;q<all.length&&q<5000;q++){var el=all[q];if(el===document.body||/^(MAIN|ARTICLE|HEADER|NAV|FORM|VIDEO|IMG|BUTTON|A|INPUT)$/.test(el.tagName))continue;
+      var name=((typeof el.className==='string'?el.className:'')+' '+(el.id||'')).toLowerCase();if(!name.trim())continue;
+      var hit=false,tk=name.split(/[^a-z0-9]+/);for(var z=0;z<tk.length;z++){if(adWord[tk[z]]){hit=true;break;}}
+      if(hit&&el.offsetHeight<vh*0.7&&(el.innerText||'').length<300)el.style.setProperty('display','none','important');}
     for(var i=0;i<all.length&&i<5000;i++){var e=all[i];if(e.offsetParent!==null&&e.tagName!=='BODY')continue;
       var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky')continue;
       var r=e.getBoundingClientRect();if(r.width<vw*0.5||r.height<20)continue;
