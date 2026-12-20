@@ -1,6 +1,7 @@
 package com.lahcen.trace
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import android.content.Context
@@ -195,7 +196,21 @@ private fun SavedPageContent(
     }
     LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
     DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
-    BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() }
+    // Liquid split: the results bars split into the website's bars as it opens (0 → 1), and merge back
+    // (1 → 0) before returning to the results. Springs, so it feels fluid rather than timed.
+    val split = remember { androidx.compose.animation.core.Animatable(if (fromResults) 0f else 1f) }
+    var leaving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.74f, stiffness = 230f)) }
+    val leave: () -> Unit = {
+        if (!leaving) {
+            leaving = true
+            scope.launch {
+                split.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 520f))
+                onBack()
+            }
+        }
+    }
+    BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else if (fromResults) leave() else onBack() }
     val toggleBlocker: () -> Unit = {
         val site = pageSite.get()
         if (site in AdBlock.paused) AdBlock.paused -= site else AdBlock.paused += site
@@ -203,8 +218,9 @@ private fun SavedPageContent(
     }
     if (fromResults) {
         // Below the status bar (the floating controls used to sit under the clock).
-        Box(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding()) {
-            Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // The page fades in over the results (and out again) while the bars split and merge.
+            Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(cs.surface)) {
                 Spacer(Modifier.height(64.dp))
                 // Thin white loading line, like Claude's.
                 Box(Modifier.fillMaxWidth().height(2.dp)) {
@@ -223,7 +239,8 @@ private fun SavedPageContent(
             }
             WebsiteTopBar(
                 shownUrl, blocked, if (blockAds) blockerOff else null,
-                onBack = { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() },
+                onBack = { val w = web; if (w != null && w.canGoBack()) w.goBack() else leave() },
+                t = split.value,
                 onToggleBlocker = toggleBlocker,
                 onCopy = { copyLink(ctx, web?.url ?: fav.url) },
                 onBrowser = { openInBrowser(ctx, web?.url ?: fav.url) },
@@ -232,7 +249,8 @@ private fun SavedPageContent(
             )
             WebsiteDock(
                 photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-                onResults = { haptics.tap(); onBack() },
+                t = split.value,
+                onResults = { haptics.tap(); leave() },
                 // Only offered once the photo's exact place on the page is known.
                 onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i), null); Unit } },
             )
@@ -416,20 +434,41 @@ private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifi
 private fun WebsiteTopBar(
     url: String, blocked: Int, blockerOff: Boolean?, onBack: () -> Unit, onToggleBlocker: () -> Unit, onCopy: () -> Unit, onBrowser: () -> Unit,
     onApp: (() -> Unit)? = null,
+    t: Float = 1f,
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
+    val d = androidx.compose.ui.platform.LocalDensity.current
     val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
     val host = u?.host.orEmpty().removePrefix("www.")
     val secure = u?.scheme == "https"
     val green = if (Palette.dark) Color(0xFF7FD39B) else Color(0xFF2E7D4F)
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).floating(CircleShape).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() }, contentAlignment = Alignment.Center) {
+    // Liquid split: one pill (the results' top bar) pulls apart into Back · site · shield. The pieces start
+    // gathered in the middle and spring outwards; the joined pill fades as they separate.
+    val k = t.coerceIn(0f, 1.2f)
+    val gather = (1f - k)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+    if (t < 0.999f) Box(
+        Modifier.align(Alignment.Center).width((300f + 60f * k.coerceAtMost(1f)).dp).height((50f - 6f * k.coerceAtMost(1f)).dp)
+            .graphicsLayer { alpha = (1f - k).coerceIn(0f, 1f) }.floating(CircleShape),
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.graphicsLayer {
+                translationX = with(d) { 34.dp.toPx() } * gather; val sc = 0.86f + 0.14f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc
+                alpha = (k * 1.6f).coerceIn(0f, 1f)
+            }.size(44.dp).floating(CircleShape).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() },
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(LineIcons.Back, str(R.string.back), tint = cs.onSurface, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.weight(1f))
-        Row(Modifier.height(40.dp).floating(CircleShape).padding(start = 9.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.graphicsLayer { val sc = 0.9f + 0.1f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc; alpha = (k * 1.4f).coerceIn(0f, 1f) }
+                .height(40.dp).floating(CircleShape).padding(start = 9.dp, end = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             SiteDot(host, 22)
             Text(host, color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 170.dp))
@@ -437,7 +476,10 @@ private fun WebsiteTopBar(
                 tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.padding(start = 6.dp).size(13.dp))
         }
         Spacer(Modifier.weight(1f))
-        Box {
+        Box(Modifier.graphicsLayer {
+            translationX = -with(d) { 34.dp.toPx() } * gather; val sc = 0.86f + 0.14f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc
+            alpha = (k * 1.6f).coerceIn(0f, 1f)
+        }) {
             Row(
                 Modifier.height(44.dp).floating(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -460,28 +502,61 @@ private fun WebsiteTopBar(
             }
         }
     }
+    }
 }
 
-/** Bottom of a website opened from the results: one big "Back to results" and "Show my photo". */
+/** Bottom of a website opened from the results: "Back to results" and, once found, "Show my photo". */
 @Composable
-private fun WebsiteDock(photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, onResults: () -> Unit, onShowPhoto: (() -> Unit)?) {
+private fun WebsiteDock(photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float = 1f, onResults: () -> Unit, onShowPhoto: (() -> Unit)?) {
     val cs = MaterialTheme.colorScheme
-    Row(modifier.floating(RoundedCornerShape(28.dp)).padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            Modifier.height(50.dp).clip(RoundedCornerShape(22.dp)).background(cs.onSurface).clickable(onClick = onResults).padding(start = 16.dp, end = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(LineIcons.Several, null, tint = cs.surface, modifier = Modifier.size(18.dp))
-            Text(str(R.string.back_to_results), color = cs.surface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val k = t.coerceIn(0f, 1.2f)
+    val show = onShowPhoto != null
+    // Liquid split: the engine bar (a wide glass pill with its white highlight on the left) narrows into
+    // "Back to results", while the white highlight drops out and slides right: it becomes "Show my photo"
+    // when your photo was found, else it melts back into the bar.
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (t < 0.999f) {
+            Box(
+                Modifier.width((340f - 120f * k.coerceAtMost(1f)).dp).height(52.dp)
+                    .graphicsLayer { alpha = (1f - k).coerceIn(0f, 1f) }.floating(CircleShape),
+            )
+            Box(
+                Modifier.graphicsLayer {
+                    val from = -140f; val to = if (show) 96f else -60f
+                    translationX = with(d) { (from + (to - from) * k.coerceAtMost(1f)).dp.toPx() }
+                    alpha = if (show) (1.6f - k).coerceIn(0f, 1f) else (1f - k * 1.4f).coerceIn(0f, 1f)
+                }.width((52f + (if (show) 96f else 0f) * k.coerceAtMost(1f)).dp).height(44.dp).clip(CircleShape).background(cs.onSurface),
+            )
         }
-        androidx.compose.animation.AnimatedVisibility(onShowPhoto != null, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(), exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally()) {
         Row(
-            Modifier.height(50.dp).clip(RoundedCornerShape(22.dp)).clickable { onShowPhoto?.invoke() }.padding(start = 8.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.graphicsLayer { alpha = ((k - 0.35f) * 1.6f).coerceIn(0f, 1f); val sc = 0.92f + 0.08f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)))
-            Text(str(R.string.show_my_photo), color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-        }
+            Row(
+                Modifier.height(52.dp).floating(CircleShape).clickable(onClick = onResults).padding(start = 18.dp, end = 22.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
+                Text(str(R.string.back_to_results), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+            }
+            // Found later: it drips out of the bar with a soft spring.
+            androidx.compose.animation.AnimatedVisibility(
+                show,
+                enter = androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 320f), expandFrom = Alignment.Start) +
+                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 320f), initialScale = 0.6f) +
+                    androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
+            ) {
+                Row(
+                    Modifier.height(52.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(cs.onSurface)
+                        .clickable { onShowPhoto?.invoke() }.padding(start = 8.dp, end = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
+                    Text(str(R.string.show_my_photo), color = cs.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
         }
     }
 }
