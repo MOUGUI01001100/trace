@@ -375,4 +375,9 @@
         <item quantity="other">Added %1$d items</item>
     </plurals>
     <string name="widget_recent_item">Recent search</string>
+    <string name="search_whole_photo">Search whole photo</string>
+    <plurals name="x_engines">
+        <item quantity="one">%1$d engine</item>
+        <item quantity="other">%1$d engines</item>
+    </plurals>
 </resources>

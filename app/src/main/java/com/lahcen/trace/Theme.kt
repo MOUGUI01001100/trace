@@ -114,6 +114,8 @@ fun rememberHaptics(): Haptics {
  *  stays the same. 95% opaque with a faint light edge. */
 object Cards {
     val bg: Color get() = if (Palette.dark) Color(0xF22B2A27) else Color(0xF2F1EFE8)
+    /** The engine bar at the bottom of the results: fully solid, so nothing shows through it. */
+    val solid: Color get() = if (Palette.dark) Color(0xFF2B2A27) else Color(0xFFF1EFE8)
     val button: Color get() = if (Palette.dark) Color(0xFF353431) else Color(0xFFE4E1D8)
     val edge: Color get() = if (Palette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
 }

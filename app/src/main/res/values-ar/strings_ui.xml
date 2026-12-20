@@ -399,4 +399,13 @@
         <item quantity="other">تمت إضافة %1$d عناصر</item>
     </plurals>
     <string name="widget_recent_item">بحث حديث</string>
+    <string name="search_whole_photo">البحث في الصورة كاملة</string>
+    <plurals name="x_engines">
+        <item quantity="one">محرك واحد</item>
+        <item quantity="zero">%1$d محركات</item>
+        <item quantity="two">%1$d محركات</item>
+        <item quantity="few">%1$d محركات</item>
+        <item quantity="many">%1$d محركات</item>
+        <item quantity="other">%1$d محركات</item>
+    </plurals>
 </resources>

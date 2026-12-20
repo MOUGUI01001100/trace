@@ -9,7 +9,7 @@ object Flags {
 
     // Home and photo
     /** Dots on the objects found in a photo. */
-    val objectDots get() = f("objectDots", true)
+    val objectDots get() = f("objectDots", false)
     /** Draw a circle around a part of the photo to search it. */
     val circleToSearch get() = f("circleToSearch", true)
     /** The camera opens inside Trace's home (instead of its own screen). */

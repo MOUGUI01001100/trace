@@ -381,4 +381,10 @@
         <item quantity="many">%1$d éléments ajoutés</item>
     </plurals>
     <string name="widget_recent_item">Recherche récente</string>
+    <string name="search_whole_photo">Rechercher la photo entière</string>
+    <plurals name="x_engines">
+        <item quantity="one">%1$d moteur</item>
+        <item quantity="many">%1$d moteurs</item>
+        <item quantity="other">%1$d moteurs</item>
+    </plurals>
 </resources>

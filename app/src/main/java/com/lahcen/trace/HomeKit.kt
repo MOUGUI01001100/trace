@@ -75,13 +75,15 @@ fun PhotoPanel(
     minHeight: Dp = 240.dp,
     background: Color = Card,
     empty: (@Composable () -> Unit)? = null,
+    /** With a photo, the panel takes the photo's own shape instead of a wide frame with side bars. */
+    fitPhoto: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     val rc = Remote.config
+    val wrap = fitPhoto && s.photo != null && !s.busy
     Box(
         modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
+            .then(if (wrap) Modifier else Modifier.fillMaxWidth().heightIn(min = minHeight))
             .clip(shape)
             .background(background)
             .clickable(enabled = s.query == null && !s.busy, onClickLabel = str(R.string.choose_a_photo)) { haptics.tap(); act.gallery() },
