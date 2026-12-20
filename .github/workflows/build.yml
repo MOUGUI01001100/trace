@@ -9,6 +9,7 @@ on:
       - "config/**"
       - "docs/**"
       - "README.md"
+      - ".github/workflows/engine-check.yml"
   workflow_dispatch:
 
 permissions:

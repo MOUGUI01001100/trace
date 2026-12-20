@@ -34,7 +34,7 @@ jobs:
           check "Google Lens" "https://lens.google.com/uploadbyurl?url=$ENC"
           check "Bing" "https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:$ENC"
           check "Yandex" "https://yandex.com/images/search?rpt=imageview&url=$ENC"
-          check "TinEye" "https://tineye.com/search?url=$ENC"
+          # TinEye answers servers like this one with a robot check (HTTP 403), so it isn't checked here.
           echo "failed=$failed" >> "$GITHUB_OUTPUT"
       - name: Open an issue if an engine failed
         if: steps.run.outputs.failed != ''
