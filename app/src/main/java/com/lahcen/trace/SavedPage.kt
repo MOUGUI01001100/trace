@@ -430,9 +430,9 @@ private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifi
 }
 
 /** The results' card colours, so the website's bars are the same cards (Mirror). */
-private val webCardBg: Color get() = if (Palette.dark) Color(0xFF2B2A27) else Color(0xFFF1EFE8)
+private val webCardBg: Color get() = if (Palette.dark) Color(0xF22B2A27) else Color(0xF2F1EFE8)
 private val webBtnBg: Color get() = if (Palette.dark) Color(0xFF353431) else Color(0xFFE4E1D8)
-private val webEdge: Color get() = if (Palette.dark) Color(0xFF3D3C38) else Color(0xFFD9D6CC)
+private val webEdge: Color get() = if (Palette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
 
 @Composable
 private fun Modifier.webCard(): Modifier = this
