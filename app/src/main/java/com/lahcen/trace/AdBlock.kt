@@ -35,6 +35,11 @@ object AdBlock {
         "adthrive.com", "raptive.com", "freestar.com", "pubnation.com", "venatus.com", "nativo.com", "dianomi.com",
         "adskeeper.com", "adskeeper.co.uk", "lockerdome.com", "zergnet.com", "content.ad", "yllix.com", "a-ads.com",
         "adcash.com", "monetag.com", "ad-maven.com", "galaksion.com", "evadav.com", "pushame.com", "notix.io",
+        // Redirect and pop-under networks
+        "oclasrv.com", "onclkds.com", "onclickalgo.com", "onclickperformance.com", "popmyads.com", "poptm.com", "popunder.net",
+        "clickaine.com", "adxpansion.com", "trafficstars.com", "tsyndicate.com", "realsrv.com", "a-mo.net", "highperformanceformat.com",
+        "profitablecpmrate.com", "profitablegatecpm.com", "displayvertising.com", "acint.net", "bebi.com", "zeroredirect1.com",
+        "redirectvoluum.com", "rdtk.io", "go2cloud.org", "linkvertise.com", "ouo.io", "shrinkme.io", "adf.ly", "exe.io",
         // More trackers
         "googletagservices.com", "stats.g.doubleclick.net", "omtrdc.net", "demdex.net", "everesttech.net", "krxd.net",
         "bluekai.com", "exelator.com", "tapad.com", "agkn.com", "rlcdn.com", "crwdcntrl.net", "mathtag.com", "bidr.io",
@@ -71,6 +76,22 @@ object AdBlock {
 
     /** How much readable text the page shows (to spot a page the blocker left blank). */
     const val TEXT_JS = "(function(){try{return String((document.body&&document.body.innerText||'').replace(/\\s+/g,' ').trim().length)}catch(e){return '0'}})()"
+
+    /** The site a host belongs to ("m.shop.co.uk" → "shop.co.uk", "img.dm.de" → "dm.de"), to tell same-site from elsewhere. */
+    fun siteKey(host: String?): String {
+        val parts = (host ?: return "").lowercase().removePrefix("www.").split('.').filter { it.isNotEmpty() }
+        if (parts.size <= 2) return parts.joinToString(".")
+        val sld = parts[parts.size - 2]
+        val two = sld in setOf("co", "com", "net", "org", "gov", "ac", "edu") && parts.last().length == 2
+        return parts.takeLast(if (two) 3 else 2).joinToString(".")
+    }
+
+    /**
+     * A jump to another site that the page made by itself (no tap of yours, not a server redirect): this is how
+     * redirect ads take over a page. Same-site moves and your own taps on links go through.
+     */
+    fun isHijack(fromHost: String?, toHost: String?, hasGesture: Boolean, isRedirect: Boolean): Boolean =
+        !hasGesture && !isRedirect && fromHost != null && toHost != null && siteKey(fromHost) != siteKey(toHost)
 
     fun blocks(host: String?): Boolean {
         if (host.isNullOrBlank()) return false

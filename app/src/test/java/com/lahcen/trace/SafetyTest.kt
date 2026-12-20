@@ -55,4 +55,14 @@ class SafetyTest {
         assertTrue(AdBlock.blocksUrl(u("https://c.amazon-adsystem.com/aax2/apstag.js"), "jumia.ma"))
         assertFalse(AdBlock.blocksUrl(u("https://fonts.gstatic.com/s/inter.woff2"), "jumia.ma"))
     }
+
+    @Test fun redirectAdsAreCaught() {
+        assertEquals("shop.co.uk", AdBlock.siteKey("m.shop.co.uk"))
+        assertEquals("dm.de", AdBlock.siteKey("img.dm.de"))
+        assertEquals("jumia.com.ma", AdBlock.siteKey("www.jumia.com.ma"))
+        assertTrue(AdBlock.isHijack("news.example.com", "win-prize.xyz", hasGesture = false, isRedirect = false))
+        assertFalse(AdBlock.isHijack("news.example.com", "www.example.com", hasGesture = false, isRedirect = false))
+        assertFalse(AdBlock.isHijack("news.example.com", "other.org", hasGesture = true, isRedirect = false)) // your tap
+        assertFalse(AdBlock.isHijack("t.co", "site.com", hasGesture = false, isRedirect = true)) // a server redirect
+    }
 }

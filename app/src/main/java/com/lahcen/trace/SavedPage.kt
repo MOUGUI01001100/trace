@@ -122,6 +122,9 @@ private fun SavedPageContent(
         web = WebView(ctx).apply {
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
             useBrowserSettings(ctx, surface, thirdPartyCookies = isEngineResultsUrl(fav.url))
+            // window.open goes to onCreateWindow (where ad pop-ups are dropped) instead of replacing this page.
+            settings.setSupportMultipleWindows(true)
+            settings.javaScriptCanOpenWindowsAutomatically = false
             webChromeClient = object : WebChromeClient() {
                 // Full-screen video: the site hands over its player view; Trace shows it over everything.
                 override fun onShowCustomView(view: android.view.View, callback: CustomViewCallback) {
@@ -129,6 +132,24 @@ private fun SavedPageContent(
                     fullView = view; fullDone = callback
                 }
                 override fun onHideCustomView() { fullView = null; fullDone = null }
+                // Pop-ups and pop-unders (window.open): ad pop-ups are dropped. A pop-up you tapped that stays on the same
+                // site (a login, a bigger picture) opens in this page instead.
+                override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                    val from = view.url?.let { android.net.Uri.parse(it).host }
+                    val probe = WebView(view.context)
+                    probe.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                            val to = r.url.host
+                            if (isUserGesture && to != null && AdBlock.siteKey(to) == AdBlock.siteKey(from) && !AdBlock.blocks(to)) view.loadUrl(r.url.toString())
+                            else view.post { blocked++ }
+                            v.post { runCatching { v.destroy() } }
+                            return true
+                        }
+                    }
+                    (resultMsg.obj as? WebView.WebViewTransport)?.webView = probe
+                    resultMsg.sendToTarget()
+                    return true
+                }
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                     progress = newProgress
                     if (newProgress >= 100) pull[0]?.isRefreshing = false
@@ -147,8 +168,12 @@ private fun SavedPageContent(
                     val scheme = request.url.scheme
                     // Other apps' links (intent:, market:…) never open by themselves from a website.
                     if (scheme != "http" && scheme != "https") return true
-                    // A page that jumps to an ad server by itself (pop-under, redirect ad) is stopped; your own taps go through.
-                    return blockAds && request.isForMainFrame && !request.hasGesture() && pageSite.get() !in AdBlock.paused && AdBlock.blocks(request.url.host)
+                    if (!blockAds || !request.isForMainFrame || pageSite.get() in AdBlock.paused) return false
+                    // Redirect ads: the page sends you to an ad server, or to another site by itself (no tap of yours).
+                    val stop = AdBlock.blocks(request.url.host) ||
+                        AdBlock.isHijack(view.url?.let { android.net.Uri.parse(it).host }, request.url.host, request.hasGesture(), request.isRedirect)
+                    if (stop) view.post { blocked++ }
+                    return stop
                 }
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     drawing = false; failed = null
