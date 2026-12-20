@@ -360,8 +360,11 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
  */
 @Composable
 fun MergedResultsView(
-    merged: List<Merged>, stillReading: Boolean, ua: String, closeCount: Int = merged.size, comparing: Boolean = false,
+    merged: List<Merged>, stillReading: Boolean, ua: String, close: Set<String>? = null, comparing: Boolean = false,
     title: String? = null, overview: String? = null, copies: Set<String> = emptySet(), engineCount: Int = 3,
+    // Still putting the results in order (or Google's name and overview are still coming): keep the skeleton up
+    // so nothing jumps when they land.
+    ordering: Boolean = false, headerPending: Boolean = false,
     onOpenItem: (NativeItem) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -373,14 +376,24 @@ fun MergedResultsView(
         2 -> merged.filter { it.item.price.isNotBlank() }
         else -> merged
     }
-    val limited = filter == 0 && closeCount < merged.size && !everything
-    val shown = (if (limited) byFilter.take(closeCount) else byFilter).filter { failed[it.item.img] != true }
+    val hasMore = close != null && merged.count { it.item.img in close } < merged.size
+    val limited = filter == 0 && hasMore && !everything
+    val shown = if (ordering) emptyList() else byFilter.filter { (!limited || it.item.img in close!!) && failed[it.item.img] != true }
     val byItem = remember(merged) { merged.associateBy({ it.item }, { it.engines }) }
     var preview by remember { mutableStateOf<NativeItem?>(null) }
     preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
     val haptics = rememberHaptics()
     val header: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (headerPending && title.isNullOrBlank()) {
+                // The size of the title and overview to come, so the grid doesn't get pushed down when they arrive.
+                Shimmer(Modifier.fillMaxWidth(0.72f).height(28.dp), RoundedCornerShape(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Shimmer(Modifier.fillMaxWidth().height(14.dp), RoundedCornerShape(6.dp))
+                    Shimmer(Modifier.fillMaxWidth().height(14.dp), RoundedCornerShape(6.dp))
+                    Shimmer(Modifier.fillMaxWidth(0.6f).height(14.dp), RoundedCornerShape(6.dp))
+                }
+            }
             if (!title.isNullOrBlank()) Text(
                 title, color = cs.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Medium, maxLines = 2,
@@ -402,22 +415,25 @@ fun MergedResultsView(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Chips only when there is something to pick besides "All".
+            val nCopies = merged.count { it.item.img in copies }; val nShops = merged.count { it.item.price.isNotBlank() }
+            if (nCopies > 0 || nShops > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(str(R.string.all_engines), str(R.string.exact_copies), str(R.string.shops)).forEachIndexed { i, label ->
-                    val n = when (i) { 1 -> merged.count { it.item.img in copies }; 2 -> merged.count { it.item.price.isNotBlank() }; else -> 1 }
+                    val n = when (i) { 1 -> nCopies; 2 -> nShops; else -> 1 }
                     if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0) label else "$label  $n")
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
+                        ordering -> str(R.string.comparing_with_your_photo)
                         shown.isEmpty() && stillReading -> str(R.string.reading_all_engines)
                         limited -> str(R.string.x_close_matches, shown.size)
                         else -> plural(R.plurals.merged_results, shown.size)
-                    } + if (comparing && shown.isNotEmpty()) " · " + str(R.string.comparing_with_your_photo) else "",
+                    } + if (comparing && shown.isNotEmpty() && !ordering) " · " + str(R.string.comparing_with_your_photo) else "",
                     color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(vertical = 6.dp),
                 )
-                if (filter == 0 && closeCount < merged.size) androidx.compose.material3.TextButton(onClick = { everything = !everything }) {
+                if (filter == 0 && hasMore && !ordering) androidx.compose.material3.TextButton(onClick = { everything = !everything }) {
                     Text(if (everything) str(R.string.close_matches_only) else str(R.string.show_all_x, merged.size), fontSize = TextSize.Subhead)
                 }
             }
@@ -430,7 +446,7 @@ fun MergedResultsView(
             }, header = header)
             else Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 header()
-                if (stillReading) ReadingSkeleton()
+                if (stillReading || ordering) ReadingSkeleton()
             }
         }
     }

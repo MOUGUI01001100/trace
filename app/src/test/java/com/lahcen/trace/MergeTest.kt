@@ -41,14 +41,24 @@ class RankTest {
         val list = listOf(m("a", "Bing"), m("b", "Google"), m("c", "Yandex"), m("d", "Google"))
         val (order, close) = Merge.rank(list, mapOf("a" to 0.2f, "b" to 0.9f, "c" to 0.7f), emptySet(), threshold = 0.6f, minClose = 1)
         org.junit.Assert.assertEquals(listOf("b", "c", "a", "d"), order.map { it.item.img })
-        org.junit.Assert.assertEquals(2, close)
+        org.junit.Assert.assertEquals(setOf("b", "c"), close)
     }
 
     @Test fun copiesOnTopAndNoModelKeepsOrder() {
         val list = listOf(m("a", "Bing"), m("b", "Google"))
         org.junit.Assert.assertEquals("a", Merge.rank(list, mapOf("a" to 0.1f, "b" to 0.9f), setOf("a"), 0.6f).first.first().item.img)
         val (same, close) = Merge.rank(list, emptyMap(), emptySet(), 0.6f)
-        org.junit.Assert.assertEquals(list, same); org.junit.Assert.assertEquals(2, close)
+        org.junit.Assert.assertEquals(list, same); org.junit.Assert.assertEquals(setOf("a", "b"), close)
+    }
+}
+
+class RankPriorTest {
+    private fun m(img: String) = Merged(NativeItem(img = img, href = "https://$img.com/p", title = img, site = "$img.com"), listOf("Google"))
+    @Test fun flyerDoesNotJumpTheEnginesBestMatch() {
+        // Raw scores all high and close together: the engine's own first result keeps its place.
+        val list = listOf(m("jar"), m("x1"), m("x2"), m("flyer"))
+        val (order, _) = Merge.rank(list, mapOf("jar" to 0.80f, "x1" to 0.70f, "x2" to 0.70f, "flyer" to 0.81f), emptySet(), 0.62f)
+        org.junit.Assert.assertEquals("jar", order.first().item.img)
     }
 }
 
