@@ -1,0 +1,51 @@
+name: Engine check
+
+# Once a day: ask each engine to search a public test picture by its address, the same way Trace's
+# "search by link" does. If an engine stops answering normally, an issue is opened (once, until it is closed),
+# so you hear about it before users do. Engines sometimes show a robot check to servers like this one:
+# one failed day can be a false alarm, two in a row is worth a look.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Search a test picture on each engine
+        id: run
+        shell: bash
+        run: |
+          IMG="https://upload.wikimedia.org/wikipedia/commons/3/3a/Cat03.jpg"
+          ENC=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$IMG")
+          UA="Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+          failed=""
+          check() { # name url
+            code=$(curl -sL -A "$UA" -o page.html -w "%{http_code}" --max-time 30 "$2" || echo 000)
+            size=$(wc -c < page.html 2>/dev/null || echo 0)
+            echo "$1: HTTP $code, $size bytes"
+            if [ "$code" != "200" ] || [ "$size" -lt 5000 ]; then failed="$failed $1(HTTP $code, $size bytes)"; fi
+          }
+          check "Google Lens" "https://lens.google.com/uploadbyurl?url=$ENC"
+          check "Bing" "https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:$ENC"
+          check "Yandex" "https://yandex.com/images/search?rpt=imageview&url=$ENC"
+          check "TinEye" "https://tineye.com/search?url=$ENC"
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+      - name: Open an issue if an engine failed
+        if: steps.run.outputs.failed != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FAILED: ${{ steps.run.outputs.failed }}
+        run: |
+          title="Engine check failed"
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number -q 'length')
+          if [ "$open" = "0" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "The daily engine check got an unusual answer from:$FAILED. Try a search in Trace on that engine. Close this issue when it's fine again (or when it was a robot check)."
+          else
+            echo "An open issue already exists."
+          fi

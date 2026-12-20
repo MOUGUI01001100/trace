@@ -17,24 +17,30 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: "8.9"
       - name: Picture-similarity model (sorts "All" by likeness to your photo)
+        # A fixed model version, checked against its SHA-256 (config/model.sha256): a changed or missing file stops
+        # the build instead of shipping an APK without ranking.
         run: |
           mkdir -p app/src/main/assets
-          curl -fsSL --retry 3 -o app/src/main/assets/mobilenet_v3_small.tflite https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/latest/mobilenet_v3_small.tflite || echo "model not downloaded: All keeps the engines' order"
+          curl -fsSL --retry 5 -o app/src/main/assets/mobilenet_v3_small.tflite https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite
+          got=$(sha256sum app/src/main/assets/mobilenet_v3_small.tflite | cut -d' ' -f1)
+          echo "model sha256: $got"
+          want=$(tr -d ' \n' < config/model.sha256 2>/dev/null || true)
+          if [ -n "$want" ] && [ "$got" != "$want" ]; then echo "Model checksum mismatch"; exit 1; fi
       - name: Compile and unit tests
         run: gradle testReleaseUnitTest --no-daemon
-      - name: Lint (report only, never blocks)
-        continue-on-error: true
-        run: gradle lintRelease --no-daemon
-      - uses: actions/upload-artifact@v4
+      # Lint errors stop the check (warnings are only listed in the log).
+      - name: Lint
+        run: code=0; gradle lintRelease --no-daemon || code=$?; cat app/build/reports/lint-results-release.txt || true; exit $code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: lint-report

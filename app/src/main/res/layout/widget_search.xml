@@ -20,7 +20,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="10dp"
-        android:text="Search an image"
+        android:text="@string/widget_search_image"
         android:textColor="#FFF2F4F8"
         android:textSize="15sp" />
 </LinearLayout>

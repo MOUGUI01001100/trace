@@ -80,14 +80,14 @@ fun PhotoStrip(
                     Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.65f))
                         .clickable(onClickLabel = str(R.string.remove_photo_x, i + 1)) { haptics.tap(); onRemove(i) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(LineIcons.Close, null, tint = Color.White, modifier = Modifier.size(12.dp)) }
+                ) { Icon(LineIcons.Close, str(R.string.remove_photo_x, i + 1), tint = Color.White, modifier = Modifier.size(12.dp)) }
             }
         }
         if (onAdd != null) Box(
             Modifier.size(size).clip(RoundedCornerShape(14.dp)).border(1.dp, cs.outlineVariant, RoundedCornerShape(14.dp))
                 .clickable(onClickLabel = str(R.string.add_photos)) { haptics.tap(); onAdd() },
             contentAlignment = Alignment.Center,
-        ) { Icon(LineIcons.Plus, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+        ) { Icon(LineIcons.Plus, str(R.string.add_photos), tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
     }
 }
 

@@ -107,3 +107,18 @@ class PictureHostTest {
         org.junit.Assert.assertEquals("", PageTitles.clean("1080×1920", "tiktok.com"))
     }
 }
+
+class PricesTest {
+    @org.junit.Test fun parsesCommonFormats() {
+        org.junit.Assert.assertEquals(4.95, Prices.parse("4,95 €")!!.second, 0.001)
+        org.junit.Assert.assertEquals(12.99, Prices.parse("$12.99")!!.second, 0.001)
+        org.junit.Assert.assertEquals(1250.0, Prices.parse("MAD 1 250,00")!!.second, 0.001)
+        org.junit.Assert.assertEquals(1250.0, Prices.parse("$1,250")!!.second, 0.001)
+        org.junit.Assert.assertEquals(1234.5, Prices.parse("1.234,50 €")!!.second, 0.001)
+        org.junit.Assert.assertNull(Prices.parse("Free"))
+    }
+    @org.junit.Test fun cheapestFirstKeepsMainCurrencyFirst() {
+        val sorted = Prices.cheapestFirst(listOf("9,99 €", "$3.00", "4,95 €", "", "5 €")) { it }
+        org.junit.Assert.assertEquals(listOf("4,95 €", "5 €", "9,99 €", "$3.00", ""), sorted)
+    }
+}

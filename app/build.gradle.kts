@@ -60,22 +60,23 @@ android {
     androidResources { noCompress += "tflite" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
-    lint { checkReleaseBuilds = false; abortOnError = false }
+    // ProduceStateDoesNotAssignValue: wrongly flags every produceState here (they all assign value) with Kotlin 2.1.
+    lint { disable += "ProduceStateDoesNotAssignValue"; checkReleaseBuilds = false; abortOnError = true; textReport = true; textOutput = file("build/reports/lint-results-release.txt"); explainIssues = false }
 }
 
 dependencies {
-    val bom = platform("androidx.compose:compose-bom:2024.09.00")
+    val bom = platform("androidx.compose:compose-bom:2025.05.00")
     implementation(bom)
-    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // Installs the baseline profile (app/src/main/baseline-prof.txt + the libraries' own) on first launch.
-    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     // In-app camera viewfinder
-    val camerax = "1.3.4"
+    val camerax = "1.4.2"
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
@@ -89,21 +90,21 @@ dependencies {
     // "Plain background" in the editor: cuts the main object out, on the phone.
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     // Ads (AdMob) and the consent form needed in the EU/UK
-    implementation("com.google.android.gms:play-services-ads:23.6.0")
-    implementation("com.google.android.ump:user-messaging-platform:3.1.0")
+    implementation("com.google.android.gms:play-services-ads:24.3.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
     // The ads library swaps in an empty Guava "listenablefuture"; CameraX needs the real ListenableFuture.
-    implementation("com.google.guava:guava:33.3.1-android")
+    implementation("com.google.guava:guava:33.4.8-android")
     // WebView profiles, for incognito's separate signed-out session
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.13.0")
     // "All" sorted by how much each result looks like your photo: a small picture-embedding model, on the phone.
     // The model file (mobilenet_v3_small.tflite) is downloaded by CI into app/src/main/assets.
-    implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
     // Pull-to-refresh around the results pages
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 
     // Unit tests (app/src/test): plain JVM, run by CI before each build.
     testImplementation("junit:junit:4.13.2")
     // Starts the real MainActivity in a simulated Android, to catch start-up crashes in CI.
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("androidx.test:core:1.6.1")
 }

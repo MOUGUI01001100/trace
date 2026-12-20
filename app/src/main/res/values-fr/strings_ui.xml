@@ -290,10 +290,12 @@
     <plurals name="results_from">
         <item quantity="one">%1$d résultat de %2$s</item>
         <item quantity="other">%1$d résultats de %2$s</item>
+        <item quantity="many">%1$d résultats de %2$s</item>
     </plurals>
     <plurals name="pages_count">
         <item quantity="one">%1$d page · maintenir pour renommer</item>
         <item quantity="other">%1$d pages · maintenir pour renommer</item>
+        <item quantity="many">%1$d pages · maintenir pour renommer</item>
     </plurals>
     <string name="incognito_private_desc">Les recherches ne sont pas gardées dans l\'historique, et les moteurs reçoivent une session séparée, déconnectée, effacée quand vous désactivez la navigation privée.</string>
     <string name="widget_search_image">Rechercher une image</string>
@@ -304,6 +306,7 @@
     <plurals name="merged_results">
         <item quantity="one">%1$d résultat de tous les moteurs</item>
         <item quantity="other">%1$d résultats de tous les moteurs</item>
+        <item quantity="many">%1$d résultats de tous les moteurs</item>
     </plurals>
     <string name="share_collection">Partager la collection</string>
     <string name="found_with_trace">Trouvé avec Trace</string>
@@ -325,6 +328,7 @@
     <plurals name="ads_blocked">
         <item quantity="one">%1$d pub bloquée</item>
         <item quantity="other">%1$d pubs bloquées</item>
+        <item quantity="many">%1$d pubs bloquées</item>
     </plurals>
     <string name="ad_blocker_off_here">Bloqueur désactivé ici</string>
     <string name="ad_blocker">Bloqueur de pubs</string>
@@ -333,7 +337,6 @@
     <string name="back_to_results">Retour aux résultats</string>
     <string name="show_my_photo">Montrer ma photo</string>
     <string name="ad_blocker_on_this_site">Bloqueur de pubs sur ce site</string>
-    <string name="photo_not_found_on_page">Votre photo est introuvable sur cette page</string>
     <string name="several_photos">Plusieurs photos</string>
     <string name="your_latest_photos">Vos dernières photos · touchez pour chercher</string>
     <string name="just_now_short">À l\'instant</string>
@@ -343,7 +346,6 @@
     <string name="show_latest_photos_hint">Vos photos les plus récentes, à un toucher, sur l\'accueil et dans Nouveau. Masquées en navigation privée.</string>
     <string name="edit_before_searching">Modifier avant de chercher</string>
     <string name="edit_before_searching_hint">Ouvrir la photo choisie pour l\'entourer ou la recadrer d\'abord, au lieu de chercher tout de suite l\'objet principal.</string>
-    <string name="new_short">Nouveau</string>
     <string name="tap_your_photo_to_change">Trace a cherché l\'objet principal. Touchez votre photo en haut pour changer ce qui est cherché.</string>
     <string name="add_frame">Ajouter l\'image</string>
     <string name="remove">Retirer</string>
@@ -353,4 +355,30 @@
         <item quantity="many">Chercher %1$d images</item>
         <item quantity="other">Chercher %1$d images</item>
     </plurals>
+    <string name="found_with_trace_on">Trouvé avec Trace · %1$s</string>
+    <string name="of_duration">sur %1$s</string>
+    <string name="engine_lens_short">Lens</string>
+    <string name="cookie_banners">Bannières de cookies</string>
+    <string name="cookie_refuse">Refuser</string>
+    <string name="cookie_accept">Accepter</string>
+    <string name="cookie_leave">Ne rien faire</string>
+    <string name="cookie_banners_hint">Sur les sites que vous ouvrez, Trace répond aux bannières de cookies pour vous. Refuser choisit Refuser ou Nécessaires seulement quand le site le propose, et n’accepte que s’il n’y a pas d’autre moyen de fermer la bannière.</string>
+    <string name="privacy_policy">Politique de confidentialité</string>
+    <string name="photos_go_to_engines">Votre photo est envoyée aux moteurs de recherche que vous activez (Google, Bing, Yandex, TinEye) pour trouver des correspondances. Politique de confidentialité</string>
+    <string name="cheapest_first">Moins cher d’abord</string>
+    <string name="x_selected">%1$d sélectionnés</string>
+    <string name="select_several">Sélectionner plusieurs</string>
+    <string name="export_data">Exporter recherches et pages enregistrées</string>
+    <string name="import_data">Importer un export</string>
+    <string name="export_done">Export enregistré</string>
+    <string name="export_failed">Échec de l\'export</string>
+    <string name="import_failed">Ce n\'est pas un export Trace</string>
+    <string name="export_hint">Enregistre votre historique, vos pages enregistrées et leurs photos dans un seul fichier. Importez-le sur un nouveau téléphone ou après une réinstallation.</string>
+    <string name="storage_used">Trace utilise %1$s sur ce téléphone.</string>
+    <plurals name="import_done">
+        <item quantity="one">%1$d élément ajouté</item>
+        <item quantity="other">%1$d éléments ajoutés</item>
+        <item quantity="many">%1$d éléments ajoutés</item>
+    </plurals>
+    <string name="widget_recent_item">Recherche récente</string>
 </resources>

@@ -56,6 +56,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * A saved page, opened inside Trace on the exact address it was saved at. It runs in the app's own
@@ -97,33 +106,22 @@ private fun SavedPageContent(
     // Ads blocked on this page (only on sites, never on the engines' own result pages).
     var blocked by remember { mutableStateOf(0) }
     val blockAds = remember(fav.url) { Flags.adBlockSites && !isEngineResultsUrl(fav.url) }
+    val cookieMode = remember { Prefs(ctx).cookieMode }
     // The site on screen (read on the network thread, so kept here rather than asked from the WebView there).
     val pageSite = remember { java.util.concurrent.atomic.AtomicReference(AdBlock.siteOf(fav.url)) }
     var blockerOff by remember { mutableStateOf(AdBlock.siteOf(fav.url) in AdBlock.paused) }
     val retried = remember { HashSet<String>() }
     LaunchedEffect(Unit) {
-        androidx.compose.runtime.withFrameNanos { }
-        kotlinx.coroutines.delay(16)
+        withFrameNanos { }
+        delay(16)
         web = WebView(ctx).apply {
-            IncognitoWeb.apply(this)
-            setBackgroundColor(surface)
-            with(settings) {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                builtInZoomControls = true
-                displayZoomControls = false
-                isAlgorithmicDarkeningAllowed = Palette.dark
-                userAgentString = browserUserAgent(ctx)
-            }
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, isEngineResultsUrl(fav.url))
+            useBrowserSettings(ctx, surface, thirdPartyCookies = isEngineResultsUrl(fav.url))
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                     progress = newProgress
                     // Accept cookie walls as soon as the page is half loaded, not only at the very end.
-                    if (newProgress >= 50) view.url?.takeIf { !isEngineResultsUrl(it) }?.let { view.evaluateJavascript(UNLOCK_PAGE_JS, null) }
+                    if (newProgress >= 50) view.url?.takeIf { !isEngineResultsUrl(it) }?.let { view.evaluateJavascript(unlockPageJs(cookieMode), null) }
                 }
             }
             webViewClient = object : WebViewClient() {
@@ -150,14 +148,14 @@ private fun SavedPageContent(
                 override fun onPageFinished(view: WebView, url: String?) {
                     drawing = true
                     // Cookie walls that freeze the page: say no where the site offers it, and let the page scroll.
-                    if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(UNLOCK_PAGE_JS, null)
+                    if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(unlockPageJs(cookieMode), null)
                     val site = AdBlock.siteOf(url)
                     if (blockAds && site !in AdBlock.paused) {
                         view.evaluateJavascript(AdBlock.HIDE_JS, null)
                         // The page came back (almost) empty with ads blocked: the site hides its content until its
                         // ad or consent script runs. Switch the blocker off for this site and load it again, once.
                         scope.launch {
-                            kotlinx.coroutines.delay(3500)
+                            delay(3500)
                             view.evaluateJavascript(AdBlock.TEXT_JS) { raw ->
                                 val n = raw?.trim('"')?.toIntOrNull() ?: return@evaluateJavascript
                                 if (n < 200 && blocked > 0 && site !in retried) {
@@ -167,7 +165,7 @@ private fun SavedPageContent(
                         }
                     }
                     scope.launch {
-                        kotlinx.coroutines.delay(2500)
+                        delay(2500)
                         view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
                     }
                 }
@@ -183,29 +181,29 @@ private fun SavedPageContent(
         val w = web ?: return@LaunchedEffect
         if (!fromResults || pictureUrl == null) return@LaunchedEffect
         for (wait in listOf(1_200L, 3_500L, 6_000L)) {
-            kotlinx.coroutines.delay(wait)
+            delay(wait)
             findPhotoOnPage(w, pictureUrl, photo)?.let { photoAt = it; return@LaunchedEffect }
         }
         // Pictures that load only when scrolled to: look again after you scroll (a few times, then stop).
         var lastY = -1
         repeat(12) {
-            kotlinx.coroutines.delay(2_500)
+            delay(2_500)
             val y = w.scrollY
             if (y != lastY) { lastY = y; findPhotoOnPage(w, pictureUrl, photo)?.let { photoAt = it; return@LaunchedEffect } }
         }
     }
-    LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
+    LaunchedEffect(drawing, web) { if (!drawing && web != null) { delay(15_000); drawing = true } }
     DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
     // Liquid split: the results bars split into the website's bars as it opens (0 → 1), and merge back
     // (1 → 0) before returning to the results. Springs, so it feels fluid rather than timed.
-    val split = remember { androidx.compose.animation.core.Animatable(if (fromResults) 0f else 1f) }
+    val split = remember { Animatable(if (fromResults) 0f else 1f) }
     var leaving by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.74f, stiffness = 230f)) }
+    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 230f)) }
     val leave: () -> Unit = {
         if (!leaving) {
             leaving = true
             scope.launch {
-                split.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 520f))
+                split.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 520f))
                 onBack()
             }
         }
@@ -221,7 +219,7 @@ private fun SavedPageContent(
         Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             // The page fades in over the results (and out again) while the bars split and merge.
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(cs.surface)) {
-                Spacer(Modifier.height(64.dp))
+                Spacer(Modifier.height(82.dp))
                 // Thin white loading line, like Claude's.
                 Box(Modifier.fillMaxWidth().height(2.dp)) {
                     if (progress in 0..99 && failed == null) Box(Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(cs.onSurface))
@@ -248,7 +246,7 @@ private fun SavedPageContent(
                 onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.url ?: fav.url); Unit }) else null,
             )
             WebsiteDock(
-                photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                 t = split.value,
                 onResults = { haptics.tap(); leave() },
                 // Only offered once the photo's exact place on the page is known.
@@ -347,8 +345,8 @@ fun PageSkeleton() {
     val dark = Palette.dark
     val base = Tok.skeleton
     val shine = Tok.skeletonShine
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
-    val x: Float by t.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
+    val t = rememberInfiniteTransition(label = "shimmer")
+    val x: Float by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x")
     @Composable
     fun Block(m: Modifier) = Box(m.clip(RoundedCornerShape(12.dp)).drawBehind {
         val w = size.width
@@ -384,13 +382,35 @@ private const val EMPTY_JS = """(function(){
  * by their exact words), and if the page is taller than the screen but its scrolling is switched off,
  * switch it back on. Runs a few times while the page settles.
  */
-internal const val UNLOCK_PAGE_JS = """(function(){try{
+/**
+ * Cookie banners and "open the app" walls on opened websites. mode (Settings → Cookie banners): "refuse" clicks
+ * Reject / Necessary only where the banner offers it and accepts only when there is no way to refuse; "accept"
+ * accepts; "leave" never touches cookie banners. "Open in the app" walls are always closed with their own ×.
+ */
+internal fun unlockPageJs(mode: String): String = UNLOCK_PAGE_JS.replace("__MODE__", mode.filter { it.isLetter() })
+
+private const val UNLOCK_PAGE_JS = """(function(){try{
   if(window.__traceUnlock)return;window.__traceUnlock=1;
-  // Cookie walls are accepted by themselves (fast, and they no longer hide under Trace's bottom buttons).
+  var mode='__MODE__';
   var accept=['accept all','accept all cookies','accept cookies','accept','i accept','agree','i agree','agree and close','agree & close','allow all','allow all cookies','allow cookies','allow','got it','ok','okay','tout accepter','accepter','accepter et fermer','j\'accepte','oui, j\'accepte','alle akzeptieren','akzeptieren','zustimmen','einverstanden','aceptar','aceptar todo','aceptar todas','accetta','accetta tutto','accetto','aceitar','aceitar todos','accepteren','alles accepteren','zaakceptuj','kabul et','\u0642\u0628\u0648\u0644','\u0645\u0648\u0627\u0641\u0642','\u0623\u0648\u0627\u0641\u0642','\u043f\u0440\u0438\u043d\u044f\u0442\u044c','\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d'];
   var known='#onetrust-accept-btn-handler,#accept-recommended-btn-handler,#didomi-notice-agree-button,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,#CybotCookiebotDialogBodyButtonAccept,.cky-btn-accept,.cmplz-accept,#cookie_action_close_header,.qc-cmp2-summary-buttons button[mode=primary],button[data-testid=uc-accept-all-button],.fc-cta-consent,#L2AGLb,button[aria-label*=accept i][class*=cookie i],.sp_choice_type_11,#truste-consent-button,.osano-cm-accept-all,#gdpr-banner-accept,.cc-allow,.cc-accept,.cc-btn.cc-dismiss';
-  var words=accept;
+  var reject=['reject all','reject all cookies','reject','reject cookies','decline','decline all','deny','deny all','refuse','refuse all','necessary only','only necessary','only necessary cookies','use necessary cookies only','accept necessary','accept only necessary','essential only','only essential','continue without accepting','tout refuser','refuser','refuser tout','continuer sans accepter','alle ablehnen','ablehnen','nur notwendige','rechazar','rechazar todo','rifiuta','rifiuta tutto','rejeitar','weigeren','alles weigeren','odrzu\u0107','reddet','\u0631\u0641\u0636','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644','\u043e\u0442\u043a\u043b\u043e\u043d\u0438\u0442\u044c'];
+  var knownReject='#onetrust-reject-all-handler,#didomi-notice-disagree-button,#CybotCookiebotDialogBodyButtonDecline,#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll,.cky-btn-reject,.cmplz-deny,button[data-testid=uc-deny-all-button],.fc-cta-do-not-consent,#W0wltc,.sp_choice_type_13,.osano-cm-denyAll,.cc-deny,#truste-consent-required,button[aria-label*=reject i][class*=cookie i]';
   var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[role=dialog],[aria-modal=true]';
+  function label(b){return ((b.innerText||b.value||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').trim();}
+  function press(sel,words){
+    var hit=false;
+    [].slice.call(document.querySelectorAll(sel)).forEach(function(b){if(!hit&&b.offsetParent!==null){b.click();hit=true;}});
+    // Consent frames inside an iframe of the same site (Sourcepoint, TCF…) are reached too.
+    if(!hit)[].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{var dd=f.contentDocument;if(!dd)return;
+      [].slice.call(dd.querySelectorAll(sel+',button')).forEach(function(b){var t=label(b);
+        if(!hit&&(b.matches(sel)||(t&&t.length<40&&words.indexOf(t)>=0))){b.click();hit=true;}});}catch(e){}});
+    if(!hit)[].slice.call(document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')).forEach(function(b){
+      var t=label(b);
+      if(!hit&&t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent!==null&&b.closest(box)){b.click();hit=true;}
+    });
+    return hit;
+  }
   function run(){
     // "See this post in the app" walls (Instagram, Reddit, Pinterest…): close them with their own × button.
     [].slice.call(document.querySelectorAll('[role=dialog],[aria-modal=true]')).forEach(function(d){
@@ -399,16 +419,8 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
       var x=d.querySelector('[aria-label=Close i],[aria-label=Fermer i],[aria-label=Dismiss i],button[aria-label*=close i]');
       if(x){(x.closest('button,[role=button]')||x).click();}
     });
-    var hit=false;
-    [].slice.call(document.querySelectorAll(known)).forEach(function(b){if(!hit&&b.offsetParent!==null){b.click();hit=true;}});
-    // Consent frames inside an iframe of the same site (Sourcepoint, TCF…) are reached too.
-    [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{var dd=f.contentDocument;if(!dd)return;
-      [].slice.call(dd.querySelectorAll(known+',button')).forEach(function(b){var t=(b.innerText||'').trim().toLowerCase();
-        if(!hit&&(b.matches(known)||(t&&t.length<40&&words.indexOf(t)>=0))){b.click();hit=true;}});}catch(e){}});
-    if(!hit)[].slice.call(document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')).forEach(function(b){
-      var t=((b.innerText||b.value||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').trim();
-      if(!hit&&t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent!==null&&b.closest(box)){b.click();hit=true;}
-    });
+    if(mode==='leave')return;
+    if(!(mode==='refuse'&&press(knownReject,reject)))press(known,accept);
     var d=document.documentElement,b=document.body;if(!b)return;
     var H=Math.max(d.scrollHeight,b.scrollHeight);
     if(H>innerHeight+50)[d,b].forEach(function(e){
@@ -429,7 +441,21 @@ private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifi
         .clip(shape).background(cs.surfaceContainerHigh.copy(alpha = 0.96f)).border(1.dp, cs.outlineVariant.copy(alpha = 0.35f), shape)
 }
 
-/** Top of a website opened from the results: back, the site (icon, name, lock), and the privacy shield. */
+/** The results' card colours, so the website's bars are the same cards (Mirror). */
+private val webCardBg: Color get() = Cards.bg
+private val webBtnBg: Color get() = Cards.button
+private val webEdge: Color get() = Cards.edge
+
+@Composable
+private fun Modifier.webCard(): Modifier = this
+    .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
+    .clip(CircleShape).background(webCardBg).border(1.dp, webEdge, CircleShape)
+
+/**
+ * Top of a website opened from the results, mirroring the results' floating card:
+ * Back · site (icon, name, lock) · shield with the blocked count · More. With [t] (0 → 1) the pieces spring
+ * outwards from the middle as the page opens (liquid split) and gather again on the way back.
+ */
 @Composable
 private fun WebsiteTopBar(
     url: String, blocked: Int, blockerOff: Boolean?, onBack: () -> Unit, onToggleBlocker: () -> Unit, onCopy: () -> Unit, onBrowser: () -> Unit,
@@ -444,49 +470,41 @@ private fun WebsiteTopBar(
     val secure = u?.scheme == "https"
     val green = if (Palette.dark) Color(0xFF7FD39B) else Color(0xFF2E7D4F)
     var menu by remember { mutableStateOf(false) }
-    // Liquid split: one pill (the results' top bar) pulls apart into Back · site · shield. The pieces start
-    // gathered in the middle and spring outwards; the joined pill fades as they separate.
     val k = t.coerceIn(0f, 1.2f)
-    val gather = (1f - k)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-    if (t < 0.999f) Box(
-        Modifier.align(Alignment.Center).width((300f + 60f * k.coerceAtMost(1f)).dp).height((50f - 6f * k.coerceAtMost(1f)).dp)
-            .graphicsLayer { alpha = (1f - k).coerceIn(0f, 1f) }.floating(CircleShape),
-    )
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val g = 1f - k
+    fun Modifier.piece(dx: Float) = graphicsLayer {
+        translationX = with(d) { dx.dp.toPx() } * g
+        val sc = 0.86f + 0.14f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc
+        alpha = (k * 1.6f).coerceIn(0f, 1f)
+    }
+    Row(
+        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().height(62.dp).webCard().padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
-            Modifier.graphicsLayer {
-                translationX = with(d) { 34.dp.toPx() } * gather; val sc = 0.86f + 0.14f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc
-                alpha = (k * 1.6f).coerceIn(0f, 1f)
-            }.size(44.dp).floating(CircleShape).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() },
+            Modifier.piece(40f).size(50.dp).clip(CircleShape).background(webBtnBg).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() },
             contentAlignment = Alignment.Center,
-        ) {
-            Icon(LineIcons.Back, str(R.string.back), tint = cs.onSurface, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        Row(
-            Modifier.graphicsLayer { val sc = 0.9f + 0.1f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc; alpha = (k * 1.4f).coerceIn(0f, 1f) }
-                .height(40.dp).floating(CircleShape).padding(start = 9.dp, end = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        ) { Icon(LineIcons.Back, str(R.string.back), tint = cs.onSurface, modifier = Modifier.size(21.dp)) }
+        Row(Modifier.piece(14f).weight(1f).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SiteDot(host, 22)
-            Text(host, color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 170.dp))
+            Text(host, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
             Icon(if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
                 tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.padding(start = 6.dp).size(13.dp))
         }
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.graphicsLayer {
-            translationX = -with(d) { 34.dp.toPx() } * gather; val sc = 0.86f + 0.14f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc
-            alpha = (k * 1.6f).coerceIn(0f, 1f)
-        }) {
-            Row(
-                Modifier.height(44.dp).floating(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) cs.onSurfaceVariant else green, modifier = Modifier.size(18.dp))
-                if (blockerOff != true && blocked > 0) Text("$blocked", color = green, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
-            }
+        // The privacy shield: light, like Save on the results card; tap for the ad blocker switch.
+        Row(
+            Modifier.piece(-14f).height(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) cs.onSurfaceVariant else green, modifier = Modifier.size(19.dp))
+            if (blockerOff != true && blocked > 0) Text("$blocked", color = green, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
+        }
+        Box(Modifier.piece(-40f).padding(start = 4.dp)) {
+            Box(
+                Modifier.size(50.dp).clip(CircleShape).background(webBtnBg).clickable(onClickLabel = str(R.string.more_options)) { haptics.tap(); menu = true },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LineIcons.MoreH, str(R.string.more_options), tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
             androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(18.dp), containerColor = cs.surfaceContainerHigh) {
                 if (blockerOff != null) androidx.compose.material3.DropdownMenuItem(
                     text = { Column {
@@ -502,60 +520,47 @@ private fun WebsiteTopBar(
             }
         }
     }
-    }
 }
 
-/** Bottom of a website opened from the results: "Back to results" and, once found, "Show my photo". */
+/**
+ * Bottom of a website opened from the results, mirroring the results' engine bar: one card with a grey
+ * "Back to results" and, once your photo is found, a white "Show my photo" that drips out of it.
+ */
 @Composable
 private fun WebsiteDock(photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float = 1f, onResults: () -> Unit, onShowPhoto: (() -> Unit)?) {
     val cs = MaterialTheme.colorScheme
     val d = androidx.compose.ui.platform.LocalDensity.current
     val k = t.coerceIn(0f, 1.2f)
     val show = onShowPhoto != null
-    // Liquid split: the engine bar (a wide glass pill with its white highlight on the left) narrows into
-    // "Back to results", while the white highlight drops out and slides right: it becomes "Show my photo"
-    // when your photo was found, else it melts back into the bar.
-    Box(modifier, contentAlignment = Alignment.Center) {
-        if (t < 0.999f) {
-            Box(
-                Modifier.width((340f - 120f * k.coerceAtMost(1f)).dp).height(52.dp)
-                    .graphicsLayer { alpha = (1f - k).coerceIn(0f, 1f) }.floating(CircleShape),
-            )
-            Box(
-                Modifier.graphicsLayer {
-                    val from = -140f; val to = if (show) 96f else -60f
-                    translationX = with(d) { (from + (to - from) * k.coerceAtMost(1f)).dp.toPx() }
-                    alpha = if (show) (1.6f - k).coerceIn(0f, 1f) else (1f - k * 1.4f).coerceIn(0f, 1f)
-                }.width((52f + (if (show) 96f else 0f) * k.coerceAtMost(1f)).dp).height(44.dp).clip(CircleShape).background(cs.onSurface),
-            )
-        }
+    Row(
+        modifier.padding(horizontal = 10.dp).fillMaxWidth().height(62.dp).webCard().padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Row(
-            Modifier.graphicsLayer { alpha = ((k - 0.35f) * 1.6f).coerceIn(0f, 1f); val sc = 0.92f + 0.08f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.weight(1f).height(50.dp)
+                .graphicsLayer { alpha = (k * 1.5f).coerceIn(0f, 1f); val sc = 0.9f + 0.1f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc }
+                .clip(CircleShape).background(webBtnBg).clickable(onClick = onResults),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
+            Text(str(R.string.back_to_results), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            show,
+            enter = androidx.compose.animation.expandHorizontally(spring(dampingRatio = 0.7f, stiffness = 320f), expandFrom = Alignment.Start) +
+                androidx.compose.animation.scaleIn(spring(dampingRatio = 0.6f, stiffness = 320f), initialScale = 0.6f) +
+                androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
         ) {
             Row(
-                Modifier.height(52.dp).floating(CircleShape).clickable(onClick = onResults).padding(start = 18.dp, end = 22.dp),
+                Modifier.graphicsLayer {
+                    // Liquid split: the white button slides in from where the engine bar's white "All" sat.
+                    translationX = with(d) { (-160f).dp.toPx() } * (1f - k).coerceIn(0f, 1f)
+                }.height(50.dp).clip(CircleShape).background(cs.onSurface).clickable { onShowPhoto?.invoke() }.padding(start = 7.dp, end = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
-                Text(str(R.string.back_to_results), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
-            }
-            // Found later: it drips out of the bar with a soft spring.
-            androidx.compose.animation.AnimatedVisibility(
-                show,
-                enter = androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 320f), expandFrom = Alignment.Start) +
-                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 320f), initialScale = 0.6f) +
-                    androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
-            ) {
-                Row(
-                    Modifier.height(52.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(cs.onSurface)
-                        .clickable { onShowPhoto?.invoke() }.padding(start = 8.dp, end = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
-                    Text(str(R.string.show_my_photo), color = cs.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-                }
+                if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
+                Text(str(R.string.show_my_photo), color = cs.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
         }
     }
@@ -569,27 +574,14 @@ private fun copyLink(ctx: Context, url: String) {
     }
 }
 
-/**
- * Scroll to the result's picture on the page and outline it: the image whose file name matches the result's
- * picture, else the biggest picture on the page (usually the product or the post).
- */
-internal fun findPhotoJs(pictureUrl: String): String = """(function(src){try{
-  var f=(src||'').split('?')[0].split('/').pop().toLowerCase(),best=null,bs=-1;
-  [].slice.call(document.images).forEach(function(im){var r=im.getBoundingClientRect();if(r.width<80||r.height<80)return;
-    var s=r.width*r.height/1e4,u=(im.currentSrc||im.src||'').toLowerCase();if(f.length>5&&u.indexOf(f)>=0)s+=1e4;if(s>bs){bs=s;best=im;}});
-  if(!best)return 'none';
-  best.scrollIntoView({behavior:'smooth',block:'center'});
-  best.style.setProperty('outline','3px solid #FFFFFF','important');best.style.setProperty('box-shadow','0 0 0 9px rgba(0,0,0,.55)','important');best.style.setProperty('outline-offset','3px','important');
-  return 'ok';
-}catch(e){return 'err'}})(""" + org.json.JSONObject.quote(pictureUrl) + ")"
 
 /** While a site loads: its icon, softly breathing, and its name; calm like Claude's own loading. */
 @Composable
 private fun SiteLoading(url: String) {
     val cs = MaterialTheme.colorScheme
     val host = remember(url) { runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("") }
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "breathe")
-    val a: Float by t.animateFloat(0.45f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    val t = rememberInfiniteTransition(label = "breathe")
+    val a: Float by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     Column(Modifier.fillMaxSize().background(cs.surface), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.graphicsLayer { alpha = a; scaleX = 0.94f + 0.06f * a; scaleY = 0.94f + 0.06f * a }) { SiteDot(host, 44) }
         Text(host, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(top = 14.dp))
@@ -615,20 +607,20 @@ private fun scrollToPictureJs(i: Int) = """(function(){var im=document.querySele
  */
 private suspend fun findPhotoOnPage(wv: WebView, pictureUrl: String, photo: androidx.compose.ui.graphics.ImageBitmap?): Int? {
     val ctx = wv.context
-    val raw = kotlinx.coroutines.CompletableDeferred<String?>()
+    val raw = CompletableDeferred<String?>()
     wv.evaluateJavascript(PAGE_PICTURES_JS) { raw.complete(it) }
     val list = runCatching { org.json.JSONArray(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: return null
     if (list.length() == 0) return null
     val ua = browserUserAgent(ctx)
     val targets = listOfNotNull(loadThumb(pictureUrl, ua)?.asAndroidBitmap(), photo?.asAndroidBitmap())
     if (targets.isEmpty()) return null
-    val tVec = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { Similar.embed(ctx, it) } }
-    val tHash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { runCatching { ImageHash.of(it) }.getOrNull() } }
+    val tVec = withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { Similar.embed(ctx, it) } }
+    val tHash = withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { runCatching { ImageHash.of(it) }.getOrNull() } }
     var best: Int? = null; var bestScore = 0f
     for (k in 0 until list.length()) {
         val o = list.getJSONObject(k)
         val bmp = loadThumb(o.getString("src"), ua)?.asAndroidBitmap() ?: continue
-        val score = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val score = withContext(kotlinx.coroutines.Dispatchers.Default) {
             val v = Similar.embed(ctx, bmp)
             val h = runCatching { ImageHash.of(bmp) }.getOrNull()
             val byVec = tVec.mapNotNull { t -> if (t != null && v != null) Similar.cosine(t, v) else null }.maxOrNull() ?: 0f

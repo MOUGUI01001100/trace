@@ -37,7 +37,12 @@ object Similar {
     fun embed(ctx: Context, bmp: Bitmap): FloatArray? {
         val e = get(ctx) ?: return null
         return runCatching {
-            val img = com.google.mediapipe.framework.image.BitmapImageBuilder(bmp.copy(Bitmap.Config.ARGB_8888, false)).build()
+            // The model looks at 224 px: shrink first (one small copy), instead of copying the full-size picture.
+            val s = minOf(1f, 256f / maxOf(bmp.width, bmp.height))
+            val src = if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
+            val scaled = if (s < 1f) Bitmap.createScaledBitmap(src, (bmp.width * s).toInt().coerceAtLeast(1), (bmp.height * s).toInt().coerceAtLeast(1), true) else src
+            val small = if (scaled.config != Bitmap.Config.ARGB_8888) scaled.copy(Bitmap.Config.ARGB_8888, false) else scaled
+            val img = com.google.mediapipe.framework.image.BitmapImageBuilder(small).build()
             synchronized(lock) { e.embed(img) }.embeddingResult().embeddings().firstOrNull()?.floatEmbedding()
         }.getOrNull()
     }

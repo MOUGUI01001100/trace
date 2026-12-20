@@ -37,6 +37,11 @@ class Prefs(ctx: Context) {
         get() = Engine.entries.firstOrNull { it.name == sp.getString("default", null) } ?: Engine.GOOGLE
         set(value) = sp.edit().putString("default", value.name).apply()
 
+    /** Cookie banners on opened websites: "refuse" (Reject / Necessary only when offered), "accept" or "leave". */
+    var cookieMode: String
+        get() = sp.getString("cookieMode", null)?.takeIf { it in setOf("refuse", "accept", "leave") } ?: "refuse"
+        set(value) = sp.edit().putString("cookieMode", value).apply()
+
     var translateLang: TranslateLang
         get() = TranslateLang.entries.firstOrNull { it.name == sp.getString("lang", null) } ?: TranslateLang.ARABIC
         set(value) = sp.edit().putString("lang", value.name).apply()
@@ -117,7 +122,7 @@ class Prefs(ctx: Context) {
     // Sources is the same Yandex search on its "Sites" view; Yandex now opens there, so Sources is merged in
     // (features.mergeSources = false brings the separate tab back).
     fun visibleEngines(): List<Engine> = order.filter {
-        it !in hidden && it !in Remote.config.hiddenEngines && !(it == Engine.SOURCES && Flags.mergeSources) && !(it == Engine.TINEYE && !Flags.tineye)
+        it !in hidden && it !in Remote.config.hiddenEngines && it != Engine.SOURCES && !(it == Engine.TINEYE && !Flags.tineye)
     }
         .ifEmpty { listOf(Engine.GOOGLE) }
 

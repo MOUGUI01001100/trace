@@ -212,12 +212,12 @@ fun shareResults(ctx: android.content.Context, photo: ImageBitmap, items: List<N
             drawCrop(t, android.graphics.RectF(x, y, x + cell, y + cell), 28f)
         }
         paint.color = 0xFFB0B0B0.toInt(); paint.textSize = 34f
-        c.drawText("Found with Trace · $engineTitle", 24f, h - 36f, paint)
+        c.drawText(str(R.string.found_with_trace_on, engineTitle), 24f, h - 36f, paint)
         val f = java.io.File(java.io.File(ctx.filesDir, "store").apply { mkdirs() }, "share_results.jpg")
         java.io.FileOutputStream(f).use { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
         val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
         val text = buildString {
-            append("Found with Trace")
+            append(str(R.string.found_with_trace))
             if (searchLink != null) append("\n").append(engineTitle).append(": ").append(searchLink)
             items.filter { it.site.isNotBlank() }.take(5).forEachIndexed { i, it ->
                 append("\n").append(i + 1).append(". ").append(it.title.ifBlank { it.site }.take(70)).append(" — ").append(it.href)
@@ -272,7 +272,7 @@ fun sectionUrl(e: Engine, current: String?, i: Int): String? {
 
 /** The section a tab opens on: Yandex starts on Sites (Sources is merged into it), otherwise Similar images; others on the first. */
 fun defaultSection(e: Engine): Int = when (e) {
-    Engine.YANDEX -> if (Flags.mergeSources) 2 else 1
+    Engine.YANDEX -> 2
     else -> 0
 }
 

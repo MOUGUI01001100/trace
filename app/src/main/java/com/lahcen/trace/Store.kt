@@ -72,6 +72,8 @@ object Store {
     val history = mutableStateListOf<HistoryItem>()
     val favorites = mutableStateListOf<Favorite>()
 
+    // The application context (never an Activity), so keeping it here leaks nothing.
+    @android.annotation.SuppressLint("StaticFieldLeak")
     private var appCtx: Context? = null
 
     fun init(ctx: Context) {
@@ -80,6 +82,21 @@ object Store {
         dir = File(ctx.filesDir, "store").apply { mkdirs() }
         history.clear(); history.addAll(readHistory())
         favorites.clear(); favorites.addAll(readFavorites())
+        cleanOrphans()
+    }
+
+    /** Photos left behind (Trace closed during a 5-second undo, an old crash): any h_/f_ photo that no history
+     *  entry or saved page uses is deleted, on the background thread. */
+    private fun cleanOrphans() {
+        val used = (history.mapNotNull { it.photoPath } + favorites.mapNotNull { it.thumbPath }).toSet()
+        io.execute {
+            runCatching {
+                dir.listFiles()?.filter { f ->
+                    f.isFile && (f.name.startsWith("h_") || f.name.startsWith("f_")) && f.name.endsWith(".jpg") &&
+                        f.absolutePath !in used && System.currentTimeMillis() - f.lastModified() > 60_000
+                }?.forEach { it.delete() }
+            }
+        }
     }
 
     // ---- History ----
@@ -128,7 +145,7 @@ object Store {
     fun idOf(q: Query): String? = ids[q]
 
     /** An entry whose saved photo has exactly these bytes. Newer entries carry a hash; older ones fall back to a size + bytes check. */
-    private fun sameHistoryPhoto(jpeg: ByteArray, hash: String): HistoryItem? = history.take(30).firstOrNull { h ->
+    private fun sameHistoryPhoto(jpeg: ByteArray, hash: String): HistoryItem? = history.firstOrNull { h ->
         if (h.photoPath == null) return@firstOrNull false
         if (h.hash != null) return@firstOrNull h.hash == hash
         val f = File(h.photoPath)
@@ -250,7 +267,61 @@ object Store {
     }
 
     /** The most recent search, for the "Last search" app shortcut. */
-    fun lastQuery(): Query? = history.firstOrNull()?.let { queryOf(it) }
+
+    // ---- Export and import (Settings → Data) ----
+
+    /** Bytes used by history photos, saved pages and their lists. */
+    fun storageBytes(): Long = runCatching { dir.listFiles()?.sumOf { it.length() } ?: 0L }.getOrDefault(0L)
+
+    /** Writes history, saved pages and their photos into one zip. Call off the main thread. */
+    fun exportZip(out: java.io.OutputStream) {
+        io.submit {}.get() // let pending saves land first
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            fun put(name: String, bytes: ByteArray) { zip.putNextEntry(java.util.zip.ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
+            put("trace-export.txt", "Trace export v1\n".toByteArray())
+            historyFile.takeIf { it.exists() }?.let { put("history.json", it.readBytes()) }
+            favoritesFile.takeIf { it.exists() }?.let { put("favorites.json", it.readBytes()) }
+            (history.mapNotNull { it.photoPath } + favorites.mapNotNull { it.thumbPath }).distinct().map(::File)
+                .filter { it.exists() && it.parentFile == dir }.forEach { put(it.name, it.readBytes()) }
+        }
+    }
+
+    /** Adds the searches and saved pages from a Trace export (ones already here are kept as they are). Returns how
+     *  many entries were added, or -1 if the file isn't a Trace export. Call off the main thread. */
+    fun importZip(input: java.io.InputStream): Int {
+        val photoName = Regex("""[hf]_[A-Za-z0-9-]{1,64}\.jpg""")
+        var historyText: String? = null; var favoritesText: String? = null; var isExport = false
+        java.util.zip.ZipInputStream(input).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                val name = e.name
+                when {
+                    e.isDirectory -> {}
+                    name == "trace-export.txt" -> isExport = true
+                    name == "history.json" -> historyText = String(zip.readBytes())
+                    name == "favorites.json" -> favoritesText = String(zip.readBytes())
+                    // Only plain photo names: nothing can be written outside Trace's own folder.
+                    name.matches(photoName) -> File(dir, name).takeIf { !it.exists() }?.writeBytes(zip.readBytes())
+                }
+            }
+        }
+        if (!isExport) return -1
+        fun local(path: String?) = path?.let { File(dir, File(it).name).takeIf { f -> f.exists() }?.absolutePath }
+        val newHistory = historyText?.let { runCatching { parseHistory(it) }.getOrNull() }.orEmpty()
+            .filter { h -> history.none { it.id == h.id } }
+            .map { h -> HistoryItem(h.id, h.time, local(h.photoPath), h.link, h.label, h.hash) }
+            .filter { it.photoPath != null || it.link != null }
+        val newFavorites = favoritesText?.let { runCatching { parseFavorites(it) }.getOrNull() }.orEmpty()
+            .filter { f -> favorites.none { it.id == f.id } }
+            .map { f -> Favorite(f.id, f.time, f.title, f.url, f.engine, f.collection, local(f.thumbPath)) }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            history.addAll(newHistory); history.sortByDescending { it.time }
+            while (history.size > MAX_HISTORY) history.removeAt(history.lastIndex)
+            favorites.addAll(newFavorites); favorites.sortByDescending { it.time }
+            saveHistory(); saveFavorites(); cleanOrphans()
+        }
+        return newHistory.size + newFavorites.size
+    }
 
     // ---- Files ----
 
@@ -264,7 +335,9 @@ object Store {
         appCtx?.let { c -> io.execute { runCatching { RecentWidget.refresh(c) } } }
     }
 
-    private fun readHistory(): List<HistoryItem> = readSafely(historyFile) { text ->
+    private fun readHistory(): List<HistoryItem> = readSafely(historyFile, ::parseHistory)
+
+    private fun parseHistory(text: String): List<HistoryItem> = run {
         val arr = JSONArray(text)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
@@ -287,7 +360,9 @@ object Store {
         writeSafely(favoritesFile, arr.toString())
     }
 
-    private fun readFavorites(): List<Favorite> = readSafely(favoritesFile) { text ->
+    private fun readFavorites(): List<Favorite> = readSafely(favoritesFile, ::parseFavorites)
+
+    private fun parseFavorites(text: String): List<Favorite> = run {
         val arr = JSONArray(text)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)

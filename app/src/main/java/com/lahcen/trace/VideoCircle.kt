@@ -313,13 +313,13 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                     if (playing) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
                         Box(Modifier.width(4.dp).height(18.dp).clip(CircleShape).background(cs.onSurface))
-                    } else Text("▶", color = cs.onSurface, fontSize = TextSize.Headline)
+                    } else Icon(LineIcons.Play, str(R.string.play), tint = cs.onSurface, modifier = Modifier.size(22.dp))
                 }
                 RoundIcon(LineIcons.ChevronRight, str(R.string.forward_one_frame)) { haptics.tick(); seekTo(posMs + stepMs) }
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(timeLabel(posMs.toLong(), precise = true), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold)
-                    Text("of " + timeLabel(durationMs, precise = false), color = cs.onSurfaceVariant, fontSize = TextSize.Caption)
+                    Text(str(R.string.of_duration, timeLabel(durationMs, precise = false)), color = cs.onSurfaceVariant, fontSize = TextSize.Caption)
                 }
             }
             // Filmstrip: tap or drag along it; the white frame shows where you are. Dots mark the clear moments.
@@ -381,7 +381,7 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
                         Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.7f))
                             .clickable(onClickLabel = str(R.string.remove)) { haptics.tick(); kept.removeAt(i) },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(LineIcons.Close, null, tint = Color.White, modifier = Modifier.size(12.dp)) }
+                    ) { Icon(LineIcons.Close, str(R.string.remove), tint = Color.White, modifier = Modifier.size(12.dp)) }
                 }
             }
         }
@@ -438,7 +438,7 @@ private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     Box(
         Modifier.size(44.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape).clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(18.dp)) }
+    ) { Icon(icon, label, tint = cs.onSurface, modifier = Modifier.size(18.dp)) }
 }
 
 private fun timeLabel(ms: Long, precise: Boolean): String {

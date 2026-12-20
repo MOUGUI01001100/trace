@@ -333,7 +333,6 @@
     <string name="back_to_results">Back to results</string>
     <string name="show_my_photo">Show my photo</string>
     <string name="ad_blocker_on_this_site">Ad blocker on this site</string>
-    <string name="photo_not_found_on_page">Couldn\'t find your photo on this page</string>
     <string name="several_photos">Several photos</string>
     <string name="your_latest_photos">Your latest photos · tap to search</string>
     <string name="just_now_short">Just now</string>
@@ -343,7 +342,6 @@
     <string name="show_latest_photos_hint">Your newest photos as a one-tap row on home and in New. Hidden in incognito.</string>
     <string name="edit_before_searching">Edit before searching</string>
     <string name="edit_before_searching_hint">Open a picked photo to circle or crop first, instead of searching its main object right away.</string>
-    <string name="new_short">New</string>
     <string name="tap_your_photo_to_change">Trace searched the main object. Tap your photo at the top to change what\'s searched.</string>
     <string name="add_frame">Add frame</string>
     <string name="remove">Remove</string>
@@ -352,4 +350,29 @@
         <item quantity="one">Search %1$d frame</item>
         <item quantity="other">Search %1$d frames</item>
     </plurals>
+    <string name="found_with_trace_on">Found with Trace · %1$s</string>
+    <string name="of_duration">of %1$s</string>
+    <string name="engine_lens_short">Lens</string>
+    <string name="cookie_banners">Cookie banners</string>
+    <string name="cookie_refuse">Refuse</string>
+    <string name="cookie_accept">Accept</string>
+    <string name="cookie_leave">Leave them</string>
+    <string name="cookie_banners_hint">On websites you open, Trace answers cookie banners for you. Refuse picks Reject or Necessary only when the site offers it, and accepts only when there is no other way to close the banner.</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="photos_go_to_engines">Your photo is sent to the search engines you turn on (Google, Bing, Yandex, TinEye) to find matches. Privacy policy</string>
+    <string name="cheapest_first">Cheapest first</string>
+    <string name="x_selected">%1$d selected</string>
+    <string name="select_several">Select several</string>
+    <string name="export_data">Export searches and saved pages</string>
+    <string name="import_data">Import from an export</string>
+    <string name="export_done">Export saved</string>
+    <string name="export_failed">Couldn\'t export</string>
+    <string name="import_failed">Not a Trace export file</string>
+    <string name="export_hint">Saves your history, saved pages and their photos in one file. Import it on a new phone, or after reinstalling.</string>
+    <string name="storage_used">Trace uses %1$s on this phone.</string>
+    <plurals name="import_done">
+        <item quantity="one">Added %1$d item</item>
+        <item quantity="other">Added %1$d items</item>
+    </plurals>
+    <string name="widget_recent_item">Recent search</string>
 </resources>

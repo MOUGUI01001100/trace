@@ -89,3 +89,33 @@ object Merge {
         return order to close
     }
 }
+
+/** Prices read from shop results ("4,95 €", "$12.99", "MAD 1 250,00"), to put the cheapest first. */
+object Prices {
+    /** The currency (the non-digit part, e.g. "€", "$", "MAD") and the amount, or null if there is no number. */
+    fun parse(text: String): Pair<String, Double>? {
+        val m = Regex("""\d[\d\s.,\u00A0\u202F']*""").find(text) ?: return null
+        var n = m.value.replace(Regex("""[\s\u00A0\u202F']"""), "").trimEnd('.', ',')
+        val lastDot = n.lastIndexOf('.'); val lastComma = n.lastIndexOf(',')
+        n = when {
+            lastDot >= 0 && lastComma >= 0 -> if (lastComma > lastDot) n.replace(".", "").replace(',', '.') else n.replace(",", "")
+            // "4,95" is a decimal comma; "1,250" (three digits after) is a thousands separator.
+            lastComma >= 0 -> if (n.length - lastComma - 1 == 3 && n.count { it == ',' } >= 1 && !n.startsWith("0,")) n.replace(",", "") else n.replace(',', '.')
+            lastDot >= 0 && n.count { it == '.' } > 1 -> n.replace(".", "")
+            else -> n
+        }
+        val amount = n.toDoubleOrNull() ?: return null
+        val currency = text.replace(m.value, " ").replace(Regex("""[\s\u00A0\u202F]+"""), " ").trim().uppercase()
+        return currency to amount
+    }
+
+    /** Cheapest first: the most common currency leads (sorted by amount), then the others; unreadable prices last. */
+    fun <T> cheapestFirst(items: List<T>, price: (T) -> String): List<T> {
+        val parsed = items.map { it to parse(price(it)) }
+        val main = parsed.mapNotNull { it.second?.first }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        return parsed.sortedWith(compareBy<Pair<T, Pair<String, Double>?>>(
+            { if (it.second == null) 2 else if (it.second!!.first == main) 0 else 1 },
+            { it.second?.second ?: Double.MAX_VALUE },
+        )).map { it.first }
+    }
+}

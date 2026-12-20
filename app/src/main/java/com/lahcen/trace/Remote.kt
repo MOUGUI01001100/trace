@@ -68,6 +68,9 @@ object Remote {
                 }
             }.getOrNull()
         } ?: return
+        // A file written for newer builds ("minBuild" above this install) is ignored: the last good copy stays.
+        val minBuild = runCatching { JSONObject(text).optInt("minBuild", 0) }.getOrDefault(0)
+        if (minBuild > installedBuild(ctx)) return
         val parsed = runCatching { parse(text) }.getOrNull() ?: return
         config = parsed
         withContext(Dispatchers.IO) { runCatching { File(ctx.filesDir, CACHE).writeText(text) } }
@@ -76,7 +79,7 @@ object Remote {
     private fun engine(name: String) = Engine.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
 
-    private fun parse(text: String): RemoteConfig {
+    internal fun parse(text: String): RemoteConfig {
         val o = JSONObject(text)
         val texts = o.optJSONObject("texts")?.let { t -> t.keys().asSequence().associateWith { t.optString(it) } }.orEmpty()
         val order = o.optJSONArray("engineOrder")?.let { a -> (0 until a.length()).mapNotNull { engine(a.optString(it)) } }.orEmpty()

@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         Remote.load(this)
         // After the saved config is loaded (before, features.webDebug always read as its default, off), and again
         // after each fetch below, so turning the switch on over the air works without restarting twice.
-        runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug) }
+        runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this)) }
         Prefs(this).applyNewDefaults()
         Store.incognito = Prefs(this).incognito
         HapticsPref.on = Prefs(this).haptics
@@ -153,6 +153,17 @@ class MainActivity : ComponentActivity() {
     private var asking = false
 
     override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis(); wentAway = true }
+
+    /** Short on memory: free the result pages no screen is showing (kept searches you flipped away from), so
+     *  Android doesn't close Trace in the background. The search on screen is never touched. */
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        ) runCatching { ResultsCache.dropAllHidden() }
+    }
     /** Trace went to the background since the last check (a screenshot taken inside Trace doesn't count). */
     private var wentAway = true
 
@@ -182,7 +193,7 @@ class MainActivity : ComponentActivity() {
         if (locked.value) window.decorView.post { unlock() }
         lifecycleScope.launch {
             Remote.refresh(this@MainActivity)
-            runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug) }
+            runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this@MainActivity)) }
             // The remote default style applies right away to anyone who hasn't picked a style.
             val p = Prefs(this@MainActivity)
             if (!p.choseStyle) Palette.style = p.appStyle

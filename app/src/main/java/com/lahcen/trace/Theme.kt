@@ -109,3 +109,11 @@ fun rememberHaptics(): Haptics {
     val view = LocalView.current
     return remember(view) { Haptics(view) }
 }
+
+/** The floating cards (results top bar, engine bar, website bars): one place for their colours, so every bar
+ *  stays the same. 95% opaque with a faint light edge. */
+object Cards {
+    val bg: Color get() = if (Palette.dark) Color(0xF22B2A27) else Color(0xF2F1EFE8)
+    val button: Color get() = if (Palette.dark) Color(0xFF353431) else Color(0xFFE4E1D8)
+    val edge: Color get() = if (Palette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+}

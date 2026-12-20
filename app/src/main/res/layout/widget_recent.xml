@@ -49,6 +49,7 @@
 
         <ImageView
             android:id="@+id/recent_1"
+            android:contentDescription="@string/widget_recent_item"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
@@ -58,6 +59,7 @@
 
         <ImageView
             android:id="@+id/recent_2"
+            android:contentDescription="@string/widget_recent_item"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginStart="8dp"
@@ -68,6 +70,7 @@
 
         <ImageView
             android:id="@+id/recent_3"
+            android:contentDescription="@string/widget_recent_item"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginStart="8dp"

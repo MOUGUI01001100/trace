@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,6 +69,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.delay
 
 /**
  * Trace's own results for one engine: a header ("24 results from Google" · Open full page), the engine's
@@ -120,9 +129,9 @@ fun NativeResultsView(
                 AppChip(selected = section == i, onClick = { if (section != i) { haptics.tick(); onSection(i) } }, label = label)
             }
         }
-        // Testing only (texts.lensDebug = "on"): what the Google Lens widening did.
+        // Debug builds only: what the Google Lens widening did.
         val lens = listOfNotNull(lensAddr.value?.let { "Address: $it" }, lensNote.value).joinToString("\n").ifEmpty { null }
-        if (engine == Engine.GOOGLE && lens != null && Remote.config.text("lensDebug", "off") == "on") Text(
+        if (engine == Engine.GOOGLE && lens != null && isDebugBuild(androidx.compose.ui.platform.LocalContext.current)) Text(
             lens, color = cs.onSurfaceVariant, fontSize = TextSize.Caption,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(cs.surfaceContainerHigh).padding(8.dp),
         )
@@ -137,7 +146,7 @@ fun NativeResultsView(
         var preview by remember { mutableStateOf<NativeItem?>(null) }
         preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
+            CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
             if (list == null) ReadingSkeleton()
             if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail, badge = { r ->
                 if (sameness != null && (sameness[r.img] ?: 99) <= ImageHash.SAME) str(R.string.exact_copy) else null
@@ -288,14 +297,22 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             // The first tiles fade and rise in one after another, once (not again when scrolled back to).
             val key = it.href + it.img
             val fresh = i < 8 && key !in appeared
-            val a = remember { androidx.compose.animation.core.Animatable(if (fresh) 0f else 1f) }
+            val a = remember { Animatable(if (fresh) 0f else 1f) }
             LaunchedEffect(Unit) {
-                if (fresh) { appeared += key; kotlinx.coroutines.delay(i * 45L); a.animateTo(1f, androidx.compose.animation.core.tween(280)) }
+                if (fresh) { appeared += key; delay(i * 45L); a.animateTo(1f, tween(280)) }
             }
             Column(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Box {
                     Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true, corner = 16)
+                    if (it in LocalPicked.current) Box(
+                        Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.35f)).border(2.dp, Color.White, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        Box(Modifier.padding(8.dp).size(26.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                            Icon(LineIcons.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        }
+                    }
                     badge(it)?.let { b ->
                         Text(
                             b, color = Color.White, fontSize = TextSize.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -311,7 +328,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
 }
 
 /** Long-press on a result: who to tell (set by NativeResultsView). */
-private val LocalItemPreview = androidx.compose.runtime.staticCompositionLocalOf<(NativeItem) -> Unit> { {} }
+private val LocalItemPreview = staticCompositionLocalOf<(NativeItem) -> Unit> { {} }
 
 /** Tap opens the result; long-press shows the quick preview. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -327,13 +344,13 @@ private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit):
 
 /** Quick preview: the big picture, title, site and price, with Open · Copy link · Share. */
 @Composable
-private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open: (NativeItem) -> Unit) {
+private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open: (NativeItem) -> Unit, onSelect: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        val grow = remember { androidx.compose.animation.core.Animatable(0.9f) }
-        androidx.compose.runtime.LaunchedEffect(Unit) { grow.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 600f)) }
+        val grow = remember { Animatable(0.9f) }
+        LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 600f)) }
         Column(
             Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }.padding(horizontal = 20.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp)).background(DialogBg).padding(12.dp),
@@ -346,6 +363,7 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
                 ClaudeButton(str(R.string.copy_link), { haptics.tap(); copyLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
                 ClaudeButton(str(R.string.share), { haptics.tap(); shareLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
             }
+            if (onSelect != null) ClaudeButton(str(R.string.select_several), { haptics.tap(); onSelect(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 8.dp), true, LineIcons.Check, false)
             ClaudeButton(str(R.string.open), { haptics.tap(); onDismiss(); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
         }
     }
@@ -374,15 +392,20 @@ fun MergedResultsView(
     var filter by remember { mutableStateOf(0) } // 0 all · 1 exact copies · 2 shops
     val byFilter = when (filter) {
         1 -> merged.filter { it.item.img in copies }
-        2 -> merged.filter { it.item.price.isNotBlank() }
+        2 -> Prices.cheapestFirst(merged.filter { it.item.price.isNotBlank() }) { it.item.price }
         else -> merged
     }
+    // Several results picked (long-press → Select several): taps add or remove, a bar offers Copy and Share.
+    val picked = remember(merged) { mutableStateListOf<NativeItem>() }
+    var selecting by remember(merged) { mutableStateOf(false) }
+    fun toggle(item: NativeItem) { if (item in picked) picked.remove(item) else picked.add(item); if (picked.isEmpty()) selecting = false }
+    val openOrPick: (NativeItem) -> Unit = { item -> if (selecting) toggle(item) else onOpenItem(item) }
     val hasMore = close != null && merged.count { it.item.img in close } < merged.size
     val limited = filter == 0 && hasMore && !everything
     val shown = if (ordering) emptyList() else byFilter.filter { (!limited || it.item.img in close!!) && failed[it.item.img] != true }
     val byItem = remember(merged) { merged.associateBy({ it.item }, { it.engines }) }
     var preview by remember { mutableStateOf<NativeItem?>(null) }
-    preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
+    preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem, onSelect = { selecting = true; if (p !in picked) picked.add(p) }) }
     val haptics = rememberHaptics()
     val header: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -435,7 +458,7 @@ fun MergedResultsView(
                         ordering -> str(R.string.comparing_with_your_photo)
                         shown.isEmpty() && stillReading -> str(R.string.reading_all_engines)
                         limited -> str(R.string.x_close_matches, shown.size)
-                        else -> plural(R.plurals.merged_results, shown.size)
+                        else -> plural(R.plurals.merged_results, shown.size) + if (filter == 2 && shown.size > 1) " · " + str(R.string.cheapest_first) else ""
                     } + if (comparing && shown.isNotEmpty() && !ordering) " · " + str(R.string.comparing_with_your_photo) else "",
                     color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(vertical = 6.dp),
                 )
@@ -446,8 +469,8 @@ fun MergedResultsView(
         }
     }
     Box(Modifier.fillMaxSize().background(cs.surface)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
-            if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, onOpenItem, { failed[it.img] = true }, { item ->
+        CompositionLocalProvider(LocalItemPreview provides { preview = it }, LocalPicked provides picked.toSet()) {
+            if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, openOrPick, { failed[it.img] = true }, { item ->
                 byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
             }, header = header)
             else Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -455,8 +478,27 @@ fun MergedResultsView(
                 if (stillReading || ordering) ReadingSkeleton()
             }
         }
+        if (selecting) {
+            val ctx = LocalContext.current
+            val links = picked.joinToString("\n") { it.href }
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 86.dp)
+                    .clip(CircleShape).background(Cards.bg).border(1.dp, Cards.edge, CircleShape).padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(str(R.string.x_selected, picked.size), color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                ClaudeButton(str(R.string.copy_link), { haptics.tap(); copyLink(ctx, links); picked.clear(); selecting = false }, Modifier, true, null, false)
+                ClaudeButton(str(R.string.share), { haptics.tap(); shareLink(ctx, links); picked.clear(); selecting = false }, Modifier, true, null, true)
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.cancel)) { picked.clear(); selecting = false }, contentAlignment = Alignment.Center) {
+                    Icon(LineIcons.Close, str(R.string.cancel), tint = cs.onSurface, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
     }
 }
+
+/** The results picked in selection mode, so their tiles show a check. */
+private val LocalPicked = compositionLocalOf<Set<NativeItem>> { emptySet() }
 
 
 /** While an engine's results are being read: the grid's shape, shimmering, instead of an empty screen. */

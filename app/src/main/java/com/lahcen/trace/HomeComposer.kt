@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,6 +104,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import kotlinx.coroutines.withContext
 
 /*
  * Trace's one look, inspired by the Claude Android app: warm greys, serif headings, a ☰ drawer,
@@ -166,14 +172,11 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
                 RoundIconButton(LineIcons.Menu, str(R.string.menu), { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
                 // The title fades out while the incognito pill is stretched across the bar.
-                val titleAlpha by androidx.compose.animation.core.animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
+                val titleAlpha by animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
                 Text(
                     if (s.photo != null) str(R.string.circle_what_to_search) else str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
-                if (Flags.newSearchButton && s.query != null) {
-                    RoundIconButton(LineIcons.Plus, str(R.string.new_search), { act.clear() }, Modifier.padding(end = 8.dp))
-                }
                 IncognitoPill()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -227,7 +230,7 @@ private fun ComposerViewfinder(act: HomeActions) {
                 onCancel = { Finder.open = false },
                 onCaptured = { Finder.open = false; act.captured(it) },
             ) { shoot, b ->
-                androidx.compose.runtime.SideEffect { shooter.value = shoot; busy = b }
+                SideEffect { shooter.value = shoot; busy = b }
             }
         }
         Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,7 +238,7 @@ private fun ComposerViewfinder(act: HomeActions) {
                 Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
                     .clickable(onClickLabel = str(R.string.close_camera)) { haptics.tap(); Finder.open = false },
                 contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            ) { Icon(LineIcons.Close, str(R.string.close_camera), tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
             Row(
                 Modifier.weight(1f).height(52.dp).clip(CircleShape).background(if (busy) cs.surfaceContainerHighest else cs.onSurface)
                     .clickable(enabled = !busy, onClickLabel = str(R.string.take_photo)) { haptics.success(); shooter.value?.invoke() },
@@ -248,7 +251,7 @@ private fun ComposerViewfinder(act: HomeActions) {
                 Modifier.size(52.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
                     .clickable(onClickLabel = str(R.string.photos)) { haptics.tap(); Finder.open = false; act.gallery() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.Photo, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            ) { Icon(LineIcons.Photo, str(R.string.photos), tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
         }
     }
 }
@@ -281,12 +284,12 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             ) {
                 // The picture itself (screenshot or copied image), small; a link icon for links.
                 val ctx2 = LocalContext.current
-                val thumb by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, clip) {
-                    value = (clip as? ClipOffer.Image)?.let { c ->
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { ctx2.contentResolver.loadThumbnail(c.uri, android.util.Size(160, 160), null).asImageBitmap() }.getOrNull()
-                        }
+                val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, clip) {
+                    val c = clip as? ClipOffer.Image
+                    val loaded = if (c == null) null else withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { ctx2.contentResolver.loadThumbnail(c.uri, android.util.Size(160, 160), null).asImageBitmap() }.getOrNull()
                     }
+                    value = loaded
                 }
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(ClaudeFill), contentAlignment = Alignment.Center) {
                     val t = thumb
@@ -428,14 +431,16 @@ private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, e
     }
 }
 
-private val DockShape = RoundedCornerShape(28.dp)
+private val DockShape = RoundedCornerShape(31.dp)
 
 @Composable
 private fun Modifier.dock(): Modifier {
     val cs = MaterialTheme.colorScheme
-    return this.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp).fillMaxWidth()
-        .shadow(14.dp, DockShape).clip(DockShape).background(cs.surfaceContainerHigh)
-        .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), DockShape)
+    // Same floating card as the results and website bars.
+    return this.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 12.dp).fillMaxWidth()
+        .shadow(14.dp, DockShape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+        .clip(DockShape).background(Cards.bg)
+        .border(1.dp, Cards.edge, DockShape)
 }
 
 /** The dock once a photo or link is chosen: which engines will run, and one big Search button. */
@@ -450,10 +455,10 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
     val engines = all.filter { it !in off }
     var picker by remember { mutableStateOf(false) }
     // Concept 2: an engine stack ("G B Y S · 3 of 4 ⌄") that opens the engine picker, and a white Search pill.
-    Row(Modifier.dock().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.dock().padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box {
             Row(
-                Modifier.height(56.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                Modifier.height(50.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
                     .clickable(onClickLabel = str(R.string.choose_engines)) { haptics.tick(); picker = true }
                     .padding(start = 12.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -514,8 +519,8 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             }
         }
         Row(
-            Modifier.weight(1f).height(56.dp).clip(CircleShape)
-                .background(if (s.ready) cs.onSurface else cs.surfaceContainerHighest)
+            Modifier.weight(1f).height(50.dp).clip(CircleShape)
+                .background(if (s.ready) cs.onSurface else Cards.button)
                 .clickable(enabled = s.ready, onClickLabel = str(R.string.search)) {
                     haptics.success(); SearchSession.engines = engines.takeIf { off.isNotEmpty() }; act.search()
                 },
@@ -692,8 +697,6 @@ private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -
 }
 
 /** Delete a past search from a menu outside the History screen. */
-internal fun deleteHistoryQuietly(item: HistoryItem) { Store.takeHistory(item.id)?.let { Store.dropFile(it.second.photoPath) } }
-
 @Composable
 private fun DrawerIcon(icon: ImageVector) = Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
 
@@ -713,7 +716,7 @@ private fun IncognitoPill() {
     val haptics = rememberHaptics()
     val on = Store.incognito
     val violet = Tok.violet
-    val width by androidx.compose.animation.core.animateDpAsState(
+    val width by animateDpAsState(
         if (on) 230.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
     )
     val bg by androidx.compose.animation.animateColorAsState(if (on) Tok.violetBg else ClaudeFill, tween(260), label = "pillBg")
@@ -754,7 +757,7 @@ private fun ScreenshotAccessCard() {
     }
     // Coming back from Android's settings: check again.
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(owner) {
+    DisposableEffect(owner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { hasFull = full(); hasPartial = partial() } }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }

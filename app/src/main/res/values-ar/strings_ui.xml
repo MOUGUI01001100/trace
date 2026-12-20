@@ -349,7 +349,6 @@
     <string name="back_to_results">العودة إلى النتائج</string>
     <string name="show_my_photo">أظهر صورتي</string>
     <string name="ad_blocker_on_this_site">مانع الإعلانات في هذا الموقع</string>
-    <string name="photo_not_found_on_page">تعذّر العثور على صورتك في هذه الصفحة</string>
     <string name="several_photos">عدة صور</string>
     <string name="your_latest_photos">أحدث صورك · المس للبحث</string>
     <string name="just_now_short">الآن</string>
@@ -359,7 +358,6 @@
     <string name="show_latest_photos_hint">أحدث صورك بلمسة واحدة في الرئيسية وفي «جديد». تُخفى في وضع التصفح الخفي.</string>
     <string name="edit_before_searching">التعديل قبل البحث</string>
     <string name="edit_before_searching_hint">فتح الصورة المختارة لتحديدها أو قصّها أولًا، بدل البحث عن العنصر الرئيسي فورًا.</string>
-    <string name="new_short">جديد</string>
     <string name="tap_your_photo_to_change">بحث Trace عن العنصر الرئيسي. المس صورتك في الأعلى لتغيير ما يُبحث عنه.</string>
     <string name="add_frame">إضافة لقطة</string>
     <string name="remove">إزالة</string>
@@ -372,4 +370,33 @@
         <item quantity="many">ابحث عن %1$d لقطة</item>
         <item quantity="other">ابحث عن %1$d لقطة</item>
     </plurals>
+    <string name="found_with_trace_on">وُجد عبر Trace · %1$s</string>
+    <string name="of_duration">من %1$s</string>
+    <string name="engine_lens_short">Lens</string>
+    <string name="cookie_banners">لافتات ملفات تعريف الارتباط</string>
+    <string name="cookie_refuse">رفض</string>
+    <string name="cookie_accept">قبول</string>
+    <string name="cookie_leave">تركها</string>
+    <string name="cookie_banners_hint">في المواقع التي تفتحها، يجيب Trace على لافتات ملفات تعريف الارتباط نيابةً عنك. يختار «رفض» زر الرفض أو «الضرورية فقط» عندما يتيحه الموقع، ولا يقبل إلا إذا لم تكن هناك طريقة أخرى لإغلاق اللافتة.</string>
+    <string name="privacy_policy">سياسة الخصوصية</string>
+    <string name="photos_go_to_engines">تُرسل صورتك إلى محركات البحث التي تفعّلها (Google وBing وYandex وTinEye) للعثور على نتائج مطابقة. سياسة الخصوصية</string>
+    <string name="cheapest_first">الأرخص أولاً</string>
+    <string name="x_selected">تم تحديد %1$d</string>
+    <string name="select_several">تحديد عدة نتائج</string>
+    <string name="export_data">تصدير عمليات البحث والصفحات المحفوظة</string>
+    <string name="import_data">استيراد من ملف تصدير</string>
+    <string name="export_done">تم حفظ التصدير</string>
+    <string name="export_failed">تعذّر التصدير</string>
+    <string name="import_failed">هذا ليس ملف تصدير Trace</string>
+    <string name="export_hint">يحفظ سجلك وصفحاتك المحفوظة وصورها في ملف واحد. استورده على هاتف جديد أو بعد إعادة التثبيت.</string>
+    <string name="storage_used">يستخدم Trace ‏%1$s على هذا الهاتف.</string>
+    <plurals name="import_done">
+        <item quantity="one">تمت إضافة %1$d عنصر</item>
+        <item quantity="zero">تمت إضافة %1$d عناصر</item>
+        <item quantity="two">تمت إضافة %1$d عناصر</item>
+        <item quantity="few">تمت إضافة %1$d عناصر</item>
+        <item quantity="many">تمت إضافة %1$d عناصر</item>
+        <item quantity="other">تمت إضافة %1$d عناصر</item>
+    </plurals>
+    <string name="widget_recent_item">بحث حديث</string>
 </resources>

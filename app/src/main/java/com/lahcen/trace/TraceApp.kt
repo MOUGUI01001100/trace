@@ -50,6 +50,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 
 /* The whole app below the activity: the screen stack, the photo being worked on, and every hand-off between screens. */
 
@@ -72,12 +75,12 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     var newSheet by remember { mutableStateOf(false) }
     // Name older photo searches once, in the background, so Recent never shows "Photo search" twice.
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        withContext(kotlinx.coroutines.Dispatchers.Default) {
             Store.unnamedPhotos().forEach { item ->
                 val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
                 val bmp = runCatching { android.graphics.BitmapFactory.decodeFile(item.photoPath, opts) }.getOrNull() ?: return@forEach
                 val name = runCatching { labelImage(bmp) }.getOrNull()?.firstOrNull()
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
                     Store.setLabel(item.id, name?.replaceFirstChar { it.uppercase() } ?: "-")
                 }
             }
@@ -134,8 +137,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     /** Search a past entry again (from History or a recent thumbnail on home). */
-    fun openHistoryItem(item: HistoryItem, engine: Engine? = null) {
-        val q = Store.queryOf(item)
+    fun openHistoryItem(item: HistoryItem, engine: Engine? = null) = scope.launch {
+        // The saved photo is read and decoded off the main thread, so a big photo never makes the screen stutter.
+        val q = withContext(Dispatchers.IO) { runCatching { Store.queryOf(item) }.getOrNull() }
         if (q == null) toast(str(R.string.that_search_is_no_longer_available))
         else {
             Batch.clear(); query = q
@@ -334,8 +338,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             is SharedInput.Action -> when (s.name) {
                 ACTION_OPEN_CAMERA -> push(Screen.Camera)
                 ACTION_LAST_SEARCH -> {
-                    val q = Store.lastQuery()
-                    if (q == null) toast(str(R.string.no_searches_yet)) else { query = q; push(Screen.Results(q)) }
+                    // In incognito the last search is never reopened (another app could send this action).
+                    val last = if (Store.incognito) null else Store.history.firstOrNull()
+                    if (last == null) toast(str(R.string.no_searches_yet)) else openHistoryItem(last)
                 }
                 else -> {
                     cropAfterPick = s.name == ACTION_SEARCH_SCREENSHOT
@@ -353,14 +358,14 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     BackHandler(enabled = stack.size > 1) { pop() }
 
     // Screens slide in from the right going forward, and back out to the right going back.
-    androidx.compose.runtime.CompositionLocalProvider(LocalAppNav provides nav) {
+    CompositionLocalProvider(LocalAppNav provides nav) {
     AnimatedContent(
         targetState = stack.last() to stack.size,
         transitionSpec = {
             val forward = targetState.second >= initialState.second
             val dir = if (forward) 1 else -1
             // Claude-like: a short slide with a soft ease, the new screen fading in over the old one fading out.
-            val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            val ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
             (slideInHorizontally(tween(300, easing = ease)) { w -> dir * w / 10 } + fadeIn(tween(220, delayMillis = 40, easing = ease)))
                 .togetherWith(slideOutHorizontally(tween(300, easing = ease)) { w -> -dir * w / 16 } + fadeOut(tween(150)))
         },
@@ -390,11 +395,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     crop = { (query as? Query.Photo)?.let { push(Screen.Crop(it.bitmap, thenSearch = false)) } },
                     ocr = { (query as? Query.Photo)?.let { push(Screen.Ocr(it)) } },
                     // Circling (or tapping a dot) only selects that part; the Search button then searches it.
-                    // Set features.circleAutoSearch = true in config/remote.json to search straight away instead.
-                    searchObject = { box ->
-                        if (Flags.circleAutoSearch) (query as? Query.Photo)?.let { searchRegion(it, box) }
-                        else highlight = box
-                    },
+                    searchObject = { box -> highlight = box },
                     clearHighlight = { highlight = null },
                     clipSearch = {
                         when (val c = clip.value) {
@@ -412,12 +413,12 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     screenshot = { cropAfterPick = true; pickImage() },
                     photoSearch = { usePhoto(it, After.SMART) },
                     photoEdit = { usePhoto(it, After.NOTHING) },
-                    captured = { if (Flags.cameraSearchNow) searchBitmap(it, popFirst = false) else stageBitmap(it) },
+                    captured = { stageBitmap(it) },
                 ),
             )
             is Screen.Results -> {
                 // A new photo (e.g. "Next photo" in a batch) gets a fresh results screen, not the old pages.
-                androidx.compose.runtime.key(screen) { ResultsScreen(
+                key(screen) { ResultsScreen(
                     query = screen.query,
                     source = screen.source,
                     region = screen.region,
