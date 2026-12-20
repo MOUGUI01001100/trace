@@ -737,7 +737,7 @@ private fun pullToRefresh(
 /** A full-screen video from a website: over the whole screen, system bars hidden; turning the phone works. */
 @Composable
 private fun FullScreenVideo(view: android.view.View?) {
-    val activity = LocalContext.current as? android.app.Activity ?: return
+    val activity = androidx.activity.compose.LocalActivity.current ?: return
     DisposableEffect(view) {
         if (view == null) return@DisposableEffect onDispose { }
         val decor = activity.window.decorView as android.view.ViewGroup
