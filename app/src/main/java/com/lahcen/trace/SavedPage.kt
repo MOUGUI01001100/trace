@@ -140,7 +140,9 @@ private fun SavedPageContent(
                     probe.webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                             val to = r.url.host
-                            if (isUserGesture && to != null && AdBlock.siteKey(to) == AdBlock.siteKey(from) && !AdBlock.blocks(to)) view.loadUrl(r.url.toString())
+                            // A link you tapped that opens a "new tab" (very common for links to other sites) opens here;
+                            // pop-ups the page opened by itself, or to ad servers, are dropped.
+                            if (isUserGesture && to != null && !AdBlock.blocks(to) && !FilterLists.blocks(to, AdBlock.siteKey(to) != AdBlock.siteKey(from))) view.loadUrl(r.url.toString())
                             else view.post { blocked++ }
                             v.post { runCatching { v.destroy() } }
                             return true

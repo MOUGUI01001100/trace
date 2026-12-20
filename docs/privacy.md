@@ -1,6 +1,6 @@
 # Trace privacy policy
 
-Last updated: 20 December 2026
+Last updated: 20 December 2026 (ad lists added)
 
 Trace is a reverse image search app for Android. This page explains what happens to your photos and data when you use it.
 
@@ -41,6 +41,7 @@ Trace shows ads from Google AdMob. AdMob may use your device's advertising ID an
 
 - Settings that change without an app update are read from Trace's GitHub repository. GitHub sees your IP address, like any website.
 - Site icons in results are loaded through Google's icon service, which sees the names of the sites in your results.
+- About once a week, on Wi-Fi, Trace downloads public ad-blocking lists from easylist.to and filters.adtidy.org (AdGuard). Those sites see your IP address; nothing about your searches is sent.
 - Text and object recognition (copy text, object dots) run on your phone with Google ML Kit; the photo is not uploaded for that.
 
 ## Crash reports

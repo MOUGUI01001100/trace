@@ -40,7 +40,9 @@ object FilterLists {
         runCatching { load(ctx) }
         val stamp = File(dir(ctx), "stamp")
         val age = System.currentTimeMillis() - (stamp.takeIf { it.exists() }?.lastModified() ?: 0L)
-        if (age > REFRESH_MS || block.isEmpty()) runCatching { refresh(ctx); load(ctx) }
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        val unmetered = cm?.let { !it.isActiveNetworkMetered } ?: false
+        if ((age > REFRESH_MS || block.isEmpty()) && unmetered) runCatching { refresh(ctx); load(ctx) }
     }
 
     private fun urls(): List<String> =
