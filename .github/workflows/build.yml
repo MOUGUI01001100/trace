@@ -48,7 +48,9 @@ jobs:
           KS: ${{ secrets.TRACE_KEYSTORE_B64 }}
         run: |
           if [ -z "$KS" ]; then echo "Missing secret TRACE_KEYSTORE_B64: add the release key in Settings > Secrets and variables > Actions"; exit 1; fi
-          echo "$KS" | base64 -d > app/release.jks
+          # Spaces or line breaks picked up while pasting are ignored.
+          printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > app/release.jks || { echo "TRACE_KEYSTORE_B64 isn't a valid key block: paste only the long block from the key file"; exit 1; }
+          echo "Key file: $(wc -c < app/release.jks) bytes"
 
       - name: Build release APK
         env:
