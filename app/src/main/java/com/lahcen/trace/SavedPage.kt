@@ -163,10 +163,10 @@ fun SavedPageScreen(
     LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
     DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else onBack() }
-    val toggleBlocker = {
+    val toggleBlocker: () -> Unit = {
         val site = pageSite.get()
         if (site in AdBlock.paused) AdBlock.paused -= site else AdBlock.paused += site
-        blockerOff = site in AdBlock.paused; blocked = 0; web?.reload()
+        blockerOff = site in AdBlock.paused; blocked = 0; web?.reload(); Unit
     }
     if (fromResults) {
         Box(Modifier.fillMaxSize().background(cs.surface).navigationBarsPadding()) {
