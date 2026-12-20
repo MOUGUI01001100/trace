@@ -1,6 +1,12 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.input.pointer.pointerInput
+
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.togetherWith
@@ -170,6 +176,9 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
     ) {
         Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
+          // While the "+" menu is open, a tap anywhere above the bar closes it (not only the × button).
+          Box(Modifier.weight(1f).fillMaxWidth()) {
+           Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
                 RoundIconButton(LineIcons.Menu, str(R.string.menu), { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
@@ -184,6 +193,12 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
             }
+           }
+            if (sheet) Box(
+                Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { sheet = false } }
+                    .semantics { contentDescription = str(R.string.close) },
+            )
+          }
             // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
             // the old content fades out first, the new one fades in once the size has settled.
             val mode = when { active -> 2; Finder.open -> 1; else -> 0 }

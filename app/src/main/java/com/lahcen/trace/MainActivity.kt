@@ -196,6 +196,8 @@ class MainActivity : ComponentActivity() {
             runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this@MainActivity)) }
             // The public ad lists: loaded from the phone, refreshed in the background about once a week.
             launch { runCatching { FilterLists.start(applicationContext) } }
+            // Get the engines ready on the first idle moment, so the first search starts faster.
+            Warmup.onAppOpen(applicationContext)
             // The remote default style applies right away to anyone who hasn't picked a style.
             val p = Prefs(this@MainActivity)
             if (!p.choseStyle) Palette.style = p.appStyle
@@ -287,6 +289,9 @@ class MainActivity : ComponentActivity() {
                     else -> null
                 }
             }
+            // The floating bubble's screen picture: only Trace's own file of it is accepted.
+            ACTION_BUBBLE_SHOT -> i.data?.takeIf { it.authority == "$packageName.files" && it.path?.startsWith("/bubble/") == true }
+                ?.let { shared.value = SharedInput.Image(it) }
             ACTION_OPEN_HISTORY -> i.getStringExtra(EXTRA_HISTORY_ID)?.let { shared.value = SharedInput.History(it) }
             ACTION_PICK_PHOTO, ACTION_SEARCH_SCREENSHOT, ACTION_OPEN_CAMERA, ACTION_LAST_SEARCH ->
                 shared.value = SharedInput.Action(i.action!!)

@@ -73,6 +73,7 @@ private val SettingsIndex get() = listOf(
     Triple(str(R.string.clear_engine_data), SettingsPage.PRIVACY, listOf("cookies", "cache", "sign out", "google account", "clear")),
     Triple(str(R.string.safesearch), SettingsPage.SEARCHING, listOf("explicit", "adult", "filter", "strict", "nsfw", "safe")),
     Triple(str(R.string.start_uploading_right_away), SettingsPage.SEARCHING, listOf("upload", "faster", "instant")),
+    Triple(str(R.string.floating_bubble), SettingsPage.SEARCHING, listOf("bubble", "floating", "overlay", "circle", "screen", "bulle", "فقاعة")),
     Triple(str(R.string.opens_first), SettingsPage.ENGINES, listOf("default engine", "first tab", "google", "bing", "yandex")),
     Triple(str(R.string.engines_on_off_and_order), SettingsPage.ENGINES, listOf("hide", "show", "order", "reorder", "google", "bing", "yandex")),
     Triple(str(R.string.app_lock), SettingsPage.PRIVACY, listOf("lock", "fingerprint", "face", "pin", "password", "biometric")),
@@ -113,6 +114,27 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             }
             Toast.makeText(ctx, str(if (ok) R.string.export_done else R.string.export_failed), Toast.LENGTH_SHORT).show()
         }
+    }
+    // Floating bubble: screen sharing permission (asked each time the bubble is turned on), then start it.
+    val projectionAsk = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (r.resultCode == android.app.Activity.RESULT_OK && data != null) BubbleService.start(ctx, r.resultCode, data)
+    }
+    fun askProjection() {
+        val mpm = ctx.getSystemService(android.media.projection.MediaProjectionManager::class.java)
+        runCatching { projectionAsk.launch(mpm.createScreenCaptureIntent()) }
+    }
+    val notifAsk = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { askProjection() }
+    fun turnBubbleOn() {
+        if (!BubbleService.canDrawOverlays(ctx)) {
+            android.widget.Toast.makeText(ctx, str(R.string.bubble_allow_overlay), android.widget.Toast.LENGTH_LONG).show()
+            runCatching {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)))
+            }
+            return
+        }
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) askProjection() else notifAsk.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
     val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) dataScope.launch {
@@ -214,6 +236,12 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             SwitchRow(str(R.string.show_latest_photos_on_home), str(R.string.show_latest_photos_hint), latest) { on -> latest = on; prefs.showLatestPhotos = on }
                             var editFirst by remember { mutableStateOf(prefs.editFirst) }
                             SwitchRow(str(R.string.edit_before_searching), str(R.string.edit_before_searching_hint), editFirst) { on -> editFirst = on; prefs.editFirst = on }
+                        }
+                        Gap()
+                        Group {
+                            SwitchRow(str(R.string.floating_bubble), str(R.string.floating_bubble_hint), BubbleService.on.value) { on ->
+                                if (on) turnBubbleOn() else BubbleService.stop(ctx)
+                            }
                         }
                         Hint(str(R.string.results_show_in_trace_s_own))
                     }
