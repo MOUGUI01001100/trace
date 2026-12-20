@@ -526,10 +526,10 @@ private fun RewardOffer(modifier: androidx.compose.ui.Modifier) {
     val show = Ads.offerReward
     androidx.compose.runtime.LaunchedEffect(show) { if (show) { kotlinx.coroutines.delay(10_000); Ads.offerReward = false } }
     androidx.compose.animation.AnimatedVisibility(
-        show, modifier,
+        visible = show, modifier = modifier,
         enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
         exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
-    ) {
+        content = {
         val cs = androidx.compose.material3.MaterialTheme.colorScheme
         androidx.compose.foundation.layout.Row(
             androidx.compose.ui.Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(62.dp)
@@ -553,5 +553,5 @@ private fun RewardOffer(modifier: androidx.compose.ui.Modifier) {
                 contentAlignment = androidx.compose.ui.Alignment.Center,
             ) { androidx.compose.material3.Icon(LineIcons.Close, str(R.string.close), tint = cs.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.size(18.dp)) }
         }
-    }
+    })
 }
