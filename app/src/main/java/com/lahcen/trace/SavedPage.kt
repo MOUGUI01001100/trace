@@ -488,7 +488,7 @@ private fun WebsiteTopBar(
             contentAlignment = Alignment.Center,
         ) { Icon(LineIcons.Back, str(R.string.back), tint = cs.onSurface, modifier = Modifier.size(21.dp)) }
         Row(Modifier.piece(14f).weight(1f).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteDot(host, 22)
+            SiteDot(host, 22, plain = true)
             Text(host, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
             Icon(if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
@@ -585,7 +585,7 @@ private fun SiteLoading(url: String) {
     val t = rememberInfiniteTransition(label = "breathe")
     val a: Float by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     Column(Modifier.fillMaxSize().background(cs.surface), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.graphicsLayer { alpha = a; scaleX = 0.94f + 0.06f * a; scaleY = 0.94f + 0.06f * a }) { SiteDot(host, 44) }
+        Box(Modifier.graphicsLayer { alpha = a; scaleX = 0.94f + 0.06f * a; scaleY = 0.94f + 0.06f * a }) { SiteDot(host, 44, plain = true) }
         Text(host, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(top = 14.dp))
     }
 }
