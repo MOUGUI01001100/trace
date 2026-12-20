@@ -127,12 +127,17 @@ private fun SavedPageContent(
             webViewClient = object : WebViewClient() {
                 // Ad blocker for opened sites: ad and tracking servers get an empty answer (counted for the top bar).
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
-                    if (!blockAds || request.isForMainFrame || pageSite.get() in AdBlock.paused || !AdBlock.blocks(request.url.host)) return null
+                    if (!blockAds || request.isForMainFrame || pageSite.get() in AdBlock.paused || !AdBlock.blocksUrl(request.url, pageSite.get())) return null
                     view.post { blocked++ }
                     return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                 }
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.url.scheme != "http" && request.url.scheme != "https"
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val scheme = request.url.scheme
+                    // Other apps' links (intent:, market:…) never open by themselves from a website.
+                    if (scheme != "http" && scheme != "https") return true
+                    // A page that jumps to an ad server by itself (pop-under, redirect ad) is stopped; your own taps go through.
+                    return blockAds && request.isForMainFrame && !request.hasGesture() && pageSite.get() !in AdBlock.paused && AdBlock.blocks(request.url.host)
+                }
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     drawing = false; failed = null
                     if (url != null) { shownUrl = url; val site = AdBlock.siteOf(url); if (site != pageSite.get()) { pageSite.set(site); blocked = 0 }; blockerOff = site in AdBlock.paused }
@@ -413,14 +418,42 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
     });
     return hit;
   }
+  // "Open in the app" walls on any site (Instagram, TikTok, Reddit, Pinterest, Quora, news sites…): a floating
+  // sheet, bar or dialog asking you to install or open the app. Trace presses its own "Not now" / "Continue in
+  // browser" when there is one, else hides it, removes the dark backdrop and blur, and lets the page scroll again.
+  var appWord=/open (in )?(the )?app|use (the )?app|get (the )?app|download (the )?app|install (the )?app|continue in (the )?app|see (more|this post|it) (in|on) (the )?(app|instagram|tiktok|reddit|pinterest)|better in the app|log in to (see|continue|view)|sign up to (see|continue|view)|ouvrir (dans )?l.app|télécharger l.app|continuer dans l.app|in der app öffnen|app öffnen|abrir (en )?la app|abrir no app|apri (nell.)?app|افتح التطبيق|حمّل التطبيق|تحميل التطبيق|открыть в приложении|uygulamada aç/i;
+  var notNow=/^(not now|no thanks|no, thanks|maybe later|later|continue (in|on|with) (the )?(browser|web|website|mobile web)|stay (in|on) (the )?(browser|web)|use (the )?(website|web|browser)|go to (the )?website|continue to (the )?site|pas maintenant|non merci|plus tard|continuer (dans|sur) le navigateur|rester sur le web|nicht jetzt|später|ahora no|más tarde|agora não|non ora|ليس الآن|لاحقاً|не сейчас|şimdi değil|close|dismiss|fermer|✕|×)$/i;
+  var storeLink='a[href*="play.google.com"],a[href*="apps.apple.com"],a[href*="itunes.apple.com"],a[href^="intent:"],a[href^="market:"],a[href*="app.link"],a[href*="onelink.me"],a[href*="adj.st"],a[href*="smart.link"]';
+  function appWalls(){
+    var vh=innerHeight,vw=innerWidth,all=document.body?document.body.getElementsByTagName('*'):[],hit=false;
+    for(var i=0;i<all.length&&i<5000;i++){var e=all[i];if(e.offsetParent!==null)continue;
+      var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky'&&e.getAttribute('role')!=='dialog'&&e.getAttribute('aria-modal')!=='true')continue;
+      if(st.display==='none'||st.visibility==='hidden')continue;
+      var r=e.getBoundingClientRect();if(r.width<vw*0.4||r.height<36)continue;
+      var txt=(e.innerText||'').slice(0,600);
+      if(!(appWord.test(txt)||e.querySelector(storeLink)))continue;
+      // The site's own way out first.
+      var out=null;[].slice.call(e.querySelectorAll('button,a,[role=button],div[tabindex],span[tabindex]')).forEach(function(b){
+        if(out)return;var t=((b.innerText||b.getAttribute('aria-label')||'')+'').trim();if(t&&t.length<40&&notNow.test(t))out=b;});
+      if(!out)out=e.querySelector('[aria-label=Close i],[aria-label=Fermer i],[aria-label=Dismiss i],button[aria-label*=close i]');
+      if(out){(out.closest('button,a,[role=button]')||out).click();}
+      else e.style.setProperty('display','none','important');
+      hit=true;
+    }
+    if(!hit)return;
+    // Dark backdrops, blurred content and frozen scrolling left behind by the wall.
+    for(var j=0;j<all.length&&j<5000;j++){var b=all[j];
+      var bs=getComputedStyle(b);
+      if(bs.filter&&bs.filter.indexOf('blur')>=0)b.style.setProperty('filter','none','important');
+      if(b.offsetParent===null&&bs.position==='fixed'){var br=b.getBoundingClientRect();
+        if(br.width>=vw*0.9&&br.height>=vh*0.9&&(b.innerText||'').trim().length<20)b.style.setProperty('display','none','important');}}
+    [document.documentElement,document.body].forEach(function(x){if(!x)return;var xs=getComputedStyle(x);
+      if(xs.overflow==='hidden'||xs.overflowY==='hidden')x.style.setProperty('overflow','auto','important');
+      if(x===document.body&&xs.position==='fixed')x.style.setProperty('position','static','important');
+      x.style.setProperty('pointer-events','auto','important');});
+  }
   function run(){
-    // "See this post in the app" walls (Instagram, Reddit, Pinterest…): close them with their own × button.
-    [].slice.call(document.querySelectorAll('[role=dialog],[aria-modal=true]')).forEach(function(d){
-      var t=(d.innerText||'').toLowerCase();
-      if(t.indexOf('in the app')<0&&t.indexOf('open app')<0&&t.indexOf('dans l\'app')<0&&t.indexOf('get the app')<0)return;
-      var x=d.querySelector('[aria-label=Close i],[aria-label=Fermer i],[aria-label=Dismiss i],button[aria-label*=close i]');
-      if(x){(x.closest('button,[role=button]')||x).click();}
-    });
+    appWalls();
     if(mode==='leave')return;
     if(!(mode==='refuse'&&press(knownReject,reject)))press(known,accept);
     var d=document.documentElement,b=document.body;if(!b)return;
@@ -433,6 +466,8 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
     });
   }
   run();var n=0,id=setInterval(function(){run();if(++n>=16)clearInterval(id);},450);
+  // Walls that show up later (after a few seconds, or on scrolling) are caught too, for 30 s.
+  var last=0;try{new MutationObserver(function(){var now=Date.now();if(now-last<700||now-window.__traceT0>30000)return;last=now;appWalls();}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();}catch(e){}
 }catch(e){}})()"""
 
 /** Glass-like surface for the floating controls over a website. */

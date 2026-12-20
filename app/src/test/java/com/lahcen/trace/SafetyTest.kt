@@ -46,4 +46,13 @@ class SafetyTest {
         // Nothing but letters reaches the script.
         assertTrue(unlockPageJs("x';alert(1);'").contains("var mode='xalert'"))
     }
+
+    @Test fun adPathsOnlyForOtherSites() {
+        fun u(x: String) = android.net.Uri.parse(x)
+        assertTrue(AdBlock.blocksUrl(u("https://cdn.example-ads.io/pagead/show.js"), "news.example.com"))
+        assertFalse(AdBlock.blocksUrl(u("https://www.avito.ma/ads/12345"), "avito.ma")) // a site's own "ads" pages
+        assertFalse(AdBlock.blocksUrl(u("https://static.avito.ma/pagead/x.js"), "avito.ma"))
+        assertTrue(AdBlock.blocksUrl(u("https://c.amazon-adsystem.com/aax2/apstag.js"), "jumia.ma"))
+        assertFalse(AdBlock.blocksUrl(u("https://fonts.gstatic.com/s/inter.woff2"), "jumia.ma"))
+    }
 }
