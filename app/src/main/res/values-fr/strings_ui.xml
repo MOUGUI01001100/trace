@@ -390,4 +390,13 @@
     <string name="reward_offer">Marre des pubs ? Regardez une vidéo : 24 heures sans pub.</string>
     <string name="reward_watch">Regarder</string>
     <string name="no_ads_hours_left">Sans pub · encore %1$d h</string>
+    <string name="floating_bubble">Bulle flottante</string>
+    <string name="floating_bubble_hint">Un petit bouton Trace par-dessus les autres apps. Touchez-le, puis entourez ce que vous voulez chercher</string>
+    <string name="bubble_channel">Bulle flottante</string>
+    <string name="bubble_on">La bulle Trace est active</string>
+    <string name="bubble_notification_text">Touchez la bulle pour chercher ce qui est à l’écran</string>
+    <string name="bubble_search_screen">Chercher ce qui est à l’écran</string>
+    <string name="bubble_capture_failed">Impossible de capturer l’écran</string>
+    <string name="bubble_allow_overlay">Autorisez Trace à s’afficher par-dessus, puis réactivez la bulle</string>
+    <string name="stop">Arrêter</string>
 </resources>

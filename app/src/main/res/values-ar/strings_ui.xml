@@ -411,4 +411,13 @@
     <string name="reward_offer">مللت من الإعلانات؟ شاهد فيديو واحدًا لتحصل على 24 ساعة بدون إعلانات.</string>
     <string name="reward_watch">شاهد</string>
     <string name="no_ads_hours_left">بدون إعلانات · متبقٍ %1$d س</string>
+    <string name="floating_bubble">الفقاعة العائمة</string>
+    <string name="floating_bubble_hint">زر صغير لـTrace فوق التطبيقات الأخرى. المسه، ثم ارسم دائرة حول ما تريد البحث عنه</string>
+    <string name="bubble_channel">الفقاعة العائمة</string>
+    <string name="bubble_on">فقاعة Trace مفعّلة</string>
+    <string name="bubble_notification_text">المس الفقاعة للبحث عمّا يظهر على شاشتك</string>
+    <string name="bubble_search_screen">ابحث عمّا يظهر على الشاشة</string>
+    <string name="bubble_capture_failed">تعذّر التقاط صورة للشاشة</string>
+    <string name="bubble_allow_overlay">اسمح لـTrace بالظهور فوق التطبيقات، ثم فعّل الفقاعة مرة أخرى</string>
+    <string name="stop">إيقاف</string>
 </resources>

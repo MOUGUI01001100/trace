@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_desc">Elige una foto y búscala</string>
+    <string name="tile_label">Buscar captura</string>
+    <string name="sc_camera">Cámara</string>
+    <string name="sc_gallery">Galería</string>
+    <string name="sc_last">Última búsqueda</string>
+</resources>

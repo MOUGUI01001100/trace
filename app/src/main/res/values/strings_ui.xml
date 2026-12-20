@@ -383,4 +383,13 @@
     <string name="reward_offer">Tired of ads? Watch one video for 24 hours without ads.</string>
     <string name="reward_watch">Watch</string>
     <string name="no_ads_hours_left">No ads · %1$d h left</string>
+    <string name="floating_bubble">Floating bubble</string>
+    <string name="floating_bubble_hint">A small Trace button over other apps. Tap it, then circle what you want to search</string>
+    <string name="bubble_channel">Floating bubble</string>
+    <string name="bubble_on">Trace bubble is on</string>
+    <string name="bubble_notification_text">Tap the bubble to search what’s on your screen</string>
+    <string name="bubble_search_screen">Search what’s on screen</string>
+    <string name="bubble_capture_failed">Couldn’t take a picture of the screen</string>
+    <string name="bubble_allow_overlay">Allow Trace to appear on top, then turn the bubble on again</string>
+    <string name="stop">Stop</string>
 </resources>

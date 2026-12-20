@@ -2,4 +2,6 @@
 <paths>
     <!-- Saved history photos, so they can be shared -->
     <files-path name="store" path="store/" />
+    <!-- The floating bubble's newest screen picture -->
+    <cache-path name="bubble" path="bubble/" />
 </paths>

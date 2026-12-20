@@ -114,6 +114,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         // Only engines that use the Yandex upload (Yandex itself, and Bing through its copy) need it.
         val needsYandex = listOf(Engine.YANDEX, Engine.BING, Engine.TINEYE).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
         if (prefs.instantUpload && needsYandex) Uploads.prefetch(p, browserUserAgent(ctx))
+        // Keep the engines' connections open while the photo waits for Search (up to about a minute).
+        launch { repeat(7) { Warmup.connect(ctx); kotlinx.coroutines.delay(9_000) } }
         if (!Flags.objectDots) return@LaunchedEffect
         found = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList()).take(5)
     }

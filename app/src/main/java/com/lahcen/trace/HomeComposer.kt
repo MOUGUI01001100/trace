@@ -1,6 +1,12 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.lahcen.trace
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.input.pointer.pointerInput
+
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.togetherWith
@@ -138,8 +144,9 @@ fun engineTint(e: Engine): androidx.compose.ui.graphics.Color = when (e) {
 
 @Composable
 fun EngineBadge(e: Engine, size: androidx.compose.ui.unit.Dp = 22.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(engineTint(e)), contentAlignment = Alignment.Center) {
-        Text(e.title.take(1), color = androidx.compose.ui.graphics.Color(0xFF111111), fontSize = (size.value * 0.5f).sp, fontWeight = FontWeight.Bold)
+    // The engine's real icon on a small white tile (the same icons as the bottom bar).
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(androidx.compose.ui.graphics.Color.White), contentAlignment = Alignment.Center) {
+        SiteDot(UrlParams.host(e.origin) ?: e.title, (size.value * 0.78f).toInt())
     }
 }
 
@@ -169,6 +176,9 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
     ) {
         Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
+          // While the "+" menu is open, a tap anywhere above the bar closes it (not only the × button).
+          Box(Modifier.weight(1f).fillMaxWidth()) {
+           Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
                 RoundIconButton(LineIcons.Menu, str(R.string.menu), { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
@@ -183,6 +193,12 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (active) ComposerStage(s, act) else ComposerStart(s, act)
             }
+           }
+            if (sheet) Box(
+                Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { sheet = false } }
+                    .semantics { contentDescription = str(R.string.close) },
+            )
+          }
             // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
             // the old content fades out first, the new one fades in once the size has settled.
             val mode = when { active -> 2; Finder.open -> 1; else -> 0 }
@@ -575,20 +591,16 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
             val recents = Store.history.filter { hit(itemTitle(it), it.link) }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 item {
-                    Text(str(R.string.trace), color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.SemiBold, fontSize = TextSize.LargeTitle, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 10.dp))
+                    Text(str(R.string.trace), color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.Normal, fontSize = 26.sp, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 10.dp))
                 }
                 if (needle.isEmpty() && !searching) {
                     // Library first, then the whole history by day. (Ways to search live under + on home.)
                     item { DrawerHeader(str(R.string.library)) }
                     item {
-                        DrawerRow(str(R.string.history), { haptics.tap(); close(); act.history() }, lead = { DrawerIcon(LineIcons.History) }) {
-                            if (Store.history.isNotEmpty()) Text("${Store.history.size}", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote)
-                        }
+                        DrawerRow(str(R.string.history), { haptics.tap(); close(); act.history() }, lead = { DrawerIcon(LineIcons.History) })
                     }
                     item {
-                        DrawerRow(str(R.string.saved_pages), { haptics.tap(); close(); act.favorites() }, lead = { DrawerIcon(LineIcons.Bookmark) }) {
-                            if (Store.favorites.isNotEmpty()) Text("${Store.favorites.size}", color = cs.onSurfaceVariant, fontSize = TextSize.Footnote)
-                        }
+                        DrawerRow(str(R.string.saved_pages), { haptics.tap(); close(); act.favorites() }, lead = { DrawerIcon(LineIcons.Bookmark) })
                     }
                     val day = 24L * 60 * 60 * 1000
                     val startToday = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
@@ -631,11 +643,19 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                 }
                 item { Spacer(Modifier.height(12.dp)) }
             }
-            // Bottom bar, like Claude's sidebar: settings · search · new. While searching, the field takes the row.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!searching) RoundIconButton(LineIcons.Settings, str(R.string.settings), { close(); act.settings() }, Modifier.padding(end = 8.dp), size = 48.dp)
+            // Bottom bar: settings · search, in the same floating card as the app's other bars. While searching, the field takes the row.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 12.dp, top = 6.dp).height(62.dp)
+                    .clip(CircleShape).background(Cards.bg).border(1.dp, Cards.edge, CircleShape).padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!searching) Box(
+                    Modifier.padding(end = 6.dp).size(50.dp).clip(CircleShape).background(Cards.button)
+                        .clickable(onClickLabel = str(R.string.settings)) { close(); act.settings() },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LineIcons.Settings, str(R.string.settings), tint = cs.onSurface, modifier = Modifier.size(21.dp)) }
                 Row(
-                    Modifier.weight(1f).height(48.dp).clip(CircleShape).background(ClaudeFill)
+                    Modifier.weight(1f).height(50.dp).clip(CircleShape).background(Cards.button)
                         .clickable(enabled = !searching, onClickLabel = str(R.string.search_your_searches)) { haptics.tap(); searching = true }
                         .padding(start = 18.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -656,12 +676,6 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         ) { Icon(LineIcons.Close, str(R.string.close_search), tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
                     } else Text(str(R.string.search), color = cs.onSurfaceVariant, fontSize = TextSize.Headline)
                 }
-                // Claude's white compose button = start a new search.
-                if (!searching) Box(
-                    Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape).background(cs.onSurface)
-                        .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); close(); act.clear() },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(LineIcons.Plus, str(R.string.new_search), tint = cs.surface, modifier = Modifier.size(22.dp)) }
 
             }
         }

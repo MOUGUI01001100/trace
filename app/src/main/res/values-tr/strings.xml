@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_desc">Bir fotoğraf seç ve ara</string>
+    <string name="tile_label">Ekran görüntüsü ara</string>
+    <string name="sc_camera">Kamera</string>
+    <string name="sc_gallery">Galeri</string>
+    <string name="sc_last">Son arama</string>
+</resources>
