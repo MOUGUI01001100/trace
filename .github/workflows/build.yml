@@ -43,7 +43,17 @@ jobs:
       - name: Unit tests (a failing test stops the release)
         run: gradle testReleaseUnitTest --no-daemon
 
+      - name: Release key (from GitHub secrets; stops if they are missing)
+        env:
+          KS: ${{ secrets.TRACE_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "Missing secret TRACE_KEYSTORE_B64: add the release key in Settings > Secrets and variables > Actions"; exit 1; fi
+          echo "$KS" | base64 -d > app/release.jks
+
       - name: Build release APK
+        env:
+          TRACE_KEYSTORE_PASSWORD: ${{ secrets.TRACE_KEYSTORE_PASSWORD }}
+          TRACE_KEY_ALIAS: ${{ secrets.TRACE_KEY_ALIAS }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK

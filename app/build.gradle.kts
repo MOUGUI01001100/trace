@@ -21,19 +21,22 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
-    // One fixed key for every build, so new APKs update the installed app.
+    // The release key lives only in GitHub secrets (TRACE_KEYSTORE_B64, TRACE_KEYSTORE_PASSWORD, TRACE_KEY_ALIAS);
+    // build.yml writes it to release.jks for the build. Nothing secret is in the repo.
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("trace.keystore")
-            storePassword = "tracepass"
-            keyAlias = "trace"
-            keyPassword = "tracepass"
+        create("release") {
+            val ks = file("release.jks")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = System.getenv("TRACE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TRACE_KEY_ALIAS") ?: "trace-release"
+                keyPassword = System.getenv("TRACE_KEYSTORE_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
             // R8: drop unused code and resources to make the APK smaller.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -41,9 +44,9 @@ android {
         }
         // The APK people install: not debuggable (much faster Compose), shrunk by R8, with a baseline
         // profile so start-up and first scrolls are compiled ahead of time. Same key as before, so it
-        // installs over the older debug builds and keeps all data.
+        // Signed with the private release key from GitHub secrets.
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
