@@ -44,6 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -322,7 +325,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         home()
         Batch.clear()
         when (s) {
-            is SharedInput.Image -> usePhoto(s.uri, After.SEARCH)
+            // Shared photos open on home to circle (not searched straight away); videos on the frame picker.
+            is SharedInput.Image -> usePhoto(s.uri, After.NOTHING)
+            is SharedInput.Video -> push(Screen.VideoFrame(s.uri))
             is SharedInput.Text -> useLink(s.text)
             is SharedInput.History -> Store.history.firstOrNull { it.id == s.id }?.let { openHistoryItem(it) }
                 ?: toast(str(R.string.that_search_is_no_longer_available))
@@ -472,6 +477,14 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             Screen.Settings -> SettingsScreen(onBack = { pop() }, onShowWelcome = { home(); onboarding = true })
         }
     }
+    }
+
+    // The app-wide Undo pill (deleting from home's Recent or the drawer), above the bottom bar.
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+        androidx.compose.material3.SnackbarHost(
+            UndoBar.host,
+            androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp),
+        ) { ClaudeSnackbar(it) }
     }
 
     if (newSheet) NewSearchSheet(

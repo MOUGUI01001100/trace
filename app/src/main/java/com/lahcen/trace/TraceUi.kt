@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -237,11 +238,38 @@ fun ClaudeSnackbar(data: SnackbarData) {
     ) {
         Text(data.visuals.message, color = cs.onSurface, fontSize = TextSize.Body, modifier = Modifier.weight(1f), maxLines = 2)
         val action = data.visuals.actionLabel
+        // Undo pills: a small ring with the seconds left before it goes.
+        if (action != null && action == str(R.string.undo)) {
+            val left = remember(data) { androidx.compose.animation.core.Animatable(1f) }
+            LaunchedEffect(data) { left.animateTo(0f, androidx.compose.animation.core.tween(UNDO_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
+            val secs = kotlin.math.ceil(left.value * UNDO_MS / 1000f).toInt().coerceAtLeast(1)
+            Box(Modifier.padding(end = 10.dp).size(28.dp), contentAlignment = Alignment.Center) {
+                val ring = cs.onSurface; val track = cs.onSurface.copy(alpha = 0.18f)
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val st = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawArc(track, 0f, 360f, false, style = st)
+                    drawArc(ring, -90f, 360f * left.value, false, style = st)
+                }
+                Text("$secs", color = cs.onSurface, fontSize = TextSize.Caption, fontWeight = FontWeight.SemiBold)
+            }
+        }
         if (action != null) Box(
             Modifier.heightIn(min = 40.dp).clip(CircleShape).background(ButtonGrey).clickable(onClick = withTap { data.performAction() }).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) { Text(action, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold) }
     }
+}
+
+/** Long-press menus open sooner (0.3 s instead of Android's ~0.5 s) for the rows inside. */
+@Composable
+fun FastLongPress(content: @Composable () -> Unit) {
+    val base = androidx.compose.ui.platform.LocalViewConfiguration.current
+    val fast = remember(base) {
+        object : androidx.compose.ui.platform.ViewConfiguration by base {
+            override val longPressTimeoutMillis: Long get() = 300L
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides fast, content = content)
 }
 
 /** Claude's buttons: full pills. Primary is the bright one, secondary is grey. */
