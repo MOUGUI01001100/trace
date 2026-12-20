@@ -346,7 +346,11 @@
     <string name="new_short">Nouveau</string>
     <string name="tap_your_photo_to_change">Trace a cherché l\'objet principal. Touchez votre photo en haut pour changer ce qui est cherché.</string>
     <string name="add_frame">Ajouter l\'image</string>
-    <string name="search_x_frames">Chercher %d images</string>
     <string name="remove">Retirer</string>
     <string name="open_in_app">Ouvrir dans l\'app</string>
+    <plurals name="search_frames">
+        <item quantity="one">Chercher %1$d image</item>
+        <item quantity="many">Chercher %1$d images</item>
+        <item quantity="other">Chercher %1$d images</item>
+    </plurals>
 </resources>

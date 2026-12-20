@@ -362,7 +362,14 @@
     <string name="new_short">جديد</string>
     <string name="tap_your_photo_to_change">بحث Trace عن العنصر الرئيسي. المس صورتك في الأعلى لتغيير ما يُبحث عنه.</string>
     <string name="add_frame">إضافة لقطة</string>
-    <string name="search_x_frames">ابحث عن %d لقطات</string>
     <string name="remove">إزالة</string>
     <string name="open_in_app">فتح في التطبيق</string>
+    <plurals name="search_frames">
+        <item quantity="zero">لا لقطات</item>
+        <item quantity="one">ابحث عن لقطة واحدة</item>
+        <item quantity="two">ابحث عن لقطتين</item>
+        <item quantity="few">ابحث عن %1$d لقطات</item>
+        <item quantity="many">ابحث عن %1$d لقطة</item>
+        <item quantity="other">ابحث عن %1$d لقطة</item>
+    </plurals>
 </resources>

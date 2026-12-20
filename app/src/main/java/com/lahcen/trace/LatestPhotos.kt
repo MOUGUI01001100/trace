@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -91,6 +92,7 @@ fun PhotoStrip(onPick: (Uri) -> Unit, onEdit: (Uri) -> Unit, modifier: Modifier 
             }
             Box(
                 Modifier.size(84.dp, 118.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                     .combinedClickable(
                         onClickLabel = str(R.string.search), onClick = { haptics.success(); onPick(it.uri) },
                         onLongClickLabel = str(R.string.crop), onLongClick = { haptics.longPress(); onEdit(it.uri) },
