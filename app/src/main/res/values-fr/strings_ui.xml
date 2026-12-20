@@ -98,9 +98,9 @@
     <string name="turn_on_incognito_searches_won_t">Activer la navigation privée, les recherches ne seront pas gardées dans l\'historique</string>
     <string name="history_off_incognito">Historique désactivé · navigation privée</string>
     <string name="new_screenshots_can_t_show_here">Les nouvelles captures ne peuvent pas apparaître ici</string>
-    <string name="open_screenshots_by_themselves">Ouvrir les captures d\'écran automatiquement</string>
+    <string name="open_screenshots_by_themselves">Afficher vos dernières photos ici</string>
     <string name="trace_can_only_see_the_photos">Trace ne voit que les photos choisies auparavant. Autorisez toutes les photos pour que les nouvelles captures apparaissent ici ; Trace ne regarde que la plus récente, sur votre téléphone.</string>
-    <string name="take_a_screenshot_open_trace_and">Faites une capture d\'écran, ouvrez Trace, et elle est prête à être entourée. Trace ne regarde que votre capture la plus récente, sur votre téléphone.</string>
+    <string name="take_a_screenshot_open_trace_and">Cherchez une capture ou une photo d\'un seul toucher, et les nouvelles captures vous attendent en haut. Trace ne les regarde que sur votre téléphone.</string>
     <string name="not_now">Plus tard</string>
     <string name="open_settings">Ouvrir les paramètres</string>
     <string name="allow">Autoriser</string>
@@ -334,4 +334,19 @@
     <string name="show_my_photo">Montrer ma photo</string>
     <string name="ad_blocker_on_this_site">Bloqueur de pubs sur ce site</string>
     <string name="photo_not_found_on_page">Votre photo est introuvable sur cette page</string>
+    <string name="several_photos">Plusieurs photos</string>
+    <string name="your_latest_photos">Vos dernières photos · touchez pour chercher</string>
+    <string name="just_now_short">À l\'instant</string>
+    <string name="tap_a_photo_to_search_it">Touchez une photo pour la chercher tout de suite</string>
+    <string name="all_photos">Toutes les photos</string>
+    <string name="show_latest_photos_on_home">Afficher les dernières photos sur l\'accueil</string>
+    <string name="show_latest_photos_hint">Vos photos les plus récentes, à un toucher, sur l\'accueil et dans Nouveau. Masquées en navigation privée.</string>
+    <string name="edit_before_searching">Modifier avant de chercher</string>
+    <string name="edit_before_searching_hint">Ouvrir la photo choisie pour l\'entourer ou la recadrer d\'abord, au lieu de chercher tout de suite l\'objet principal.</string>
+    <string name="new_short">Nouveau</string>
+    <string name="tap_your_photo_to_change">Trace a cherché l\'objet principal. Touchez votre photo en haut pour changer ce qui est cherché.</string>
+    <string name="add_frame">Ajouter l\'image</string>
+    <string name="search_x_frames">Chercher %d images</string>
+    <string name="remove">Retirer</string>
+    <string name="open_in_app">Ouvrir dans l\'app</string>
 </resources>

@@ -98,9 +98,9 @@
     <string name="turn_on_incognito_searches_won_t">تشغيل وضع التخفي، لن تُحفظ عمليات البحث في السجل</string>
     <string name="history_off_incognito">السجل متوقف · وضع التخفي</string>
     <string name="new_screenshots_can_t_show_here">لا يمكن أن تظهر لقطات الشاشة الجديدة هنا</string>
-    <string name="open_screenshots_by_themselves">افتح لقطات الشاشة تلقائيًا</string>
+    <string name="open_screenshots_by_themselves">إظهار أحدث صورك هنا</string>
     <string name="trace_can_only_see_the_photos">لا يرى Trace إلا الصور التي اخترتها من قبل. اسمح بكل الصور لتظهر لقطات الشاشة الجديدة هنا؛ لا ينظر Trace إلا إلى أحدثها، على هاتفك.</string>
-    <string name="take_a_screenshot_open_trace_and">التقط لقطة شاشة وافتح Trace، فتكون جاهزة للإحاطة بدائرة. لا ينظر Trace إلا إلى أحدث لقطة، على هاتفك.</string>
+    <string name="take_a_screenshot_open_trace_and">ابحث عن لقطة شاشة أو صورة بلمسة واحدة، وتنتظرك اللقطات الجديدة في الأعلى. لا ينظر Trace إليها إلا على هاتفك.</string>
     <string name="not_now">ليس الآن</string>
     <string name="open_settings">فتح الإعدادات</string>
     <string name="allow">سماح</string>
@@ -350,4 +350,19 @@
     <string name="show_my_photo">أظهر صورتي</string>
     <string name="ad_blocker_on_this_site">مانع الإعلانات في هذا الموقع</string>
     <string name="photo_not_found_on_page">تعذّر العثور على صورتك في هذه الصفحة</string>
+    <string name="several_photos">عدة صور</string>
+    <string name="your_latest_photos">أحدث صورك · المس للبحث</string>
+    <string name="just_now_short">الآن</string>
+    <string name="tap_a_photo_to_search_it">المس صورة للبحث عنها فورًا</string>
+    <string name="all_photos">كل الصور</string>
+    <string name="show_latest_photos_on_home">إظهار أحدث الصور في الرئيسية</string>
+    <string name="show_latest_photos_hint">أحدث صورك بلمسة واحدة في الرئيسية وفي «جديد». تُخفى في وضع التصفح الخفي.</string>
+    <string name="edit_before_searching">التعديل قبل البحث</string>
+    <string name="edit_before_searching_hint">فتح الصورة المختارة لتحديدها أو قصّها أولًا، بدل البحث عن العنصر الرئيسي فورًا.</string>
+    <string name="new_short">جديد</string>
+    <string name="tap_your_photo_to_change">بحث Trace عن العنصر الرئيسي. المس صورتك في الأعلى لتغيير ما يُبحث عنه.</string>
+    <string name="add_frame">إضافة لقطة</string>
+    <string name="search_x_frames">ابحث عن %d لقطات</string>
+    <string name="remove">إزالة</string>
+    <string name="open_in_app">فتح في التطبيق</string>
 </resources>

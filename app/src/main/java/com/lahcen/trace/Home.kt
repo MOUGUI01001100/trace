@@ -126,6 +126,9 @@ class HomeActions(
     val openHistory: (HistoryItem) -> Unit,
     /** Pick the newest screenshot (photo picker, then the crop box). */
     val screenshot: () -> Unit = gallery,
+    /** One of your latest photos (the home strip): tap = search it, long-press = open it to circle or crop. */
+    val photoSearch: (android.net.Uri) -> Unit = {},
+    val photoEdit: (android.net.Uri) -> Unit = {},
     /** Search a picture taken on the home screen (camera-first style). */
     val captured: (android.graphics.Bitmap) -> Unit = {},
 )

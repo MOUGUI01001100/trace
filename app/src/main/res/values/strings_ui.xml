@@ -98,9 +98,9 @@
     <string name="turn_on_incognito_searches_won_t">Turn on incognito, searches won\'t be kept in history</string>
     <string name="history_off_incognito">History off · incognito</string>
     <string name="new_screenshots_can_t_show_here">New screenshots can\'t show here</string>
-    <string name="open_screenshots_by_themselves">Open screenshots by themselves</string>
+    <string name="open_screenshots_by_themselves">Show your latest photos here</string>
     <string name="trace_can_only_see_the_photos">Trace can only see the photos you picked before. Allow all photos so new screenshots show up here; Trace only looks at your newest one, on your phone.</string>
-    <string name="take_a_screenshot_open_trace_and">Take a screenshot, open Trace, and it\'s ready to circle. Trace only looks at your newest screenshot, on your phone.</string>
+    <string name="take_a_screenshot_open_trace_and">Search a screenshot or photo with one tap, and new screenshots wait for you on top. Trace only looks at them on your phone.</string>
     <string name="not_now">Not now</string>
     <string name="open_settings">Open settings</string>
     <string name="allow">Allow</string>
@@ -334,4 +334,19 @@
     <string name="show_my_photo">Show my photo</string>
     <string name="ad_blocker_on_this_site">Ad blocker on this site</string>
     <string name="photo_not_found_on_page">Couldn\'t find your photo on this page</string>
+    <string name="several_photos">Several photos</string>
+    <string name="your_latest_photos">Your latest photos · tap to search</string>
+    <string name="just_now_short">Just now</string>
+    <string name="tap_a_photo_to_search_it">Tap a photo to search it right away</string>
+    <string name="all_photos">All photos</string>
+    <string name="show_latest_photos_on_home">Show latest photos on home</string>
+    <string name="show_latest_photos_hint">Your newest photos as a one-tap row on home and in New. Hidden in incognito.</string>
+    <string name="edit_before_searching">Edit before searching</string>
+    <string name="edit_before_searching_hint">Open a picked photo to circle or crop first, instead of searching its main object right away.</string>
+    <string name="new_short">New</string>
+    <string name="tap_your_photo_to_change">Trace searched the main object. Tap your photo at the top to change what\'s searched.</string>
+    <string name="add_frame">Add frame</string>
+    <string name="search_x_frames">Search %d frames</string>
+    <string name="remove">Remove</string>
+    <string name="open_in_app">Open in app</string>
 </resources>

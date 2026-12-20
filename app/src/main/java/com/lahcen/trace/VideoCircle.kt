@@ -77,7 +77,7 @@ import kotlinx.coroutines.withContext
  * exactly like a photo. Search sends the whole paused frame or just the circled part.
  */
 @Composable
-fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit) {
+fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit, onFrames: ((List<Bitmap>) -> Unit)? = null) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -164,6 +164,8 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
     var strip by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
     var moments by remember { mutableStateOf<List<Long>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
+    // Frames kept with "Add frame": searched one by one afterwards, like several photos.
+    val kept = remember { androidx.compose.runtime.mutableStateListOf<Bitmap>() }
     // Dragging along the filmstrip: a quick preview of the frame under your finger, updated as you move.
     var scrubbing by remember { mutableStateOf(false) }
     var frameAt by remember { mutableFloatStateOf(-1f) } // the time of the frame now shown as a photo
@@ -367,10 +369,45 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         }
         // The white button: pause first, then search the frame or the circled part.
         val f = frame
+        // Kept frames: small pictures with × to remove; the white button then searches them one by one.
+        if (kept.isNotEmpty()) Row(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            kept.forEachIndexed { i, b ->
+                Box(Modifier.size(52.dp)) {
+                    Image(remember(b) { b.asImageBitmap() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.7f))
+                            .clickable(onClickLabel = str(R.string.remove)) { haptics.tick(); kept.removeAt(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LineIcons.Close, null, tint = Color.White, modifier = Modifier.size(12.dp)) }
+                }
+            }
+        }
+        Row(Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // "Add frame": keep this frame (or its circled part) and carry on through the video.
+        if (onFrames != null) Row(
+            Modifier.height(56.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                .clickable(enabled = !failed && !busy, onClickLabel = str(R.string.add_frame)) {
+                    if (playing || f == null) { togglePlay(); return@clickable }
+                    haptics.success()
+                    scope.launch {
+                        val bmp = withContext(Dispatchers.Default) { highlight?.let { cropTo(f.bitmap, it) } ?: f.bitmap }
+                        if (kept.size < 10) kept.add(bmp)
+                        highlight = null
+                    }
+                }.padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Plus, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
+            Text(str(R.string.add_frame), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+        }
         Row(
-            Modifier.padding(16.dp).fillMaxWidth().height(56.dp).clip(CircleShape)
+            Modifier.weight(1f).height(56.dp).clip(CircleShape)
                 .background(if (failed || busy) cs.surfaceContainerHighest else cs.onSurface)
                 .clickable(enabled = !failed && !busy) {
+                    if (kept.isNotEmpty() && onFrames != null) { haptics.success(); onFrames(kept.toList()); return@clickable }
                     if (playing || f == null) { togglePlay(); return@clickable }
                     haptics.success()
                     busy = true
@@ -384,9 +421,13 @@ fun VideoCircleScreen(uri: Uri, onCancel: () -> Unit, onSearch: (Bitmap) -> Unit
         ) {
             Icon(LineIcons.Search, null, tint = cs.surface, modifier = Modifier.size(20.dp))
             Text(
-                when { playing -> str(R.string.pause_to_circle); highlight != null -> str(R.string.search_circled_part); else -> str(R.string.search_whole_frame) },
-                color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp),
+                when {
+                    kept.isNotEmpty() && onFrames != null -> str(R.string.search_x_frames, kept.size)
+                    playing -> str(R.string.pause_to_circle); highlight != null -> str(R.string.search_circled_part); else -> str(R.string.search_whole_frame)
+                },
+                color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1,
             )
+        }
         }
     }
 }

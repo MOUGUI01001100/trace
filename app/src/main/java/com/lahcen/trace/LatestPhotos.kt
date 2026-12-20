@@ -1,0 +1,134 @@
+package com.lahcen.trace
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Your newest photos and screenshots, read on the phone (only with photo access), for one-tap searches. */
+object LatestPhotos {
+    class Item(val uri: Uri, val addedSec: Long)
+
+    fun allowed(ctx: Context): Boolean = listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        .any { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    suspend fun load(ctx: Context, n: Int = 8): List<Item> = withContext(Dispatchers.IO) {
+        if (!allowed(ctx)) return@withContext emptyList()
+        val args = android.os.Bundle().apply {
+            putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(android.provider.MediaStore.Images.Media.DATE_ADDED))
+            putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, n)
+        }
+        runCatching {
+            ctx.contentResolver.query(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(android.provider.MediaStore.Images.Media._ID, android.provider.MediaStore.Images.Media.DATE_ADDED), args, null,
+            )?.use { c ->
+                buildList {
+                    while (c.moveToNext()) add(Item(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0)), c.getLong(1)))
+                }
+            }
+        }.getOrNull().orEmpty()
+    }
+}
+
+/** True when the strip may show on home: allowed, switched on in Settings, and not in incognito. */
+fun showLatestStrip(ctx: Context) = Prefs(ctx).showLatestPhotos && !Store.incognito && LatestPhotos.allowed(ctx)
+
+/**
+ * A row of your newest photos. Tap one = search it (straight to results); long-press = open it to circle or crop.
+ * Reloaded each time Trace comes back to the front, so a fresh screenshot is first.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PhotoStrip(onPick: (Uri) -> Unit, onEdit: (Uri) -> Unit, modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(0.dp)) {
+    val ctx = LocalContext.current
+    val haptics = rememberHaptics()
+    var items by remember { mutableStateOf<List<LatestPhotos.Item>>(emptyList()) }
+    var tick by remember { mutableIntStateOf(0) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick++ }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(tick) { items = LatestPhotos.load(ctx) }
+    if (items.isEmpty()) return
+    val now = System.currentTimeMillis() / 1000
+    Row(modifier.horizontalScroll(rememberScrollState()).padding(contentPadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.forEachIndexed { i, it ->
+            val thumb by produceState<ImageBitmap?>(null, it.uri) {
+                value = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.loadThumbnail(it.uri, android.util.Size(240, 320), null).asImageBitmap() }.getOrNull() }
+            }
+            Box(
+                Modifier.size(84.dp, 118.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .combinedClickable(
+                        onClickLabel = str(R.string.search), onClick = { haptics.success(); onPick(it.uri) },
+                        onLongClickLabel = str(R.string.crop), onLongClick = { haptics.longPress(); onEdit(it.uri) },
+                    ),
+            ) {
+                thumb?.let { t -> Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                if (i == 0 && now - it.addedSec < 600) Text(
+                    str(R.string.just_now_short), color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(CircleShape).background(Color(0xC8141414)).padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "New" from the results: your latest photos (tap = search right away), Camera and All photos. No ads in here:
+ * an ad next to your own photos would look like one of them.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewSearchSheet(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit, onEditPhoto: (Uri) -> Unit, onCamera: () -> Unit, onGallery: () -> Unit) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = cs.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(str(R.string.new_search), color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 24.sp, modifier = Modifier.padding(horizontal = 20.dp))
+            val strip = remember { showLatestStrip(ctx) }
+            if (strip) {
+                Text(str(R.string.tap_a_photo_to_search_it), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp))
+                PhotoStrip(onPhoto, onEditPhoto, contentPadding = PaddingValues(horizontal = 20.dp))
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ClaudeButton(str(R.string.camera), { haptics.tap(); onCamera() }, Modifier.weight(1f), true, LineIcons.Camera, false)
+                ClaudeButton(str(R.string.all_photos), { haptics.tap(); onGallery() }, Modifier.weight(1f), true, LineIcons.Photo, true)
+            }
+        }
+    }
+}

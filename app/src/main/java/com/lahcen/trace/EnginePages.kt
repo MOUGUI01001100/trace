@@ -410,10 +410,15 @@ fun isEngineResultsUrl(url: String?): Boolean {
 internal const val PAUSE_MEDIA_JS = "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();m.muted=true}catch(e){}})"
 
 /** YouTube, Instagram, Facebook, TikTok… results open straight in their app (if it's installed). */
-fun openInItsApp(ctx: Context, url: String): Boolean {
+/** A site with its own app (Instagram, YouTube…), where "Open in app" makes sense. */
+fun isAppSite(url: String): Boolean {
     val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return false
     val apps = listOf("youtube.com", "youtu.be", "instagram.com", "facebook.com", "fb.watch", "tiktok.com", "pinterest.com", "pin.it", "x.com", "twitter.com")
-    if (apps.none { host == it || host.endsWith(".$it") }) return false
+    return apps.any { host == it || host.endsWith(".$it") }
+}
+
+fun openInItsApp(ctx: Context, url: String): Boolean {
+    if (!isAppSite(url)) return false
     return runCatching {
         val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)

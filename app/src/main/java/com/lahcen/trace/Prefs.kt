@@ -69,6 +69,16 @@ class Prefs(ctx: Context) {
         set(value) { sp.edit().putInt("safeSearch", value).apply(); Palette.safeSearch = value }
 
     /** Start uploading as soon as a photo is chosen, so results appear faster. */
+    /** Your latest photos as a one-tap strip on home and in "New" (needs photo access). */
+    var showLatestPhotos: Boolean
+        get() = sp.getBoolean("latestStrip", true)
+        set(value) = sp.edit().putBoolean("latestStrip", value).apply()
+
+    /** Old flow: a picked photo opens to circle or crop first, instead of searching its main object right away. */
+    var editFirst: Boolean
+        get() = sp.getBoolean("editFirst", false)
+        set(value) = sp.edit().putBoolean("editFirst", value).apply()
+
     var instantUpload: Boolean
         get() = sp.getBoolean("instant", Flags.instantUploadDefault)
         set(value) = sp.edit().putBoolean("instant", value).apply()

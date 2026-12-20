@@ -179,7 +179,9 @@ fun ResultsScreen(
     batch: BatchInfo? = null,
     source: Query.Photo? = null,
     region: android.graphics.RectF? = null,
-) = MonoAccent { ResultsContent(query, onClose, onOcr, batch, source, region) }
+    onEdit: (() -> Unit)? = null,
+    onNew: (() -> Unit)? = null,
+) = MonoAccent { ResultsContent(query, onClose, onOcr, batch, source, region, onEdit ?: onClose, onNew) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -190,6 +192,8 @@ private fun ResultsContent(
     batch: BatchInfo?,
     source: Query.Photo?,
     region: android.graphics.RectF?,
+    onEdit: () -> Unit,
+    onNew: (() -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
@@ -267,7 +271,7 @@ private fun ResultsContent(
     var frozen by remember(query) { mutableStateOf<List<String>?>(null) }
     var waitedEnough by remember(query) { mutableStateOf(false) }
     val anyResults = native.values.any { it.isNotEmpty() }
-    LaunchedEffect(query, anyResults) { if (anyResults) { delay(7_000); waitedEnough = true } }
+    LaunchedEffect(query, anyResults) { if (anyResults) { delay(4_500); waitedEnough = true } }
     LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }) {
         val photo = query as? Query.Photo
         if (!mergedOn || photo == null || Remote.config.text("rankAll", "on") != "on") return@LaunchedEffect
@@ -279,12 +283,13 @@ private fun ResultsContent(
         val mineVec = kotlinx.coroutines.withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
         val mineHash = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
-        val todo = merged.map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
+        // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
+        val todo = merged.take(48).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
         if (todo.isNotEmpty()) {
             comparing = true
             try {
                 // A few pictures at a time (they're downloading anyway for the grid).
-                todo.chunked(6).forEach { chunk ->
+                todo.chunked(8).forEach { chunk ->
                     chunk.map { img ->
                         async {
                             val bmp = loadThumb(img, ua)?.asAndroidBitmap() ?: return@async
@@ -398,7 +403,13 @@ private fun ResultsContent(
                 wv.evaluateJavascript(OVERVIEW_JS) { raw.complete(it) }
                 val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: continue
                 val text = o.optString("text")
-                if (text.isNotBlank()) { overview = o.optString("title") to text; return@launch }
+                if (text.isNotBlank()) {
+                    val t = o.optString("title").trim().trim('"', '“', '”', '«', '»', '\'').trim()
+                    overview = t to text
+                    // A better name in Recent and History than the phone's guess ("Sky", "Product").
+                    if (t.length in 2..48 && BORING_NAMES.none { t.equals(it, true) }) Store.idOf(query)?.let { Store.setLabel(it, t) }
+                    return@launch
+                }
             }
         }
     }
@@ -683,7 +694,7 @@ private fun ResultsContent(
                 e, native[e], ua,
                 onOpenFull = { views[e]?.evaluateJavascript(STOP_READER_JS, null); fullPage[e] = true },
                 onRetry = { native.remove(e); lastSig.remove(e); views[e]?.onResume(); readNative(e, replace = true) },
-                onOpenItem = { item -> if (!openInItsApp(ctx, item.href)) openItem = item },
+                onOpenItem = { item -> if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) openItem = item },
                 sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
                 guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
                 onSection = { i -> switchSection(e, i) },
@@ -717,18 +728,43 @@ private fun ResultsContent(
             Row(Modifier.clip(CircleShape).background(ClaudeFill).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(onClick = { haptics.tap(); onClose() }) { Icon(LineIcons.Back, str(R.string.back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
                 // What you searched: a small thumbnail of the photo (or circled part); tap it to circle again.
+                // With a searched part: the whole photo with that part outlined, so it's clear what was searched.
                 (query as? Query.Photo)?.let { p ->
-                    androidx.compose.foundation.Image(
-                        p.preview, str(R.string.your_photo), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
+                    val whole = if (source != null && region != null) source else null
+                    Box(
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
                             .onGloballyPositioned { thumbBounds = it.boundsInRoot() }
-                            .clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onClose() },
-                    )
+                            .clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onEdit() },
+                    ) {
+                        androidx.compose.foundation.Image(
+                            (whole ?: p).preview, str(R.string.your_photo),
+                            contentScale = if (whole != null) androidx.compose.ui.layout.ContentScale.FillBounds else androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (whole != null && region != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            val r = androidx.compose.ui.geometry.Rect(region.left * size.width, region.top * size.height, region.right * size.width, region.bottom * size.height)
+                            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+                            drawRect(androidx.compose.ui.graphics.Color.White, r.topLeft, r.size, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                        }
+                    }
                 }
                 Text(if (showAll) str(R.string.all_engines) else engine.title, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 6.dp))
+                // New search without going home: latest photos, Camera, All photos.
+                if (onNew != null) Box(
+                    Modifier.padding(horizontal = 2.dp).height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
+                        .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); onNew() }.padding(horizontal = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(LineIcons.Plus, null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(15.dp))
+                        Text(str(R.string.new_short), color = MaterialTheme.colorScheme.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
                 SaveButton(); MoreButton()
             }
         }
+        // First time a part was searched for you: how to change it.
+        if (source != null && region != null) Tip("editAfter", str(R.string.tap_your_photo_to_change), Modifier.padding(horizontal = 16.dp))
         ProgressLine()
         if (batch != null) BatchStrip(batch, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 
@@ -754,7 +790,7 @@ private fun ResultsContent(
                 order + merged.filter { Merge.key(it.item.href) !in keys }
             } ?: merged
             val reading = engines.any { native[it] == null }
-            val rankedAll = ranked?.let { r -> !comparing && r.first.size >= merged.size } == true
+            val rankedAll = ranked?.let { r -> !comparing && r.first.size >= minOf(merged.size, 48) } == true
             val ready = merged.isNotEmpty() && (!canRank || waitedEnough || (!reading && rankedAll))
             LaunchedEffect(ready) { if (ready && frozen == null) frozen = base.map { Merge.key(it.item.href) } }
             val list = frozen?.let { fz ->
@@ -771,7 +807,7 @@ private fun ResultsContent(
                     list, reading, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size,
                     ordering = frozen == null && !ready && merged.isNotEmpty(),
                     headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
-                ) { item -> if (!openInItsApp(ctx, item.href)) openItem = item }
+                ) { item -> if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) openItem = item }
             }
             BackHandler { if (realPages) onClose() else showAll = false }
         }
@@ -839,7 +875,8 @@ private fun ResultsContent(
     }
 
     if (saveDialog) {
-        var name by remember { mutableStateOf(Store.collections().firstOrNull() ?: "Saved") }
+        // Empty with "Saved" as the hint (typing used to land in front of a pre-filled "Saved").
+        var name by remember { mutableStateOf(Store.collections().firstOrNull() ?: "") }
         val existing = remember { Store.collections() }
         AppDialog(
             onDismiss = { saveDialog = false },
@@ -850,7 +887,11 @@ private fun ResultsContent(
                 val url = currentUrl(wv)
                 if (url != null) {
                     Store.addFavorite(
-                        title = wv?.title?.takeIf { it.isNotBlank() } ?: engine.title,
+                        // "Two miners digging · Yandex" reads better than the engine's own "Yandex Images: search for…".
+                        title = (overview?.first?.takeIf { it.isNotBlank() }
+                            ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } })
+                            ?.let { "$it · ${engine.title}" }
+                            ?: wv?.title?.takeIf { it.isNotBlank() } ?: engine.title,
                         url = url,
                         engine = engine,
                         collection = name.trim().ifEmpty { "Saved" },
@@ -872,7 +913,7 @@ private fun ResultsContent(
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                AppTextField(name, { name = it }, placeholder = str(R.string.collection), label = str(R.string.collection))
+                AppTextField(name, { name = it }, placeholder = str(R.string.saved), label = str(R.string.collection))
             }
         }
     }

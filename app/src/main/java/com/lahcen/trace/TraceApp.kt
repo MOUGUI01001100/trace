@@ -50,7 +50,8 @@ import kotlinx.coroutines.withContext
 
 /* The whole app below the activity: the screen stack, the photo being worked on, and every hand-off between screens. */
 
-internal enum class After { NOTHING, SEARCH, CROP }
+/** What happens after a photo is picked. SMART: search its main object right away (or open it first, if set so). */
+internal enum class After { NOTHING, SEARCH, CROP, SMART }
 
 @Composable
 fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>) {
@@ -65,6 +66,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     var busy by remember { mutableStateOf(false) }
     var batchAppend by remember { mutableStateOf(false) }
     var cropAfterPick by remember { mutableStateOf(false) }
+    var newSheet by remember { mutableStateOf(false) }
     // Name older photo searches once, in the background, so Recent never shows "Photo search" twice.
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -140,6 +142,20 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
+    /**
+     * Search first: the photo's main object (the one Trace finds, if clear) is searched straight away; you change
+     * what's searched afterwards by tapping your photo in the results. "Edit before searching" keeps the old way.
+     */
+    fun searchSmart(p: Query.Photo) {
+        if (prefs.editFirst) { home(); return }
+        scope.launch {
+            val main = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList())
+                .map { it.box }.filter { b -> val a = b.width() * b.height(); a in 0.10f..0.92f }
+                .maxByOrNull { it.width() * it.height() }
+            if (main != null) searchRegion(p, main) else openResults(p)
+        }
+    }
+
     fun usePhoto(uri: Uri, after: After, quiet: Boolean = false) {
         Batch.clear() // a single new photo replaces a set of several
         busy = true
@@ -150,6 +166,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 when (after) {
                     After.SEARCH -> openResults(p)
                     After.CROP -> push(Screen.Crop(p.bitmap, thenSearch = true))
+                    After.SMART -> searchSmart(p)
                     After.NOTHING -> Unit
                 }
             } catch (e: Exception) {
@@ -261,7 +278,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val crop = cropAfterPick
         cropAfterPick = false
-        if (uri != null) usePhoto(uri, if (crop) After.CROP else After.NOTHING)
+        if (uri != null) usePhoto(uri, if (crop) After.CROP else After.SMART)
     }
     val several = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         val append = batchAppend
@@ -301,6 +318,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     LaunchedEffect(shared.value) {
         val s = shared.value ?: return@LaunchedEffect
         shared.value = null
+        clip.value = null // already searching something: no "You took a screenshot" card on top
         home()
         Batch.clear()
         when (s) {
@@ -352,7 +370,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 highlight = highlight,
                 clip = clip.value,
                 act = HomeActions(
-                    gallery = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    // One tap in the picker: a single photo comes straight back and is searched (no Done, no edit).
+                    gallery = { pickImage() },
                     camera = { push(Screen.Camera) },
                     video = { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                     batch = { several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -374,7 +393,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     clearHighlight = { highlight = null },
                     clipSearch = {
                         when (val c = clip.value) {
-                            is ClipOffer.Image -> usePhoto(c.uri, After.SEARCH)
+                            is ClipOffer.Image -> usePhoto(c.uri, After.SMART)
                             is ClipOffer.Link -> useLink(c.url)
                             null -> Unit
                         }
@@ -386,6 +405,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     settings = { push(Screen.Settings) },
                     openHistory = { item -> openHistoryItem(item) },
                     screenshot = { cropAfterPick = true; pickImage() },
+                    photoSearch = { usePhoto(it, After.SMART) },
+                    photoEdit = { usePhoto(it, After.NOTHING) },
                     captured = { if (Flags.cameraSearchNow) searchBitmap(it, popFirst = false) else stageBitmap(it) },
                 ),
             )
@@ -398,6 +419,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     // Back to home is a natural break: the rare full-screen ad may show there (never over results).
                     onClose = { pop(); Ads.atBreak(ctx as? android.app.Activity) {} },
                     onOcr = { push(Screen.Ocr(it)) },
+                    // Your photo in the top bar: back to it to change what's searched (no ad on the way).
+                    onEdit = { pop() },
+                    // "New": leaving these results is a natural break, so the rare full-screen ad may show first.
+                    onNew = { Ads.atBreak(ctx as? android.app.Activity) { newSheet = true } },
                     batch = if (Batch.active && (Batch.contains(screen.query) || Batch.contains(screen.source)))
                         BatchInfo(Batch.index, Batch.photos.map { it.preview }) { i -> if (!busy && i != Batch.index) batchSearchAt(i) } else null,
                 ) }
@@ -419,7 +444,19 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                     }
                 },
             )
-            is Screen.VideoFrame -> if (Flags.videoAllInOne) VideoCircleScreen(screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) })
+            is Screen.VideoFrame -> if (Flags.videoAllInOne) VideoCircleScreen(
+                screen.uri, onCancel = { pop() }, onSearch = { searchBitmap(it) },
+                // Several frames: they become a set of photos on home, searched one by one (like several photos).
+                onFrames = { frames ->
+                    busy = true
+                    scope.launch {
+                        val photos = withContext(Dispatchers.Default) { frames.map { photoFromBitmap(it) } }
+                        busy = false
+                        Batch.clear(); Batch.photos.addAll(photos); Batch.index = 0; query = Batch.photos[0]
+                        pop()
+                    }
+                },
+            )
                 else VideoFrameScreen(screen.uri, onCancel = { pop() }, onDone = { searchBitmap(it) })
             Screen.Camera -> CameraScreen(onCancel = { pop() }, onCaptured = { searchBitmap(it) })
             is Screen.Ocr -> OcrScreen(screen.photo, onBack = { pop() })
@@ -436,6 +473,14 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
     }
+
+    if (newSheet) NewSearchSheet(
+        onDismiss = { newSheet = false },
+        onPhoto = { uri -> newSheet = false; Batch.clear(); usePhoto(uri, After.SMART) },
+        onEditPhoto = { uri -> newSheet = false; home(); usePhoto(uri, After.NOTHING) },
+        onCamera = { newSheet = false; push(Screen.Camera) },
+        onGallery = { newSheet = false; pickImage() },
+    )
 
     // Trace crashed last time: offer to send the report.
     val report = crash
