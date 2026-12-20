@@ -50,6 +50,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 
 /* The whole app below the activity: the screen stack, the photo being worked on, and every hand-off between screens. */
 
@@ -72,12 +75,12 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     var newSheet by remember { mutableStateOf(false) }
     // Name older photo searches once, in the background, so Recent never shows "Photo search" twice.
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        withContext(kotlinx.coroutines.Dispatchers.Default) {
             Store.unnamedPhotos().forEach { item ->
                 val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }
                 val bmp = runCatching { android.graphics.BitmapFactory.decodeFile(item.photoPath, opts) }.getOrNull() ?: return@forEach
                 val name = runCatching { labelImage(bmp) }.getOrNull()?.firstOrNull()
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
                     Store.setLabel(item.id, name?.replaceFirstChar { it.uppercase() } ?: "-")
                 }
             }
@@ -355,14 +358,14 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     BackHandler(enabled = stack.size > 1) { pop() }
 
     // Screens slide in from the right going forward, and back out to the right going back.
-    androidx.compose.runtime.CompositionLocalProvider(LocalAppNav provides nav) {
+    CompositionLocalProvider(LocalAppNav provides nav) {
     AnimatedContent(
         targetState = stack.last() to stack.size,
         transitionSpec = {
             val forward = targetState.second >= initialState.second
             val dir = if (forward) 1 else -1
             // Claude-like: a short slide with a soft ease, the new screen fading in over the old one fading out.
-            val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+            val ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
             (slideInHorizontally(tween(300, easing = ease)) { w -> dir * w / 10 } + fadeIn(tween(220, delayMillis = 40, easing = ease)))
                 .togetherWith(slideOutHorizontally(tween(300, easing = ease)) { w -> -dir * w / 16 } + fadeOut(tween(150)))
         },
@@ -415,7 +418,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             )
             is Screen.Results -> {
                 // A new photo (e.g. "Next photo" in a batch) gets a fresh results screen, not the old pages.
-                androidx.compose.runtime.key(screen) { ResultsScreen(
+                key(screen) { ResultsScreen(
                     query = screen.query,
                     source = screen.source,
                     region = screen.region,

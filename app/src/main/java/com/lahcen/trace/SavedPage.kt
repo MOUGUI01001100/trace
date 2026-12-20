@@ -56,6 +56,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * A saved page, opened inside Trace on the exact address it was saved at. It runs in the app's own
@@ -103,8 +112,8 @@ private fun SavedPageContent(
     var blockerOff by remember { mutableStateOf(AdBlock.siteOf(fav.url) in AdBlock.paused) }
     val retried = remember { HashSet<String>() }
     LaunchedEffect(Unit) {
-        androidx.compose.runtime.withFrameNanos { }
-        kotlinx.coroutines.delay(16)
+        withFrameNanos { }
+        delay(16)
         web = WebView(ctx).apply {
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
             useBrowserSettings(ctx, surface, thirdPartyCookies = isEngineResultsUrl(fav.url))
@@ -146,7 +155,7 @@ private fun SavedPageContent(
                         // The page came back (almost) empty with ads blocked: the site hides its content until its
                         // ad or consent script runs. Switch the blocker off for this site and load it again, once.
                         scope.launch {
-                            kotlinx.coroutines.delay(3500)
+                            delay(3500)
                             view.evaluateJavascript(AdBlock.TEXT_JS) { raw ->
                                 val n = raw?.trim('"')?.toIntOrNull() ?: return@evaluateJavascript
                                 if (n < 200 && blocked > 0 && site !in retried) {
@@ -156,7 +165,7 @@ private fun SavedPageContent(
                         }
                     }
                     scope.launch {
-                        kotlinx.coroutines.delay(2500)
+                        delay(2500)
                         view.evaluateJavascript(EMPTY_JS) { raw -> looksEmpty = raw?.trim('"') == "empty" }
                     }
                 }
@@ -172,29 +181,29 @@ private fun SavedPageContent(
         val w = web ?: return@LaunchedEffect
         if (!fromResults || pictureUrl == null) return@LaunchedEffect
         for (wait in listOf(1_200L, 3_500L, 6_000L)) {
-            kotlinx.coroutines.delay(wait)
+            delay(wait)
             findPhotoOnPage(w, pictureUrl, photo)?.let { photoAt = it; return@LaunchedEffect }
         }
         // Pictures that load only when scrolled to: look again after you scroll (a few times, then stop).
         var lastY = -1
         repeat(12) {
-            kotlinx.coroutines.delay(2_500)
+            delay(2_500)
             val y = w.scrollY
             if (y != lastY) { lastY = y; findPhotoOnPage(w, pictureUrl, photo)?.let { photoAt = it; return@LaunchedEffect } }
         }
     }
-    LaunchedEffect(drawing, web) { if (!drawing && web != null) { kotlinx.coroutines.delay(15_000); drawing = true } }
+    LaunchedEffect(drawing, web) { if (!drawing && web != null) { delay(15_000); drawing = true } }
     DisposableEffect(Unit) { onDispose { web?.let { runCatching { it.stopLoading(); it.destroy() } } } }
     // Liquid split: the results bars split into the website's bars as it opens (0 → 1), and merge back
     // (1 → 0) before returning to the results. Springs, so it feels fluid rather than timed.
-    val split = remember { androidx.compose.animation.core.Animatable(if (fromResults) 0f else 1f) }
+    val split = remember { Animatable(if (fromResults) 0f else 1f) }
     var leaving by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.74f, stiffness = 230f)) }
+    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 230f)) }
     val leave: () -> Unit = {
         if (!leaving) {
             leaving = true
             scope.launch {
-                split.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 520f))
+                split.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 520f))
                 onBack()
             }
         }
@@ -336,8 +345,8 @@ fun PageSkeleton() {
     val dark = Palette.dark
     val base = Tok.skeleton
     val shine = Tok.skeletonShine
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
-    val x: Float by t.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing)), label = "x")
+    val t = rememberInfiniteTransition(label = "shimmer")
+    val x: Float by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x")
     @Composable
     fun Block(m: Modifier) = Box(m.clip(RoundedCornerShape(12.dp)).drawBehind {
         val w = size.width
@@ -538,8 +547,8 @@ private fun WebsiteDock(photo: androidx.compose.ui.graphics.ImageBitmap?, modifi
         }
         androidx.compose.animation.AnimatedVisibility(
             show,
-            enter = androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 320f), expandFrom = Alignment.Start) +
-                androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 320f), initialScale = 0.6f) +
+            enter = androidx.compose.animation.expandHorizontally(spring(dampingRatio = 0.7f, stiffness = 320f), expandFrom = Alignment.Start) +
+                androidx.compose.animation.scaleIn(spring(dampingRatio = 0.6f, stiffness = 320f), initialScale = 0.6f) +
                 androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
         ) {
@@ -571,8 +580,8 @@ private fun copyLink(ctx: Context, url: String) {
 private fun SiteLoading(url: String) {
     val cs = MaterialTheme.colorScheme
     val host = remember(url) { runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("") }
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "breathe")
-    val a: Float by t.animateFloat(0.45f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    val t = rememberInfiniteTransition(label = "breathe")
+    val a: Float by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     Column(Modifier.fillMaxSize().background(cs.surface), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.graphicsLayer { alpha = a; scaleX = 0.94f + 0.06f * a; scaleY = 0.94f + 0.06f * a }) { SiteDot(host, 44) }
         Text(host, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(top = 14.dp))
@@ -598,20 +607,20 @@ private fun scrollToPictureJs(i: Int) = """(function(){var im=document.querySele
  */
 private suspend fun findPhotoOnPage(wv: WebView, pictureUrl: String, photo: androidx.compose.ui.graphics.ImageBitmap?): Int? {
     val ctx = wv.context
-    val raw = kotlinx.coroutines.CompletableDeferred<String?>()
+    val raw = CompletableDeferred<String?>()
     wv.evaluateJavascript(PAGE_PICTURES_JS) { raw.complete(it) }
     val list = runCatching { org.json.JSONArray(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: return null
     if (list.length() == 0) return null
     val ua = browserUserAgent(ctx)
     val targets = listOfNotNull(loadThumb(pictureUrl, ua)?.asAndroidBitmap(), photo?.asAndroidBitmap())
     if (targets.isEmpty()) return null
-    val tVec = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { Similar.embed(ctx, it) } }
-    val tHash = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { runCatching { ImageHash.of(it) }.getOrNull() } }
+    val tVec = withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { Similar.embed(ctx, it) } }
+    val tHash = withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { runCatching { ImageHash.of(it) }.getOrNull() } }
     var best: Int? = null; var bestScore = 0f
     for (k in 0 until list.length()) {
         val o = list.getJSONObject(k)
         val bmp = loadThumb(o.getString("src"), ua)?.asAndroidBitmap() ?: continue
-        val score = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val score = withContext(kotlinx.coroutines.Dispatchers.Default) {
             val v = Similar.embed(ctx, bmp)
             val h = runCatching { ImageHash.of(bmp) }.getOrNull()
             val byVec = tVec.mapNotNull { t -> if (t != null && v != null) Similar.cosine(t, v) else null }.maxOrNull() ?: 0f

@@ -41,6 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 
 /**
  * The home bottom bar: one rounded box with the camera, a white "Choose a photo" pill and "+".
@@ -57,8 +62,8 @@ fun TraceDock(
     unfold: List<MenuEntry>? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 45f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f), label = "plusTurn")
-    val radius by androidx.compose.animation.core.animateDpAsState(if (open && unfold != null) 30.dp else 31.dp, label = "dockRadius")
+    val turn by animateFloatAsState(if (open) 45f else 0f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "plusTurn")
+    val radius by animateDpAsState(if (open && unfold != null) 30.dp else 31.dp, label = "dockRadius")
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
     Column(
         // The same floating card as the results and website bars: 10 dp margins, 62 dp tall, same colours and edge.
@@ -70,10 +75,10 @@ fun TraceDock(
         // height, and on close fade out first, then the panel shrinks back down.
         androidx.compose.animation.AnimatedVisibility(
             visible = open && unfold != null,
-            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f), expandFrom = Alignment.Bottom) +
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, delayMillis = 140)),
-            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110)) +
-                androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(260, delayMillis = 70, easing = androidx.compose.animation.core.FastOutSlowInEasing), shrinkTowards = Alignment.Bottom),
+            enter = androidx.compose.animation.expandVertically(spring(dampingRatio = 0.9f, stiffness = 380f), expandFrom = Alignment.Bottom) +
+                androidx.compose.animation.fadeIn(tween(200, delayMillis = 140)),
+            exit = androidx.compose.animation.fadeOut(tween(110)) +
+                androidx.compose.animation.shrinkVertically(tween(260, delayMillis = 70, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Bottom),
         ) {
             Column(Modifier.padding(top = 10.dp, start = 6.dp, end = 6.dp)) {
                 unfold.orEmpty().forEach { e -> DockRow(e) }

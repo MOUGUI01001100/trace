@@ -104,6 +104,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import kotlinx.coroutines.withContext
 
 /*
  * Trace's one look, inspired by the Claude Android app: warm greys, serif headings, a ☰ drawer,
@@ -167,7 +172,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
                 RoundIconButton(LineIcons.Menu, str(R.string.menu), { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
                 // The title fades out while the incognito pill is stretched across the bar.
-                val titleAlpha by androidx.compose.animation.core.animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
+                val titleAlpha by animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
                 Text(
                     if (s.photo != null) str(R.string.circle_what_to_search) else str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
@@ -225,7 +230,7 @@ private fun ComposerViewfinder(act: HomeActions) {
                 onCancel = { Finder.open = false },
                 onCaptured = { Finder.open = false; act.captured(it) },
             ) { shoot, b ->
-                androidx.compose.runtime.SideEffect { shooter.value = shoot; busy = b }
+                SideEffect { shooter.value = shoot; busy = b }
             }
         }
         Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,7 +286,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
                 val ctx2 = LocalContext.current
                 val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, clip) {
                     val c = clip as? ClipOffer.Image
-                    val loaded = if (c == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val loaded = if (c == null) null else withContext(kotlinx.coroutines.Dispatchers.IO) {
                         runCatching { ctx2.contentResolver.loadThumbnail(c.uri, android.util.Size(160, 160), null).asImageBitmap() }.getOrNull()
                     }
                     value = loaded
@@ -711,7 +716,7 @@ private fun IncognitoPill() {
     val haptics = rememberHaptics()
     val on = Store.incognito
     val violet = Tok.violet
-    val width by androidx.compose.animation.core.animateDpAsState(
+    val width by animateDpAsState(
         if (on) 230.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
     )
     val bg by androidx.compose.animation.animateColorAsState(if (on) Tok.violetBg else ClaudeFill, tween(260), label = "pillBg")
@@ -752,7 +757,7 @@ private fun ScreenshotAccessCard() {
     }
     // Coming back from Android's settings: check again.
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(owner) {
+    DisposableEffect(owner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { hasFull = full(); hasPartial = partial() } }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }

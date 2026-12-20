@@ -57,6 +57,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.withContext
 
 private enum class SettingsPage(private val res: Int) {
     MAIN(R.string.settings), APPEARANCE(R.string.appearance), SEARCHING(R.string.searching), ENGINES(R.string.search_engines), PRIVACY(R.string.privacy), APP(R.string.app);
@@ -99,13 +102,13 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     var haptic by remember { mutableStateOf(prefs.haptics) }
     var confirmClear by remember { mutableStateOf(false) }
     var cookieMode by remember { mutableStateOf(prefs.cookieMode) }
-    val dataScope = androidx.compose.runtime.rememberCoroutineScope()
+    val dataScope = rememberCoroutineScope()
     var used by remember { mutableStateOf<Long?>(null) }
-    androidx.compose.runtime.LaunchedEffect(page) { used = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.storageBytes() } }
+    LaunchedEffect(page) { used = withContext(kotlinx.coroutines.Dispatchers.IO) { Store.storageBytes() } }
     // Export: a zip of history, saved pages and their photos, saved where you choose (Drive, Files…).
     val exporter = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) dataScope.launch {
-            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openOutputStream(uri)?.use { Store.exportZip(it) } != null }.getOrDefault(false)
             }
             Toast.makeText(ctx, str(if (ok) R.string.export_done else R.string.export_failed), Toast.LENGTH_SHORT).show()
@@ -113,11 +116,11 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
     }
     val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) dataScope.launch {
-            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val n = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openInputStream(uri)?.use { Store.importZip(it) } ?: -1 }.getOrDefault(-1)
             }
             Toast.makeText(ctx, if (n < 0) str(R.string.import_failed) else plural(R.plurals.import_done, n), Toast.LENGTH_SHORT).show()
-            used = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Store.storageBytes() }
+            used = withContext(kotlinx.coroutines.Dispatchers.IO) { Store.storageBytes() }
         }
     }
     val cs = MaterialTheme.colorScheme

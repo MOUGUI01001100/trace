@@ -108,70 +108,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
-
-/** Shown on the results screen while working through several photos. */
-class BatchInfo(val index: Int, val thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, val onPick: (Int) -> Unit)
-
-/**
- * Result pages of the last few photos, kept alive: switching between photos of a set shows the pages
- * already loaded instead of searching again. A single search is closed as before when you leave it.
- */
-private const val NAME_JS = """(function(){
-  var q=document.querySelector('textarea[name=q],input[name=q]'); if(q&&q.value&&q.value.length<60) return q.value;
-  var h=document.querySelector('[data-attrid="title"], [role=heading][aria-level="2"], h2'); return h?h.innerText:'';
-})()"""
-/**
- * Google's AI Overview on the Lens page, for the top of "All": its first sentence-long paragraph, and the first
- * bold name in it as a title ("Spirited Away", "Hydraxyl"). Lens pages are opened in English (hl=en).
- */
-private const val OVERVIEW_JS = """(function(){try{
-  var hs=[].slice.call(document.querySelectorAll('div,span,h1,h2,h3')).filter(function(e){return (e.innerText||'').trim()==='AI Overview'});
-  for(var i=0;i<hs.length;i++){var p=hs[i];
-    for(var k=0;k<7&&p;k++){p=p.parentElement;if(!p)break;
-      var lines=(p.innerText||'').split('\n').map(function(x){return x.trim()}).filter(function(x){return x.length>50&&x!=='AI Overview'});
-      if(lines.length){var t=lines[0];var b=null;
-        [].slice.call(p.querySelectorAll('b,strong,mark')).some(function(x){var v=(x.innerText||'').trim();if(v.length>1&&v.length<40&&t.indexOf(v)>=0){b=v;return true}return false});
-        return JSON.stringify({text:t.slice(0,420),title:b||''});}
-    }}
-  return JSON.stringify({text:'',title:''});
-}catch(e){return JSON.stringify({text:'',title:''})}})()"""
-private val BORING_NAMES = listOf("Searching", "Searching…", "Searching...", "Loading", "Loading…", "Please wait", "Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search", "AI Overview", "AI Mode", "Overview")
-
-internal object ResultsCache {
-    class Entry {
-        val progress = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
-        val ready = androidx.compose.runtime.mutableStateListOf<Engine>()
-        val views = mutableMapOf<Engine, WebView>()
-        val holders = mutableMapOf<Engine, SwipeRefreshLayout>()
-        val events = mutableMapOf<Engine, PageEvents>()
-        val native = androidx.compose.runtime.mutableStateMapOf<Engine, List<NativeItem>>()
-        /** The engine section each tab shows, kept with the page (switching photos keeps it). */
-        val section = androidx.compose.runtime.mutableStateMapOf<Engine, Int>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        /** How many results screens show this entry right now (never destroyed while on screen). */
-        var shown = 0
-        fun destroy() { scope.cancel(); views.values.forEach { pageErrors.remove(it); runCatching { it.destroy() } }; views.clear(); holders.clear(); events.clear() }
-        /** Pauses every page (JavaScript, videos, timers) while no screen shows this search. */
-        fun pauseAll() { views.values.forEach { runCatching { it.onPause() } } }
-    }
-    // Two searches stay loaded (3 pages each): enough to flip between photos, light enough for any phone.
-    private val KEEP get() = (Remote.config.text("keepSearches", "2").toIntOrNull() ?: 2).coerceIn(1, 4)
-    private val entries = LinkedHashMap<Query, Entry>(8, 0.75f, true)
-    fun get(q: Query): Entry = entries.getOrPut(q) { Entry() }.also {
-        while (entries.size > KEEP) {
-            val oldest = entries.entries.firstOrNull { it.value.shown == 0 && it.value !== entries[q] }?.key ?: break
-            entries.remove(oldest)?.destroy()
-        }
-    }
-    fun drop(q: Query) { entries.remove(q)?.destroy() }
-    /** Drops every kept search no screen is showing (Clear engine data). */
-    fun dropAllHidden() { entries.filterValues { it.shown == 0 }.keys.toList().forEach { drop(it) } }
-    /** Drops a search's pages unless a results screen is showing them right now. */
-    fun dropIfHidden(q: Query) { if ((entries[q]?.shown ?: 0) == 0) drop(q) }
-}
-
-/** Frees the result pages kept for [q] (a photo removed from a set, or a set cleared). */
-fun dropCachedResults(q: Query) = ResultsCache.dropIfHidden(q)
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Browsing the results stays neutral like Claude's app: white accents, not orange. */
 @Composable
@@ -239,7 +184,7 @@ private fun ResultsContent(
     // Trace's own results list: what was read from each engine's page, and whether its full page is showing.
     val native = cached.native
     // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
-    val fullPage = remember(query) { androidx.compose.runtime.mutableStateMapOf<Engine, Boolean>() }
+    val fullPage = remember(query) { mutableStateMapOf<Engine, Boolean>() }
     // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
     val mergedOn = engines.size > 1
     // Real pages (features.realPages): results open on "All"; an engine's tab shows its real page, so a page is
@@ -250,22 +195,22 @@ private fun ResultsContent(
     // Find the original, on the phone: each result's picture is compared with your photo; exact copies get a badge
     // and move to the top of their list. img address → bits that differ from your photo.
     var findingOriginal by remember(query) { mutableStateOf(false) }
-    val sameness = remember(query) { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    val sameness = remember(query) { mutableStateMapOf<String, Int>() }
     LaunchedEffect(findingOriginal, native.values.sumOf { it.size }) {
         val photo = query as? Query.Photo
         if (!findingOriginal || photo == null) return@LaunchedEffect
         val ua = browserUserAgent(ctx)
-        val mine = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() } ?: return@LaunchedEffect
+        val mine = withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() } ?: return@LaunchedEffect
         native.values.flatten().map { it.img }.distinct().filter { it !in sameness }.forEach { img ->
             val bmp = loadThumb(img, ua) ?: return@forEach
-            val d = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.distance(mine, ImageHash.of(bmp.asAndroidBitmap())) }.getOrNull() }
+            val d = withContext(Dispatchers.Default) { runCatching { ImageHash.distance(mine, ImageHash.of(bmp.asAndroidBitmap())) }.getOrNull() }
             if (d != null) sameness[img] = d
         }
     }
 
     // "All" sorted by likeness to your photo (Similar, on the phone): picture address → similarity, and copies.
-    val likeness = remember(query) { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
-    val copies = remember(query) { androidx.compose.runtime.mutableStateListOf<String>() }
+    val likeness = remember(query) { mutableStateMapOf<String, Float>() }
+    val copies = remember(query) { mutableStateListOf<String>() }
     var comparing by remember(query) { mutableStateOf(false) }
     // The order shown: worked out again only after a whole batch was compared, so tiles don't jump one by one.
     var ranked by remember(query) { mutableStateOf<Pair<List<Merged>, Set<String>>?>(null) }
@@ -283,11 +228,11 @@ private fun ResultsContent(
         if (merged.isEmpty()) return@LaunchedEffect
         val ua = browserUserAgent(ctx)
         val threshold = Remote.config.text("closeMatch", "0.62").toFloatOrNull() ?: 0.62f
-        val mineVec = kotlinx.coroutines.withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
-        val mineHash = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
+        val mineVec = withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
+        val mineHash = withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
         // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
         // the engines' thumbnails don't have, and engines crop their thumbnails too.
-        val mineMid = kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
+        val mineMid = withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
         // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
         val todo = merged.take(48).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
@@ -299,7 +244,7 @@ private fun ResultsContent(
                     chunk.map { img ->
                         async {
                             val bmp = loadThumb(img, ua)?.asAndroidBitmap() ?: return@async
-                            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                            withContext(Dispatchers.Default) {
                                 val h = mineHash?.let { m -> runCatching { ImageHash.distance(m, ImageHash.of(bmp)) }.getOrNull() }
                                 val v = mineVec?.let { Similar.embed(ctx, bmp) }
                                 val cos = if (v != null && mineVec != null) Similar.cosine(mineVec, v) else null
@@ -362,7 +307,7 @@ private fun ResultsContent(
                 // results with the site's products and scrolled the site up and down).
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
                 val last = i == waits.lastIndex
-                val sig = kotlinx.coroutines.CompletableDeferred<String?>()
+                val sig = CompletableDeferred<String?>()
                 wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
                 val now = sig.await()
                 // Nothing new on the page: skip the read, unless nothing is shown yet (then an unchanged page means the list is complete).
@@ -399,7 +344,7 @@ private fun ResultsContent(
         val wv = views[Engine.GOOGLE] ?: return
         named = true
         uiScope.launch {
-            kotlinx.coroutines.delay(1200)
+            delay(1200)
             wv.evaluateJavascript(NAME_JS) { raw ->
                 val name = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()?.trim()?.lines()?.firstOrNull()?.trim()
                 if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) Store.setLabel(id, name)
@@ -415,7 +360,7 @@ private fun ResultsContent(
             // Earlier and more often (was 1.5 s, 4 s, 7.5 s): the name and overview show sooner.
             for (wait in listOf(800L, 1000L, 1400L, 2000L, 2800L)) {
                 delay(wait)
-                val raw = kotlinx.coroutines.CompletableDeferred<String?>()
+                val raw = CompletableDeferred<String?>()
                 wv.evaluateJavascript(OVERVIEW_JS) { raw.complete(it) }
                 val o = runCatching { org.json.JSONObject(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: continue
                 val text = o.optString("text")
@@ -633,15 +578,15 @@ private fun ResultsContent(
         // A white highlight slides under the chosen engine with a spring (and follows a swipe between pages).
         // With the merged list on, the first pill is "All".
         val cs = MaterialTheme.colorScheme
-        val widths = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+        val widths = remember { mutableStateMapOf<Int, Int>() }
         val lead = if (mergedOn) 1 else 0
         val target = if (showAll) 0 else pager.currentPage + lead
-        val x by androidx.compose.animation.core.animateIntAsState(
+        val x by animateIntAsState(
             (0 until target).sumOf { widths[it] ?: 0 },
-            androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlX",
+            spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlX",
         )
-        val w by androidx.compose.animation.core.animateIntAsState(
-            widths[target] ?: 0, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlW",
+        val w by animateIntAsState(
+            widths[target] ?: 0, spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlW",
         )
         val d = androidx.compose.ui.platform.LocalDensity.current
         // Refined glass: a see-through pill with a soft shadow. With many engines (TinEye added) it scrolls
@@ -757,7 +702,7 @@ private fun ResultsContent(
     val docked = engines.size > 1 && isFull(engine) && !showAll
     // Scrolling down through results slides the engine bar away for more room; scrolling up brings it back.
     var barAway by remember { mutableStateOf(false) }
-    val barShift by androidx.compose.animation.core.animateFloatAsState(if (barAway) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f), label = "barAway")
+    val barShift by animateFloatAsState(if (barAway) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 500f), label = "barAway")
     val hideOnScroll = remember {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
@@ -896,12 +841,12 @@ private fun ResultsContent(
     ) { FloatingEngineSwitch() }
     // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
-    val fly = remember(query) { androidx.compose.animation.core.Animatable(0f) }
+    val fly = remember(query) { Animatable(0f) }
     var flown by remember(query) { mutableStateOf(!fresh) }
     LaunchedEffect(query) {
         if (flown) return@LaunchedEffect
-        kotlinx.coroutines.withTimeoutOrNull(400) { while (thumbBounds == null) delay(16) } // wait for the pill to be placed
-        fly.animateTo(1f, androidx.compose.animation.core.tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        withTimeoutOrNull(400) { while (thumbBounds == null) delay(16) } // wait for the pill to be placed
+        fly.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
         flown = true
     }
     if (!flown) (query as? Query.Photo)?.let { p ->
@@ -999,127 +944,5 @@ private fun ResultsContent(
                 AppTextField(name, { name = it }, placeholder = str(R.string.saved), label = str(R.string.collection))
             }
         }
-    }
-}
-
-/** "Looks like…" card: on-device labels for the photo; tap one to search that word. */
-@Composable
-private fun SummaryCard(
-    photo: Query.Photo,
-    source: Query.Photo?,
-    region: android.graphics.RectF?,
-    onLabel: (String) -> Unit,
-) {
-    var labels by remember(photo) { mutableStateOf<List<String>?>(null) }
-    var hidden by remember(photo) { mutableStateOf(false) }
-    LaunchedEffect(photo) { labels = runCatching { labelImage(photo.bitmap) }.getOrDefault(emptyList()) }
-    val l = labels
-    if (hidden || (l != null && l.isEmpty())) return
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(CardShape).background(Card).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (source != null && region != null) {
-            // The whole photo, with the searched part outlined.
-            val accent = Accent
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))) {
-                Image(source.preview, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val r = androidx.compose.ui.geometry.Rect(
-                        region.left * size.width, region.top * size.height,
-                        region.right * size.width, region.bottom * size.height,
-                    )
-                    drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f))
-                    drawRect(accent, r.topLeft, r.size, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
-                }
-            }
-        } else {
-            Image(
-                photo.preview, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(str(R.string.looks_like), color = Muted, fontSize = TextSize.Caption)
-            if (l == null) {
-                Shimmer(Modifier.padding(top = 6.dp).width(160.dp).height(22.dp))
-            } else {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    l.forEach { label ->
-                        AppChip(false, { onLabel(label) }, label)
-                    }
-                }
-            }
-        }
-        AppIconButton(onClick = { hidden = true }) { Icon(LineIcons.Close, str(R.string.hide), tint = Muted) }
-    }
-}
-
-/** Placeholder shapes shown while an engine's results are loading. */
-@Composable
-private fun ResultsSkeleton(title: String) {
-    Column(Modifier.fillMaxSize().background(Bg).padding(16.dp)) {
-        Text(str(R.string.searching_x, title), color = Muted, fontSize = TextSize.Footnote)
-        Spacer(Modifier.height(14.dp))
-        Shimmer(Modifier.fillMaxWidth().height(160.dp), RoundedCornerShape(20.dp))
-        Spacer(Modifier.height(14.dp))
-        repeat(2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Shimmer(Modifier.weight(1f).height(130.dp), RoundedCornerShape(16.dp))
-                Shimmer(Modifier.weight(1f).height(130.dp), RoundedCornerShape(16.dp))
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        Shimmer(Modifier.fillMaxWidth(0.7f).height(16.dp))
-        Spacer(Modifier.height(8.dp))
-        Shimmer(Modifier.fillMaxWidth(0.5f).height(16.dp))
-    }
-}
-
-fun translatePageUrl(url: String, lang: TranslateLang): String =
-    "https://translate.google.com/translate?sl=auto&tl=${lang.code}&u=" + URLEncoder.encode(url, "UTF-8")
-
-fun translateTextUrl(text: String, lang: TranslateLang): String =
-    "https://translate.google.com/?sl=auto&tl=${lang.code}&op=translate&text=" + URLEncoder.encode(text.take(4000), "UTF-8")
-
-
-/** A newer read of the same page: results already shown keep their place, new ones are added after them. */
-internal fun keepOrder(old: List<NativeItem>?, new: List<NativeItem>): List<NativeItem> {
-    if (old.isNullOrEmpty()) return new
-    val fresh = new.associateBy { it.href + it.img }
-    val kept = old.mapNotNull { fresh[it.href + it.img] }
-    val keys = kept.map { it.href + it.img }.toHashSet()
-    return kept + new.filter { (it.href + it.img) !in keys }
-}
-
-/** The middle 76% of a picture (drops borders, corners and edge crops before comparing). */
-internal fun middleOf(b: android.graphics.Bitmap): android.graphics.Bitmap {
-    val w = b.width; val h = b.height
-    if (w < 20 || h < 20) return b
-    val dx = (w * 0.12f).toInt(); val dy = (h * 0.12f).toInt()
-    return runCatching { android.graphics.Bitmap.createBitmap(b, dx, dy, w - 2 * dx, h - 2 * dy) }.getOrDefault(b)
-}
-
-/** Watches the page for changes (once per page) and answers how long it has been quiet, in ms. */
-private const val QUIET_JS = """(function(){try{if(!window.__tq){window.__tq=Date.now();new MutationObserver(function(){window.__tq=Date.now()})
-.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src','srcset']});return 0}
-return Date.now()-window.__tq}catch(e){return -1}})()"""
-
-/** Waits at most [maxMs], but returns early (after at least 0.5 s) once the page has been quiet for 0.45 s, so a
- *  fast page is read as soon as its results are in. A page that can't be watched just waits the full time. */
-internal suspend fun waitUntilQuiet(wv: WebView, maxMs: Long) {
-    val start = System.currentTimeMillis()
-    delay(minOf(500L, maxMs))
-    while (System.currentTimeMillis() - start < maxMs) {
-        val quiet = kotlinx.coroutines.CompletableDeferred<Long>()
-        wv.evaluateJavascript(QUIET_JS) { quiet.complete(it?.toLongOrNull() ?: -1L) }
-        val q = kotlinx.coroutines.withTimeoutOrNull(300) { quiet.await() } ?: -1L
-        if (q >= 450) return
-        delay(minOf(250L, maxOf(0L, maxMs - (System.currentTimeMillis() - start))))
     }
 }

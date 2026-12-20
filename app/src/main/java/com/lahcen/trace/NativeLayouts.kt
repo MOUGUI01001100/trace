@@ -69,6 +69,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.delay
 
 /**
  * Trace's own results for one engine: a header ("24 results from Google" · Open full page), the engine's
@@ -138,7 +146,7 @@ fun NativeResultsView(
         var preview by remember { mutableStateOf<NativeItem?>(null) }
         preview?.let { p -> ItemPreview(p, ua, { preview = null }, onOpenItem) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
+            CompositionLocalProvider(LocalItemPreview provides { preview = it }) {
             if (list == null) ReadingSkeleton()
             if (!shown.isNullOrEmpty()) Masonry(shown, ua, onOpenItem, onFail, badge = { r ->
                 if (sameness != null && (sameness[r.img] ?: 99) <= ImageHash.SAME) str(R.string.exact_copy) else null
@@ -289,9 +297,9 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             // The first tiles fade and rise in one after another, once (not again when scrolled back to).
             val key = it.href + it.img
             val fresh = i < 8 && key !in appeared
-            val a = remember { androidx.compose.animation.core.Animatable(if (fresh) 0f else 1f) }
+            val a = remember { Animatable(if (fresh) 0f else 1f) }
             LaunchedEffect(Unit) {
-                if (fresh) { appeared += key; kotlinx.coroutines.delay(i * 45L); a.animateTo(1f, androidx.compose.animation.core.tween(280)) }
+                if (fresh) { appeared += key; delay(i * 45L); a.animateTo(1f, tween(280)) }
             }
             Column(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
@@ -320,7 +328,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
 }
 
 /** Long-press on a result: who to tell (set by NativeResultsView). */
-private val LocalItemPreview = androidx.compose.runtime.staticCompositionLocalOf<(NativeItem) -> Unit> { {} }
+private val LocalItemPreview = staticCompositionLocalOf<(NativeItem) -> Unit> { {} }
 
 /** Tap opens the result; long-press shows the quick preview. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -341,8 +349,8 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        val grow = remember { androidx.compose.animation.core.Animatable(0.9f) }
-        androidx.compose.runtime.LaunchedEffect(Unit) { grow.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 600f)) }
+        val grow = remember { Animatable(0.9f) }
+        LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 600f)) }
         Column(
             Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }.padding(horizontal = 20.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp)).background(DialogBg).padding(12.dp),
@@ -388,7 +396,7 @@ fun MergedResultsView(
         else -> merged
     }
     // Several results picked (long-press → Select several): taps add or remove, a bar offers Copy and Share.
-    val picked = remember(merged) { androidx.compose.runtime.mutableStateListOf<NativeItem>() }
+    val picked = remember(merged) { mutableStateListOf<NativeItem>() }
     var selecting by remember(merged) { mutableStateOf(false) }
     fun toggle(item: NativeItem) { if (item in picked) picked.remove(item) else picked.add(item); if (picked.isEmpty()) selecting = false }
     val openOrPick: (NativeItem) -> Unit = { item -> if (selecting) toggle(item) else onOpenItem(item) }
@@ -461,7 +469,7 @@ fun MergedResultsView(
         }
     }
     Box(Modifier.fillMaxSize().background(cs.surface)) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalItemPreview provides { preview = it }, LocalPicked provides picked.toSet()) {
+        CompositionLocalProvider(LocalItemPreview provides { preview = it }, LocalPicked provides picked.toSet()) {
             if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, openOrPick, { failed[it.img] = true }, { item ->
                 byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
             }, header = header)
@@ -490,7 +498,7 @@ fun MergedResultsView(
 }
 
 /** The results picked in selection mode, so their tiles show a check. */
-private val LocalPicked = androidx.compose.runtime.compositionLocalOf<Set<NativeItem>> { emptySet() }
+private val LocalPicked = compositionLocalOf<Set<NativeItem>> { emptySet() }
 
 
 /** While an engine's results are being read: the grid's shape, shimmering, instead of an empty screen. */
