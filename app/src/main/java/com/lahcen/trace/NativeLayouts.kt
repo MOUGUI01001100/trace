@@ -369,7 +369,8 @@ fun MergedResultsView(
 ) {
     val cs = MaterialTheme.colorScheme
     val failed = remember(merged) { mutableStateMapOf<String, Boolean>() }
-    var everything by remember { mutableStateOf(false) }
+    // Every result shows at once (best matches first); "Close matches only" narrows it.
+    var everything by remember { mutableStateOf(true) }
     var filter by remember { mutableStateOf(0) } // 0 all · 1 exact copies · 2 shops
     val byFilter = when (filter) {
         1 -> merged.filter { it.item.img in copies }
