@@ -150,7 +150,9 @@ class MainActivity : ComponentActivity() {
     private var leftAt = 0L
     private var asking = false
 
-    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis() }
+    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis(); wentAway = true }
+    /** Trace went to the background since the last check (a screenshot taken inside Trace doesn't count). */
+    private var wentAway = true
 
     override fun onStart() {
         super.onStart()
@@ -198,14 +200,16 @@ class MainActivity : ComponentActivity() {
     /** Offer to search an image or image link the user just copied (checked when Trace comes to the front). */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) { runCatching { checkClipboard() }; runCatching { checkScreenshot() } }
+        // A screenshot taken while using Trace only takes the focus away for a moment: never jump home for it
+        // (it was opening "Circle what to search" over your results). Only after you were in another app.
+        if (hasFocus) { runCatching { checkClipboard() }; runCatching { checkScreenshot(silent = !wentAway) }; wentAway = false }
     }
 
     /**
      * A screenshot taken in the last 3 minutes (newest picture in a Screenshots folder) opens by itself.
      * Needs photo access (asked once from home). Works on phones that don't copy screenshots to the clipboard.
      */
-    private fun checkScreenshot() {
+    private fun checkScreenshot(silent: Boolean = false) {
         if (checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val sp = getSharedPreferences("clip", MODE_PRIVATE)
@@ -227,6 +231,7 @@ class MainActivity : ComponentActivity() {
             val (id, added) = found // added: seconds
             if (id == sp.getLong("shotId", -1L)) return@Thread
             sp.edit().putLong("shotId", id).apply()
+            if (silent) return@Thread // taken inside Trace: remembered as seen, not offered
             if (System.currentTimeMillis() / 1000 - added > 60) return@Thread // only fresh screenshots (last minute)
             val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
             runOnUiThread { clip.value = ClipOffer.Image(uri, screenshot = true) }
