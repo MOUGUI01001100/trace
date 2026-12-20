@@ -271,11 +271,11 @@ private fun ResultsContent(
     var frozen by remember(query) { mutableStateOf<List<String>?>(null) }
     var waitedEnough by remember(query) { mutableStateOf(false) }
     val anyResults = native.values.any { it.isNotEmpty() }
-    LaunchedEffect(query, anyResults) { if (anyResults) { delay(4_500); waitedEnough = true } }
+    LaunchedEffect(query, anyResults) { if (anyResults) { delay(Remote.config.text("allWaitMs", "3000").toLongOrNull() ?: 3000L); waitedEnough = true } }
     LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }) {
         val photo = query as? Query.Photo
         if (!mergedOn || photo == null || Remote.config.text("rankAll", "on") != "on") return@LaunchedEffect
-        delay(400) // let a burst of engine reads settle
+        delay(250) // let a burst of engine reads settle
         val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
         if (merged.isEmpty()) return@LaunchedEffect
         val ua = browserUserAgent(ctx)
@@ -342,7 +342,10 @@ private fun ResultsContent(
             }
             // Read once the page is up, then again only if the page actually changed since (more pictures loaded in).
             var prevCount = -1 // results found by the previous read (to spot a small list that has settled)
-            for (wait in listOf(1500L, 2500L, 3000L)) { // the first read also scrolls the page so lazy pictures load
+            // Reads at about 1 s, 2.8 s and 5.3 s after the page is up (were 1.5 s, 4 s and 7 s). OTA texts.readWaits.
+            val waits = Remote.config.text("readWaits", "1000,1800,2500").split(',').mapNotNull { it.trim().toLongOrNull() }
+                .takeIf { it.size == 3 } ?: listOf(1000L, 1800L, 2500L)
+            for ((i, wait) in waits.withIndex()) { // the first read also scrolls the page so lazy pictures load
                 delay(wait)
                 val wv = views[e] ?: return@launch
                 // The full page was opened meanwhile: never read (or scroll) the page you're looking at.
@@ -350,7 +353,7 @@ private fun ResultsContent(
                 // Only read the engine's own results page — never a site opened from it (that replaced the
                 // results with the site's products and scrolled the site up and down).
                 if (!isEngineResultsUrl(currentUrl(wv))) return@launch
-                val last = wait == 3000L
+                val last = i == waits.lastIndex
                 val sig = kotlinx.coroutines.CompletableDeferred<String?>()
                 wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
                 val now = sig.await()
@@ -401,7 +404,8 @@ private fun ResultsContent(
     fun readOverview() {
         val wv = views[Engine.GOOGLE] ?: return
         uiScope.launch {
-            for (wait in listOf(1500L, 2500L, 3500L)) {
+            // Earlier and more often (was 1.5 s, 4 s, 7.5 s): the name and overview show sooner.
+            for (wait in listOf(800L, 1000L, 1400L, 2000L, 2800L)) {
                 delay(wait)
                 val raw = kotlinx.coroutines.CompletableDeferred<String?>()
                 wv.evaluateJavascript(OVERVIEW_JS) { raw.complete(it) }
