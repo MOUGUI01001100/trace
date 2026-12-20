@@ -119,7 +119,11 @@ private fun SavedPageContent(
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, isEngineResultsUrl(fav.url))
             webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
+                override fun onProgressChanged(view: WebView, newProgress: Int) {
+                    progress = newProgress
+                    // Accept cookie walls as soon as the page is half loaded, not only at the very end.
+                    if (newProgress >= 50) view.url?.takeIf { !isEngineResultsUrl(it) }?.let { view.evaluateJavascript(UNLOCK_PAGE_JS, null) }
+                }
             }
             webViewClient = object : WebViewClient() {
                 // Ad blocker for opened sites: ad and tracking servers get an empty answer (counted for the top bar).
@@ -364,7 +368,10 @@ private const val EMPTY_JS = """(function(){
  */
 internal const val UNLOCK_PAGE_JS = """(function(){try{
   if(window.__traceUnlock)return;window.__traceUnlock=1;
-  var words=['reject all','refuse all','reject','decline','only necessary','necessary only','tout refuser','refuser','continuer sans accepter','ablehnen','alle ablehnen','nur notwendige','rechazar todo','rifiuta tutto','\u0631\u0641\u0636','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644'];
+  // Cookie walls are accepted by themselves (fast, and they no longer hide under Trace's bottom buttons).
+  var accept=['accept all','accept all cookies','accept cookies','accept','i accept','agree','i agree','agree and close','agree & close','allow all','allow all cookies','allow cookies','allow','got it','ok','okay','tout accepter','accepter','accepter et fermer','j\'accepte','oui, j\'accepte','alle akzeptieren','akzeptieren','zustimmen','einverstanden','aceptar','aceptar todo','aceptar todas','accetta','accetta tutto','accetto','aceitar','aceitar todos','accepteren','alles accepteren','zaakceptuj','kabul et','\u0642\u0628\u0648\u0644','\u0645\u0648\u0627\u0641\u0642','\u0623\u0648\u0627\u0641\u0642','\u043f\u0440\u0438\u043d\u044f\u0442\u044c','\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d'];
+  var known='#onetrust-accept-btn-handler,#accept-recommended-btn-handler,#didomi-notice-agree-button,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,#CybotCookiebotDialogBodyButtonAccept,.cky-btn-accept,.cmplz-accept,#cookie_action_close_header,.qc-cmp2-summary-buttons button[mode=primary],button[data-testid=uc-accept-all-button],.fc-cta-consent,#L2AGLb,button[aria-label*=accept i][class*=cookie i],.sp_choice_type_11,#truste-consent-button,.osano-cm-accept-all,#gdpr-banner-accept,.cc-allow,.cc-accept,.cc-btn.cc-dismiss';
+  var words=accept;
   var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[role=dialog],[aria-modal=true]';
   function run(){
     // "See this post in the app" walls (Instagram, Reddit, Pinterest…): close them with their own × button.
@@ -374,9 +381,15 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
       var x=d.querySelector('[aria-label=Close i],[aria-label=Fermer i],[aria-label=Dismiss i],button[aria-label*=close i]');
       if(x){(x.closest('button,[role=button]')||x).click();}
     });
-    [].slice.call(document.querySelectorAll('button,a,[role=button]')).forEach(function(b){
-      var t=(b.innerText||'').trim().toLowerCase();
-      if(t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent&&b.closest(box))b.click();
+    var hit=false;
+    [].slice.call(document.querySelectorAll(known)).forEach(function(b){if(!hit&&b.offsetParent!==null){b.click();hit=true;}});
+    // Consent frames inside an iframe of the same site (Sourcepoint, TCF…) are reached too.
+    [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{var dd=f.contentDocument;if(!dd)return;
+      [].slice.call(dd.querySelectorAll(known+',button')).forEach(function(b){var t=(b.innerText||'').trim().toLowerCase();
+        if(!hit&&(b.matches(known)||(t&&t.length<40&&words.indexOf(t)>=0))){b.click();hit=true;}});}catch(e){}});
+    if(!hit)[].slice.call(document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')).forEach(function(b){
+      var t=((b.innerText||b.value||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').trim();
+      if(!hit&&t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent!==null&&b.closest(box)){b.click();hit=true;}
     });
     var d=document.documentElement,b=document.body;if(!b)return;
     var H=Math.max(d.scrollHeight,b.scrollHeight);
@@ -387,7 +400,7 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
       e.style.setProperty('touch-action','auto','important');
     });
   }
-  run();var n=0,id=setInterval(function(){run();if(++n>=10)clearInterval(id);},800);
+  run();var n=0,id=setInterval(function(){run();if(++n>=16)clearInterval(id);},450);
 }catch(e){}})()"""
 
 /** Glass-like surface for the floating controls over a website. */
