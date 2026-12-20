@@ -39,7 +39,7 @@ jobs:
         run: gradle testReleaseUnitTest --no-daemon
       - name: Lint (report only, never blocks)
         continue-on-error: true
-        run: gradle lintRelease --no-daemon
+        run: gradle lintRelease --no-daemon && cat app/build/reports/lint-results-release.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
