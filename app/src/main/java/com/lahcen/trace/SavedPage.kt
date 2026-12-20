@@ -194,6 +194,8 @@ private fun SavedPageContent(
                     val site = AdBlock.siteOf(url)
                     if (blockAds && site !in AdBlock.paused) {
                         view.evaluateJavascript(AdBlock.HIDE_JS, null)
+                        // This site's own ad boxes, from the public lists (CSS only).
+                        FilterLists.cssFor(site)?.let { view.evaluateJavascript(FilterLists.injectJs(it), null) }
                         // The page came back (almost) empty with ads blocked: the site hides its content until its
                         // ad or consent script runs. Switch the blocker off for this site and load it again, once.
                         scope.launch {

@@ -194,6 +194,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             Remote.refresh(this@MainActivity)
             runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this@MainActivity)) }
+            // The public ad lists: loaded from the phone, refreshed in the background about once a week.
+            launch { runCatching { FilterLists.start(applicationContext) } }
             // The remote default style applies right away to anyone who hasn't picked a style.
             val p = Prefs(this@MainActivity)
             if (!p.choseStyle) Palette.style = p.appStyle

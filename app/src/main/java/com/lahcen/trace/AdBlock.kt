@@ -73,6 +73,7 @@ object AdBlock {
         if (extra.isNotEmpty() && (h in extra || extra.any { h.endsWith(".$it") })) return true
         // Path rules only for other sites' files: a classifieds site's own "/ads/" pages must keep working.
         val thirdParty = pageSite.isNotEmpty() && !h.endsWith(pageSite) && !pageSite.endsWith(h)
+        if (FilterLists.blocks(h, thirdParty)) return true
         val path = (url.encodedPath ?: "").lowercase()
         return thirdParty && AD_PATHS.any { path.contains(it) }
     }
@@ -145,13 +146,17 @@ object AdBlock {
     [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{
       var src=f.getAttribute('src')||'';if(src&&src.indexOf('http')==0&&new URL(src).hostname.indexOf(location.hostname.replace(/^www\./,''))>=0)return;
       var w=Math.round(f.offsetWidth),h=Math.round(f.offsetHeight),a=f.getAttribute('width')+'x'+f.getAttribute('height');
-      if(sizes.indexOf(w+'x'+h)>=0||sizes.indexOf(a)>=0)(f.closest('[id],[class]')||f).style.setProperty('display','none','important');}catch(e){}});
+      if((sizes.indexOf(w+'x'+h)>=0||sizes.indexOf(a)>=0)&&!inPlayer(f))(f.closest('[id],[class]')||f).style.setProperty('display','none','important');}catch(e){}});
+    // Never the video player: players add classes like "jw-flag-ads" or "vjs-ad-playing" while an ad runs, and
+    // hiding them left the whole video black.
+    function inPlayer(el){if(el.querySelector&&el.querySelector('video'))return true;
+      return !!(el.closest&&el.closest('video,[class*="player" i],[id*="player" i],[class*="jwplayer"],[class*="video-js"],[class*="plyr"],[class*="vjs-"],[class*="jw-"],[data-player],.html5-video-player'));}
     // Boxes named as ads ("ad-slot", "ads_top", "sponsor"…), when they are not the page itself.
     var adWord={ad:1,ads:1,advert:1,adverts:1,advertisement:1,adunit:1,adslot:1,adbox:1,adbanner:1,adcontainer:1,sponsor:1,sponsored:1,dfp:1,gpt:1,pubad:1,adsense:1,taboola:1,outbrain:1};
     for(var q=0;q<all.length&&q<5000;q++){var el=all[q];if(el===document.body||/^(MAIN|ARTICLE|HEADER|NAV|FORM|VIDEO|IMG|BUTTON|A|INPUT)$/.test(el.tagName))continue;
       var name=((typeof el.className==='string'?el.className:'')+' '+(el.id||'')).toLowerCase();if(!name.trim())continue;
       var hit=false,tk=name.split(/[^a-z0-9]+/);for(var z=0;z<tk.length;z++){if(adWord[tk[z]]){hit=true;break;}}
-      if(hit&&el.offsetHeight<vh*0.7&&(el.innerText||'').length<300)el.style.setProperty('display','none','important');}
+      if(hit&&el.offsetHeight<vh*0.7&&(el.innerText||'').length<300&&!inPlayer(el))el.style.setProperty('display','none','important');}
     for(var i=0;i<all.length&&i<5000;i++){var e=all[i];if(e.offsetParent!==null&&e.tagName!=='BODY')continue;
       var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky')continue;
       var r=e.getBoundingClientRect();if(r.width<vw*0.5||r.height<20)continue;

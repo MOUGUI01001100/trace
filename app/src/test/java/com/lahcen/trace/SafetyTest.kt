@@ -65,4 +65,26 @@ class SafetyTest {
         assertFalse(AdBlock.isHijack("news.example.com", "other.org", hasGesture = true, isRedirect = false)) // your tap
         assertFalse(AdBlock.isHijack("t.co", "site.com", hasGesture = false, isRedirect = true)) // a server redirect
     }
+
+    @Test fun filterListParsingKeepsOnlySafeRules() {
+        val b = HashSet<String>(); val t = HashSet<String>(); val a = HashSet<String>(); val c = HashMap<String, StringBuilder>()
+        FilterLists.parse("""
+            ! comment
+            ||ads.example.net^
+            ||tracker.example.org^${'$'}third-party
+            ||cdn.example.com^${'$'}script,domain=foo.com
+            @@||good.example.net^
+            news.example.com##.ad-box
+            ~other.com##.x
+            example.com##+js(nobab)
+            ##.generic-ad
+            evil.com##a{background:url(x)}
+        """.trimIndent(), b, t, a, c)
+        assertEquals(setOf("ads.example.net"), b)
+        assertEquals(setOf("tracker.example.org"), t)
+        assertEquals(setOf("good.example.net"), a)
+        assertEquals(".ad-box", c["news.example.com"].toString())
+        assertFalse(c.containsKey("evil.com"))
+        assertFalse(c.containsKey("example.com"))
+    }
 }
