@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import android.content.Context
@@ -843,26 +844,27 @@ private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: (
     }
 }
 
-/** "Your results": a tiny fanned stack of your own result pictures with their count (the grid icon if none). */
+/** "Your results": a tiny fanned stack of your own result pictures with their count (the grid icon if none),
+ *  kept fully inside the round button. */
 @Composable
 private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, count: Int) {
     val cs = MaterialTheme.colorScheme
     if (thumbs.isEmpty()) { Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)); return }
-    Box(Modifier.size(46.dp)) {
-        val angles = listOf(-12f, 8f, 0f)
-        thumbs.take(3).reversed().forEachIndexed { i, bmp ->
-            val a = angles.getOrElse(i + (3 - thumbs.size.coerceAtMost(3))) { 0f }
+    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        val shown = thumbs.take(3)
+        val angles = listOf(0f, 9f, -9f).take(shown.size).reversed()
+        shown.reversed().forEachIndexed { i, bmp ->
             androidx.compose.foundation.Image(
                 bmp, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.align(Alignment.Center).size(24.dp, 28.dp).graphicsLayer { rotationZ = a }
-                    .clip(RoundedCornerShape(6.dp)).border(1.5.dp, webCardBg, RoundedCornerShape(6.dp)),
+                modifier = Modifier.size(19.dp, 23.dp).graphicsLayer { rotationZ = angles[i] }
+                    .clip(RoundedCornerShape(5.dp)).border(1.5.dp, webCardBg, RoundedCornerShape(5.dp)),
             )
         }
         if (count > 0) Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 1.dp).height(17.dp).widthIn(min = 17.dp)
-                .clip(CircleShape).background(Color(0xFFD97757)).padding(horizontal = 4.dp),
+            Modifier.align(Alignment.TopEnd).offset(x = (-1).dp, y = 3.dp).height(15.dp).widthIn(min = 15.dp)
+                .clip(CircleShape).background(Color(0xFFD97757)).border(1.5.dp, webCardBg, CircleShape).padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
     }
 }
 
