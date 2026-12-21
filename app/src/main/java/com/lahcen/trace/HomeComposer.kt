@@ -178,13 +178,15 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     }
     val active = s.query != null || s.busy
 
-    // Claude's layout: the top bar on a darker frame, the page in a rounded card under it; the side menu
-    // pushes the page aside (no dark cover), and a tap on the page that's still showing closes the menu.
+    // Claude's layout: the top bar on a darker frame, the page in a rounded card under it. Like Claude, the side
+    // menu slides in OVER the page (the page doesn't move): the page shrinks a little in place, rounds its corners
+    // and dims behind it; a tap on the part still showing closes the menu.
     val frame = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF0B0B0B) else androidx.compose.ui.graphics.Color(0xFFE8E5DE)
     val card = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    androidx.compose.material3.DismissibleNavigationDrawer(
+    androidx.compose.material3.ModalNavigationDrawer(
         drawerState = drawer,
-        drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
+        scrimColor = androidx.compose.ui.graphics.Color.Transparent,
+        drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { closeMenu(drawer) } } },
     ) {
       // Claude's push: as the menu opens, the page shrinks a little, rounds all its corners and dims, as if it
       // stepped back behind the menu.
@@ -199,7 +201,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         Column(Modifier.fillMaxSize().background(frame).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
-                RoundIconButton(LineIcons.Menu, str(R.string.menu), { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
+                RoundIconButton(LineIcons.Menu, str(R.string.menu), { scope.launch { openMenu(drawer) } }, Modifier.padding(start = 8.dp))
                 Text(
                     str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp),
@@ -247,14 +249,22 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         }
         if (open > 0f) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f * open)))
         if (drawer.targetValue == DrawerValue.Open) Box(
-            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { scope.launch { drawer.close() } } }
+            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { scope.launch { closeMenu(drawer) } } }
                 .semantics { contentDescription = str(R.string.close) },
         )
       }
     }
-    androidx.activity.compose.BackHandler(enabled = drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
+    androidx.activity.compose.BackHandler(enabled = drawer.targetValue == DrawerValue.Open) { scope.launch { closeMenu(drawer) } }
     androidx.activity.compose.BackHandler(enabled = sheet) { sheet = false }
 }
+
+// Claude's menu timing: quick and decelerating (about a quarter of a second), not a slow even slide.
+private val MenuOpen = androidx.compose.animation.core.tween<Float>(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+private val MenuClose = androidx.compose.animation.core.tween<Float>(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.1f, 1f))
+@Suppress("DEPRECATION")
+private suspend fun openMenu(d: androidx.compose.material3.DrawerState) = d.animateTo(DrawerValue.Open, MenuOpen)
+@Suppress("DEPRECATION")
+private suspend fun closeMenu(d: androidx.compose.material3.DrawerState) = d.animateTo(DrawerValue.Closed, MenuClose)
 
 /** Concept 3: the camera opens inside the bottom bar instead of full screen (features.inlineCamera = false for the old way). */
 object Finder {
