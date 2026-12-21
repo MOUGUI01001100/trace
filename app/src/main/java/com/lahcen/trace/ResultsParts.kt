@@ -319,6 +319,14 @@ internal fun nameFromTitles(titles: List<String>): String? {
             if (seen.add(key)) { counts[key] = (counts[key] ?: 0) + 1; shown.putIfAbsent(key, "${words[i]} ${words[i + 1]}") }
         }
     }
-    val best = counts.entries.filter { it.value >= 3 }.maxWithOrNull(compareBy({ it.value }, { it.key.length })) ?: return null
-    return best.key.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase() } }
+    // One word shared by many pages (a brand or product name like "MYCODERME") when no phrase is shared enough.
+    val single = HashMap<String, Int>()
+    titles.take(30).forEach { t ->
+        Regex("[\\p{L}][\\p{L}'-]+").findAll(t).map { norm(it.value) }.filter { it.length >= 4 && it !in stop }.toSet().forEach { single[it] = (single[it] ?: 0) + 1 }
+    }
+    val word = single.entries.filter { it.value >= 4 }.maxWithOrNull(compareBy({ it.value }, { it.key.length }))
+    val best = counts.entries.filter { it.value >= 3 }.maxWithOrNull(compareBy({ it.value }, { it.key.length }))
+    if (best != null && (word == null || best.value * 10 >= word.value * 6))
+        return best.key.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase() } }
+    return word?.key?.replaceFirstChar { it.titlecase() }
 }

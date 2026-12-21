@@ -139,3 +139,12 @@ class NameFromTitlesTest {
         org.junit.Assert.assertNull(nameFromTitles(listOf("Red shoe", "Blue car")))
     }
 }
+
+class NameFromWordTest {
+    @org.junit.Test
+    fun sharedBrandWordBecomesTheName() {
+        val titles = listOf("Say Goodbye to Unpleasant Body Odor with MYCODERME", "IBERMA – MYCODERME", "Mycoderme poudre 30g",
+            "MYCODERME 1% nitrate", "Sudocrem cream")
+        org.junit.Assert.assertEquals("Mycoderme", nameFromTitles(titles))
+    }
+}

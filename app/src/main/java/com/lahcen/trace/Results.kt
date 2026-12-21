@@ -235,7 +235,7 @@ private fun ResultsContent(
         val mineBig = withContext(Dispatchers.Default) { runCatching { ImageHash.big(photo.bitmap) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
         // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
-        val todo = merged.take(48).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
+        val todo = merged.take(64).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
         if (todo.isNotEmpty()) {
             comparing = true
             try {
@@ -278,7 +278,10 @@ private fun ResultsContent(
                 }
             } finally { comparing = false }
         }
-        ranked = Merge.rank(merged, likeness.toMap(), copies.toSet(), threshold)
+        // Each picture's best place in its own engine's list (0 = that engine's first result).
+        val engineTop = HashMap<String, Int>()
+        engines.forEach { e -> native[e]?.take(3)?.forEachIndexed { i, it -> engineTop[it.img] = minOf(engineTop[it.img] ?: 9, i) } }
+        ranked = Merge.rank(merged, likeness.toMap(), copies.toSet(), threshold, engineTop = engineTop)
     }
     // Where the photo thumbnail sits in the top pill (the photo flies into it).
     var thumbBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
