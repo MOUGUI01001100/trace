@@ -2,6 +2,8 @@
 
 package com.lahcen.trace
 
+import androidx.compose.ui.draw.drawWithContent
+
 import androidx.compose.ui.semantics.contentDescription
 
 import androidx.compose.ui.input.pointer.pointerInput
@@ -598,7 +600,18 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
     val fieldEdge = if (dark) Color(0xFF424242) else Color(0xFFD6D3CB)
     ModalDrawerSheet(
         drawerContainerColor = cs.surface, drawerShape = sheetShape,
-        modifier = Modifier.border(1.dp, edgeLine, sheetShape),
+        // Only the right side gets the line (with its two rounded corners), like Claude's: not the left/top/bottom.
+        modifier = Modifier.drawWithContent {
+            drawContent()
+            val w = 1.dp.toPx(); val r = 16.dp.toPx(); val x = size.width - w / 2; val h = size.height
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x - r, w / 2)
+                arcTo(androidx.compose.ui.geometry.Rect(x - 2 * r, w / 2, x, w / 2 + 2 * r), -90f, 90f, false)
+                lineTo(x, h - r)
+                arcTo(androidx.compose.ui.geometry.Rect(x - 2 * r, h - 2 * r - w / 2, x, h - w / 2), 0f, 90f, false)
+            }
+            drawPath(p, edgeLine, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        },
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             val favs = Store.favorites.filter { hit(it.title, it.collection, it.url) }
