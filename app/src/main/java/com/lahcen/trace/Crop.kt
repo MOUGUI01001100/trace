@@ -6,7 +6,6 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -318,7 +317,7 @@ fun CropScreen(bitmap: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, a
                         val r = cutOut(bitmap)
                         cutting = false
                         if (r != null) { cutout = r; plain = true }
-                        else Toast.makeText(ctx, str(R.string.the_cut_out_tool_is_getting), Toast.LENGTH_SHORT).show()
+                        else Notice.show(str(R.string.the_cut_out_tool_is_getting))
                     }
                 },
                 colors = SwitchDefaults.colors(checkedTrackColor = cs.onSurface, checkedThumbColor = cs.surface),

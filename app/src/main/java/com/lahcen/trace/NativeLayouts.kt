@@ -5,7 +5,6 @@ import androidx.compose.foundation.combinedClickable
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -253,7 +252,7 @@ private fun PageTitle(it: NativeItem, ua: String) {
 
 private fun copyLink(ctx: android.content.Context, url: String) {
     ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(str(R.string.link), url))
-    Toast.makeText(ctx, str(R.string.link_copied), Toast.LENGTH_SHORT).show()
+    Notice.show(str(R.string.link_copied))
 }
 
 // ---- 1 · Masonry ----

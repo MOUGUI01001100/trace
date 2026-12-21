@@ -122,3 +122,20 @@ class PricesTest {
         org.junit.Assert.assertEquals(listOf("4,95 €", "5 €", "9,99 €", "$3.00", ""), sorted)
     }
 }
+
+class NameFromTitlesTest {
+    @org.junit.Test
+    fun sharedPhraseBecomesTheName() {
+        val titles = listOf(
+            "Char-Griller Super Pro® Charcoal Grill", "33 Best Charcoal Grills From 2025: Buying Guide",
+            "KEYO GRILL 537 SQ in Charcoal Grill with Adjustable Height", "Royal Gourmet 30 Barrel Charcoal Grill with Wood",
+            "Types Of Grills - Pizza Oven", "Dakota Fields 90cm W Charcoal Grill",
+        )
+        org.junit.Assert.assertEquals("Charcoal Grill", nameFromTitles(titles))
+    }
+
+    @org.junit.Test
+    fun tooFewPagesGivesNoName() {
+        org.junit.Assert.assertNull(nameFromTitles(listOf("Red shoe", "Blue car")))
+    }
+}

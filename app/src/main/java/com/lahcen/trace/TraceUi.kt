@@ -300,9 +300,9 @@ fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: 
 // ---- Parts matched to the Claude app tour (Dec 2026) ----
 
 /** Claude's grey for round top-bar buttons and filled rows. */
-val ClaudeFill: Color get() = if (Store.incognito) Color(0xFF1A1A1A) else if (Palette.dark) Color(0xFF2A2A2A) else Color(0xFFE9E7E0)
+val ClaudeFill: Color get() = if (Palette.dark) Color(0xFF2A2A2A) else Color(0xFFE9E7E0)
 /** Settings rows: a slightly lighter card on the page. */
-val ClaudeRow: Color get() = if (Store.incognito) Color(0xFF141414) else if (Palette.dark) Color(0xFF232323) else Color(0xFFF1EFE9)
+val ClaudeRow: Color get() = if (Palette.dark) Color(0xFF232323) else Color(0xFFF1EFE9)
 /** Claude's switch blue. */
 val ClaudeBlue: Color get() = if (Palette.dark) Color(0xFF3B82F6) else Color(0xFF2F6FD6)
 
@@ -496,5 +496,25 @@ fun MonoAccent(content: @Composable () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.text.selection.LocalTextSelectionColors provides sel) {
             content()
         }
+    }
+}
+
+
+/** Claude's sheet header: × on the left, the title centred, nothing on the right. */
+@androidx.compose.runtime.Composable
+fun SheetHeader(title: String, onClose: () -> Unit) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.CenterStart).size(44.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = str(R.string.close), onClick = onClose),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) { androidx.compose.material3.Icon(LineIcons.Close, str(R.string.close), tint = cs.onSurface, modifier = androidx.compose.ui.Modifier.size(20.dp)) }
+        androidx.compose.material3.Text(
+            title, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            maxLines = 1, modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center).padding(horizontal = 52.dp),
+        )
     }
 }

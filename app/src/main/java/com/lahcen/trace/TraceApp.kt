@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -102,7 +101,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
     var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
 
-    fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    fun toast(msg: String) = Notice.show(msg)
     fun push(s: Screen) { stack.add(s) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -497,6 +496,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp),
         ) { ClaudeSnackbar(it) }
         RewardOffer(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp))
+        // Short messages ("Link copied"…): Claude's small card at the top, not Android's toast.
+        NoticeHost(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopCenter))
     }
 
     if (newSheet) NewSearchSheet(
@@ -541,7 +542,7 @@ internal fun RewardOffer(modifier: androidx.compose.ui.Modifier, inline: Boolean
         fun watch() {
             haptics.tap(); Ads.offerReward = false
             (ctx as? android.app.Activity)?.let { act ->
-                Ads.watchForAdFree(act) { ok -> android.widget.Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), android.widget.Toast.LENGTH_SHORT).show() }
+                Ads.watchForAdFree(act) { ok -> Notice.show(str(if (ok) R.string.ads_thanks else R.string.ads_unavailable)) }
             }
         }
         // The orange pill: the one coloured thing on screen, so it's noticed without covering anything.

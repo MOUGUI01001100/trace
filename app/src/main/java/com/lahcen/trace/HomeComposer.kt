@@ -2,6 +2,8 @@
 
 package com.lahcen.trace
 
+import androidx.compose.ui.draw.drawWithContent
+
 import androidx.compose.ui.semantics.contentDescription
 
 import androidx.compose.ui.input.pointer.pointerInput
@@ -12,7 +14,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
-import android.widget.Toast
 
 import androidx.compose.foundation.combinedClickable
 
@@ -67,7 +68,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
@@ -171,62 +171,71 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     }
     val active = s.query != null || s.busy
 
-    ModalNavigationDrawer(
+    // Claude's layout: the top bar on a darker frame, the page in a rounded card under it; the side menu
+    // pushes the page aside (no dark cover), and a tap on the page that's still showing closes the menu.
+    val frame = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF0B0B0B) else androidx.compose.ui.graphics.Color(0xFFE8E5DE)
+    val card = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    androidx.compose.material3.DismissibleNavigationDrawer(
         drawerState = drawer,
         drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
     ) {
-        Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
-          // While the "+" menu is open, a tap anywhere above the bar closes it (not only the × button).
-          Box(Modifier.weight(1f).fillMaxWidth()) {
-           Column(Modifier.fillMaxSize()) {
+      Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(frame).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
                 RoundIconButton(LineIcons.Menu, str(R.string.menu), { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp))
-                // The title fades out while the incognito pill is stretched across the bar.
-                val titleAlpha by animateFloatAsState(if (Store.incognito) 0f else 1f, tween(220), label = "title")
                 Text(
                     str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp),
                 )
-                // No ads for 24 h: beside incognito (hidden while the incognito pill is stretched across the bar).
-                if (!Store.incognito) NoAdsButton()
+                // No ads for 24 h: beside incognito.
+                NoAdsButton()
                 IncognitoPill()
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (active) ComposerStage(s, act) else ComposerStart(s, act)
-            }
-           }
-            if (sheet) Box(
-                Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { sheet = false } }
-                    .semantics { contentDescription = str(R.string.close) },
-            )
-          }
-            // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
-            // the old content fades out first, the new one fades in once the size has settled.
-            val mode = when { active -> 2; Finder.open -> 1; else -> 0 }
-            if (mode == 0 && s.query == null) Tip("plus", str(R.string.tap_to_search_a_screenshot_a), Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp))
-            androidx.compose.animation.AnimatedContent(
-                mode, contentAlignment = Alignment.BottomCenter, label = "dock",
-                transitionSpec = {
-                    androidx.compose.animation.ContentTransform(
-                        androidx.compose.animation.fadeIn(tween(220, delayMillis = 170)),
-                        androidx.compose.animation.fadeOut(tween(110)),
-                        sizeTransform = androidx.compose.animation.SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.9f, stiffness = 380f) },
-                    )
-                },
-            ) { m ->
-                if (m == 2) ComposerReadyDock(s, act)
-                else if (m == 1) ComposerViewfinder(act)
-                // One home bar for everyone (the picker in Settings was removed).
-                else TraceDock(
-                    onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
-                    onMore = { haptics.tap(); Tips.done("plus"); sheet = !sheet },
-                    open = sheet,
-                    unfold = plusEntries, // "+" opens the options inside the bar (Bar unfolds)
+            Column(Modifier.weight(1f).fillMaxWidth().clip(card).background(cs.surface).navigationBarsPadding().imePadding()) {
+              // While the "+" menu is open, a tap anywhere above the bar closes it (not only the × button).
+              Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.fillMaxSize()) {
+                    if (active) ComposerStage(s, act) else ComposerStart(s, act)
+                }
+                if (sheet) Box(
+                    Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { sheet = false } }
+                        .semantics { contentDescription = str(R.string.close) },
                 )
+              }
+                // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
+                // the old content fades out first, the new one fades in once the size has settled.
+                val mode = when { active -> 2; Finder.open -> 1; else -> 0 }
+                if (mode == 0 && s.query == null) Tip("plus", str(R.string.tap_to_search_a_screenshot_a), Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp))
+                androidx.compose.animation.AnimatedContent(
+                    mode, contentAlignment = Alignment.BottomCenter, label = "dock",
+                    transitionSpec = {
+                        androidx.compose.animation.ContentTransform(
+                            androidx.compose.animation.fadeIn(tween(220, delayMillis = 170)),
+                            androidx.compose.animation.fadeOut(tween(110)),
+                            sizeTransform = androidx.compose.animation.SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.9f, stiffness = 380f) },
+                        )
+                    },
+                ) { m ->
+                    if (m == 2) ComposerReadyDock(s, act)
+                    else if (m == 1) ComposerViewfinder(act)
+                    // One home bar for everyone (the picker in Settings was removed).
+                    else TraceDock(
+                        onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
+                        onMore = { haptics.tap(); Tips.done("plus"); sheet = !sheet },
+                        open = sheet,
+                        unfold = plusEntries, // "+" opens the options inside the bar (Bar unfolds)
+                    )
+                }
             }
         }
+        if (drawer.targetValue == DrawerValue.Open) Box(
+            Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { scope.launch { drawer.close() } } }
+                .semantics { contentDescription = str(R.string.close) },
+        )
+      }
     }
+    androidx.activity.compose.BackHandler(enabled = drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
     androidx.activity.compose.BackHandler(enabled = sheet) { sheet = false }
 }
 
@@ -282,7 +291,14 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         ScreenshotAccessCard()
-        Text(
+        if (Store.incognito) {
+            // Like Claude's incognito chat: the ghost, "Incognito" and what it means, centred.
+            Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(LineIcons.Incognito, null, tint = cs.onSurface, modifier = Modifier.size(30.dp))
+                Text(str(R.string.incognito), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp).semantics { heading() })
+                Text(str(R.string.incognito_private_desc), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp))
+            }
+        } else Text(
             tx("composerGreeting", greeting()), color = cs.onSurface, fontFamily = ComposerSerif,
             fontSize = TextSize.Display, lineHeight = 42.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
         )
@@ -575,6 +591,8 @@ object SearchSession {
 /** B3: the ☰ drawer: New search, History, saved collections, recent searches, Settings. */
 @Composable
 private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: () -> Unit) {
+    // The search on screen now (its row is marked in the list).
+    val currentId = s.query?.let { Store.idOf(it) }
     val nav = LocalAppNav.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -598,7 +616,18 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
     val fieldEdge = if (dark) Color(0xFF424242) else Color(0xFFD6D3CB)
     ModalDrawerSheet(
         drawerContainerColor = cs.surface, drawerShape = sheetShape,
-        modifier = Modifier.border(1.dp, edgeLine, sheetShape),
+        // Only the right side gets the line (with its two rounded corners), like Claude's: not the left/top/bottom.
+        modifier = Modifier.drawWithContent {
+            drawContent()
+            val w = 1.dp.toPx(); val r = 16.dp.toPx(); val x = size.width - w / 2; val h = size.height
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x - r, w / 2)
+                arcTo(androidx.compose.ui.geometry.Rect(x - 2 * r, w / 2, x, w / 2 + 2 * r), -90f, 90f, false)
+                lineTo(x, h - r)
+                arcTo(androidx.compose.ui.geometry.Rect(x - 2 * r, h - 2 * r - w / 2, x, h - w / 2), 0f, 90f, false)
+            }
+            drawPath(p, edgeLine, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        },
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             val favs = Store.favorites.filter { hit(it.title, it.collection, it.url) }
@@ -630,7 +659,8 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         val list = groups[g] ?: return@forEach
                         item(key = "g_$g") { DrawerHeader(g) }
                         items(list, key = { "h_" + it.id }) { item ->
-                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(28.dp), RoundedCornerShape(8.dp)) }, history = item)
+                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(28.dp), RoundedCornerShape(8.dp)) }, history = item,
+                                current = currentId == item.id)
                         }
                     }
                     if (Store.history.size > 60) item {
@@ -707,12 +737,15 @@ private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) 
 
 /** A sidebar row: 48dp (56 with a second line), 21dp line icon, 16sp text. */
 @Composable
-private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, history: HistoryItem? = null, trail: (@Composable () -> Unit)? = null) {
+private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, history: HistoryItem? = null, trail: (@Composable () -> Unit)? = null, current: Boolean = false) {
     val haptics = rememberHaptics()
     var menu by remember { mutableStateOf(false) }
+    // Claude marks the open chat (and the one being long-pressed) with a grey rounded box.
+    val mark = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF3A3A3A) else androidx.compose.ui.graphics.Color(0xFFE2DFD7)
     Box {
     Row(
         Modifier.fillMaxWidth().height(if (sub != null) 58.dp else 48.dp).clip(RoundedCornerShape(14.dp))
+            .then(if (current || menu) Modifier.background(mark) else Modifier)
             .combinedClickable(
                 onClickLabel = text, onClick = onClick,
                 onLongClick = if (history != null) ({ haptics.longPress(); menu = true }) else null,
@@ -745,35 +778,18 @@ private fun shortTime(ctx: android.content.Context, t: Long): String =
  */
 @Composable
 private fun IncognitoPill() {
+    // Claude's incognito button: a round grey ghost; when on it fills (white, dark ghost). No colour, no stretch.
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val on = Store.incognito
-    val violet = Tok.violet
-    val width by animateDpAsState(
-        if (on) 230.dp else 40.dp, spring(dampingRatio = 0.72f, stiffness = 420f), label = "pillWidth",
-    )
-    val bg by androidx.compose.animation.animateColorAsState(if (on) Tok.violetBg else ClaudeFill, tween(260), label = "pillBg")
-    val n = Store.incognitoCount
+    val bg by androidx.compose.animation.animateColorAsState(if (on) cs.onSurface else ClaudeFill, tween(220), label = "ghostBg")
+    val ink by androidx.compose.animation.animateColorAsState(if (on) cs.surface else cs.onSurface, tween(220), label = "ghostInk")
     Box(
-        Modifier.padding(end = 8.dp).height(40.dp).width(width).clip(CircleShape).background(bg)
+        Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(bg)
             .clickable(onClickLabel = if (on) str(R.string.turn_off_incognito_searches_go_to) else str(R.string.turn_on_incognito_searches_won_t)) { haptics.tick(); Prefs(ctx).incognito = !on },
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        androidx.compose.animation.AnimatedVisibility(
-            on, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp, end = 40.dp),
-            enter = androidx.compose.animation.fadeIn(tween(200, delayMillis = 140)), exit = androidx.compose.animation.fadeOut(tween(120)),
-        ) {
-            Text(
-                // Says what it does: searches made now are not added to History (wording can be changed OTA).
-                tx("incognitoPill", str(R.string.history_off_incognito)),
-                color = violet, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
-            )
-        }
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(LineIcons.Incognito, null, tint = if (on) violet else cs.onSurface, modifier = Modifier.size(21.dp))
-        }
-    }
+        contentAlignment = Alignment.Center,
+    ) { Icon(LineIcons.Incognito, str(R.string.incognito), tint = ink, modifier = Modifier.size(21.dp)) }
 }
 
 /** Asks once for photo access, so new screenshots can open by themselves. Hidden once allowed or closed. */

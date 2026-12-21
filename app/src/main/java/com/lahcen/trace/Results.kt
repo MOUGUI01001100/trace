@@ -38,7 +38,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -233,6 +232,7 @@ private fun ResultsContent(
         // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
         // the engines' thumbnails don't have, and engines crop their thumbnails too.
         val mineMid = withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
+        val mineBig = withContext(Dispatchers.Default) { runCatching { ImageHash.big(photo.bitmap) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
         // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
         val todo = merged.take(48).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
@@ -251,7 +251,11 @@ private fun ResultsContent(
                                 if (cos != null) likeness[img] = cos
                                 // The same picture: nearly equal fingerprint, or (engines crop and resize thumbnails,
                                 // which changes the fingerprint) the picture model is almost certain.
-                                val copyAt = Remote.config.text("copyMatch", "0.88").toFloatOrNull() ?: 0.88f
+                                val copyAt = Remote.config.text("copyMatch", "0.92").toFloatOrNull() ?: 0.92f
+                                // The finer fingerprint must agree too (bits of 256 that may differ; changeable OTA).
+                                val bigMax = Remote.config.text("copyBig", "56").toIntOrNull() ?: 56
+                                val big = if (mineBig != null) runCatching { ImageHash.distance(mineBig, ImageHash.big(bmp)) }.getOrNull() else null
+                                val shapeOk = big == null || big <= bigMax
                                 val theirMid = runCatching { ImageHash.of(middleOf(bmp)) }.getOrNull()
                                 val theirFull = runCatching { ImageHash.of(bmp) }.getOrNull()
                                 val mid = if (mineMid != null && theirMid != null) ImageHash.distance(mineMid, theirMid) else null
@@ -262,9 +266,12 @@ private fun ResultsContent(
                                     if (mineMid != null && theirFull != null) ImageHash.distance(mineMid, theirFull) else null,
                                 ).minOrNull()
                                 val near = listOfNotNull(h, mid, cross).minOrNull()
-                                if ((near != null && near <= ImageHash.SAME) || (cos != null && cos >= copyAt) ||
-                                    // Fingerprint close but not equal, and the picture model agrees: still the same picture.
-                                    (near != null && near <= ImageHash.SAME + 6 && cos != null && cos >= copyAt - 0.06f)) copies += img
+                                // Same picture: the small fingerprint or the picture model says so, AND the finer
+                                // fingerprint of the subject agrees (so a similar product on white doesn't pass).
+                                val nearOk = near != null && near <= ImageHash.SAME
+                                val looseOk = near != null && near <= ImageHash.SAME + 6 && cos != null && cos >= copyAt - 0.04f
+                                val modelOk = cos != null && cos >= copyAt
+                                if ((nearOk || looseOk || modelOk) && shapeOk) copies += img
                             }
                         }
                     }.forEach { it.await() }
@@ -349,6 +356,16 @@ private fun ResultsContent(
     // Better history names: once Google has answered, use its guess ("Nike Air Max 90") instead of the
     // phone's rough label ("Shoe").
     var named by remember(query) { mutableStateOf(false) }
+    // Whether Google gave this search a name; if not, the results' titles do (not the phone's own guess, like "Chair").
+    var googleNamed by remember(query) { mutableStateOf(false) }
+    LaunchedEffect(query, ranked != null) {
+        if (query !is Query.Photo) return@LaunchedEffect
+        delay(7000)
+        if (googleNamed) return@LaunchedEffect
+        val titles = ranked?.first?.map { it.item.title }?.filter { it.isNotBlank() } ?: return@LaunchedEffect
+        val name = nameFromTitles(titles) ?: return@LaunchedEffect
+        Store.idOf(query)?.let { if (!Store.renamedByYou(it)) Store.setLabel(it, name) }
+    }
     fun nameFromGoogle() {
         if (named || query !is Query.Photo) return
         val id = Store.idOf(query) ?: return
@@ -358,7 +375,7 @@ private fun ResultsContent(
             delay(1200)
             wv.evaluateJavascript(NAME_JS) { raw ->
                 val name = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()?.trim()?.lines()?.firstOrNull()?.trim()
-                if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) Store.setLabel(id, name)
+                if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) { Store.setLabel(id, name); googleNamed = true }
             }
         }
     }
@@ -381,7 +398,7 @@ private fun ResultsContent(
                     val t = o.optString("title").trim().trim('"', '“', '”', '«', '»', '\'').trim()
                     overview = t to text
                     // A better name in Recent and History than the phone's guess ("Sky", "Product").
-                    if (t.length in 2..48 && BORING_NAMES.none { t.equals(it, true) }) Store.idOf(query)?.let { Store.setLabel(it, t) }
+                    if (t.length in 2..48 && BORING_NAMES.none { t.equals(it, true) }) Store.idOf(query)?.let { Store.setLabel(it, t); googleNamed = true }
                     return@launch
                 }
             }
@@ -459,7 +476,7 @@ private fun ResultsContent(
 
     fun withPage(action: (String) -> Unit) {
         val url = currentUrl(views[engine])
-        if (url == null) Toast.makeText(ctx, str(R.string.wait_for_the_results_to_load), Toast.LENGTH_SHORT).show()
+        if (url == null) Notice.show(str(R.string.wait_for_the_results_to_load))
         else action(url)
     }
 
@@ -529,7 +546,7 @@ private fun ResultsContent(
         if (Engine.YANDEX in engines) switchSection(Engine.YANDEX, 2)
         val g = engines.indexOf(Engine.GOOGLE)
         if (g >= 0) { switchSection(Engine.GOOGLE, 1); if (realPages) showAll = false; uiScope.launch { pager.animateScrollToPage(g) } }
-        Toast.makeText(ctx, str(R.string.exact_copies_the_biggest_and_oldest), Toast.LENGTH_LONG).show()
+        Notice.show(str(R.string.exact_copies_the_biggest_and_oldest), long = true)
     }
     fun menuEntries(): List<MenuEntry> = buildList {
                 // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
@@ -552,7 +569,7 @@ private fun ResultsContent(
                                 }
                             }.getOrNull()
                             if (link != null) action(link)
-                            else Toast.makeText(ctx, str(R.string.couldn_t_make_a_link_for), Toast.LENGTH_SHORT).show()
+                            else Notice.show(str(R.string.couldn_t_make_a_link_for))
                         }
                     }
                     add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
@@ -899,7 +916,7 @@ private fun ResultsContent(
             ClaudeButton(str(R.string.try_again), {
                 haptics.tap()
                 if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
-                else Toast.makeText(ctx, str(R.string.still_offline), Toast.LENGTH_SHORT).show()
+                else Notice.show(str(R.string.still_offline))
             }, Modifier.weight(1f), true, LineIcons.Refresh, true)
         }
     }
@@ -938,7 +955,7 @@ private fun ResultsContent(
                         photo = query as? Query.Photo,
                     )
                     haptics.success()
-                    Toast.makeText(ctx, str(R.string.saved), Toast.LENGTH_SHORT).show()
+                    Notice.show(str(R.string.saved))
                 }
                 saveDialog = false
             },

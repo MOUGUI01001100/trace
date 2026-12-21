@@ -187,16 +187,32 @@ private fun SavedPageContent(
                     if (stop) view.post { blocked++ }
                     return stop
                 }
+                /**
+                 * Many sites answer "error" (503, 403…) while still sending a full page: a busy server, a bot check
+                 * that passes by itself, or a shop's own error page with its menus. Only cover the page with
+                 * "This page didn't open" when it really stayed (almost) empty.
+                 */
+                fun showErrorIfBlank(view: WebView, msg: String) {
+                    val at = view.url
+                    scope.launch {
+                        delay(1500)
+                        if (view.url != at) return@launch
+                        view.evaluateJavascript(AdBlock.TEXT_JS) { raw ->
+                            val n = raw?.trim('"')?.toIntOrNull() ?: 0
+                            if (n < 200 && view.url == at) failed = msg
+                        }
+                    }
+                }
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     drawing = false; failed = null
                     if (url != null) { shownUrl = url; val site = AdBlock.siteOf(url); if (site != pageSite.get()) { pageSite.set(site); blocked = 0 }; blockerOff = site in AdBlock.paused }
                 }
                 override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true; pull[0]?.isRefreshing = false }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (request.isForMainFrame) failed = str(R.string.check_your_connection_and_try_again)
+                    if (request.isForMainFrame) showErrorIfBlank(view, str(R.string.check_your_connection_and_try_again))
                 }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
-                    if (request.isForMainFrame && response.statusCode >= 400) failed = str(R.string.the_site_answered_with_an_error, response.statusCode)
+                    if (request.isForMainFrame && response.statusCode >= 400) showErrorIfBlank(view, str(R.string.the_site_answered_with_an_error, response.statusCode))
                 }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -280,12 +296,11 @@ private fun SavedPageContent(
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(cs.surface)) {
                 Spacer(Modifier.height(82.dp))
                 // Thin white loading line, like Claude's.
-                Box(Modifier.fillMaxWidth().height(2.dp)) {
-                    if (progress in 0..99 && failed == null) Box(Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(cs.onSurface))
-                }
+                BrowserProgress(progress, failed == null)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
-                    androidx.compose.animation.AnimatedVisibility(!drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250))) { SiteLoading(shownUrl) }
+                    // Like Chrome: no cover while loading. The current page stays until the next one draws, and the
+                    // thin line under the bar shows progress.
                     failed?.let { why ->
                         Column(Modifier.fillMaxSize().background(cs.surface).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             EmptyState(str(R.string.this_page_didn_t_open), why, LineIcons.Link, fill = false)
@@ -323,16 +338,9 @@ private fun SavedPageContent(
         }
         AddressLine(shownUrl, blocked, if (blockAds) blockerOff else null) { toggleBlocker() }
         // Thin white line while loading, like the results page.
-        Box(Modifier.fillMaxWidth().height(2.dp)) {
-            if (progress in 0..99 && failed == null) Box(
-                Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(cs.onSurface),
-            )
-        }
+        BrowserProgress(progress, failed == null)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
-            androidx.compose.animation.AnimatedVisibility(
-                !drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250)),
-            ) { PageSkeleton() }
             failed?.let { why ->
                 Column(
                     Modifier.fillMaxSize().background(cs.surface).padding(24.dp),
@@ -708,23 +716,27 @@ private fun copyLink(ctx: Context, url: String) {
     runCatching {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText("link", url))
-        android.widget.Toast.makeText(ctx, str(R.string.link_copied), android.widget.Toast.LENGTH_SHORT).show()
+        Notice.show(str(R.string.link_copied))
     }
 }
 
 
 /** While a site loads: its icon, softly breathing, and its name; calm like Claude's own loading. */
+/** A browser's loading line: glides forward as the page loads, fills up, then fades away. */
 @Composable
-private fun SiteLoading(url: String) {
+private fun BrowserProgress(progress: Int, show: Boolean) {
     val cs = MaterialTheme.colorScheme
-    val host = remember(url) { runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("") }
-    val t = rememberInfiniteTransition(label = "breathe")
-    val a: Float by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
-    Column(Modifier.fillMaxSize().background(cs.surface), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.graphicsLayer { alpha = a; scaleX = 0.94f + 0.06f * a; scaleY = 0.94f + 0.06f * a }) { SiteDot(host, 44, plain = true) }
-        Text(host, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(top = 14.dp))
+    val loading = show && progress in 0..99
+    val p by androidx.compose.animation.core.animateFloatAsState(
+        if (loading) progress.coerceAtLeast(8) / 100f else 1f, tween(if (loading) 300 else 180), label = "loadLine",
+    )
+    val a by androidx.compose.animation.core.animateFloatAsState(if (loading) 1f else 0f, tween(if (loading) 0 else 350, delayMillis = if (loading) 0 else 150), label = "loadFade")
+    Box(Modifier.fillMaxWidth().height(2.dp)) {
+        Box(Modifier.fillMaxWidth(p).height(2.dp).graphicsLayer { alpha = a }.background(cs.onSurface))
     }
 }
+
+
 
 /** Every picture on the page big enough to matter, tagged so one can be scrolled to afterwards. */
 private const val PAGE_PICTURES_JS = """(function(){try{var out=[];

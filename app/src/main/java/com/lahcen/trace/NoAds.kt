@@ -1,7 +1,6 @@
 package com.lahcen.trace
 
 import android.app.Activity
-import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -110,14 +109,14 @@ private fun NoAdsSheet(active: Boolean, left: Int, until: Long, close: () -> Uni
     val cs = MaterialTheme.colorScheme
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = close, sheetState = state, containerColor = cs.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
+        SheetHeader(str(R.string.no_ads_24h), close)
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp)) {
             if (!active) {
                 Box(
                     Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(CoralLight, CoralDeep))),
                     contentAlignment = Alignment.Center,
                 ) { Icon(LineIcons.NoAds, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
-                Text(str(R.string.no_ads_24h), color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 25.sp, modifier = Modifier.padding(top = 18.dp))
-                Text(str(R.string.no_ads_sheet_body), color = cs.onSurfaceVariant, fontSize = TextSize.Callout, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(str(R.string.no_ads_sheet_body), color = cs.onSurfaceVariant, fontSize = TextSize.Callout, lineHeight = 21.sp, modifier = Modifier.padding(top = 16.dp))
                 Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     listOf(R.string.no_ads_tick_free, R.string.no_ads_tick_same, R.string.no_ads_tick_tomorrow).forEach { id ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -132,7 +131,7 @@ private fun NoAdsSheet(active: Boolean, left: Int, until: Long, close: () -> Uni
                 SheetButton(str(R.string.watch_video), primary = true, icon = true) {
                     haptics.tap(); close()
                     (ctx as? Activity)?.let { act ->
-                        Ads.watchForAdFree(act) { ok -> Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), Toast.LENGTH_SHORT).show() }
+                        Ads.watchForAdFree(act) { ok -> Notice.show(str(if (ok) R.string.ads_thanks else R.string.ads_unavailable)) }
                     }
                 }
                 SheetButton(str(R.string.keep_ads), primary = false) { close() }

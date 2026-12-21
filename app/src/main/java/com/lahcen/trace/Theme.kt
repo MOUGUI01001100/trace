@@ -36,17 +36,12 @@ object Palette {
     val pixelScheme: ColorScheme
         get() {
             val base = style.seed.scheme(dark)
-            // Incognito (concept A): the whole app goes pure black.
-            return if (Store.incognito) base.copy(
-                surface = Color.Black, background = Color.Black, onSurface = Color(0xFFEDEDED), onBackground = Color(0xFFEDEDED),
-                surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A), surfaceContainer = Color(0xFF111111),
-                surfaceContainerHigh = Color(0xFF161616), surfaceContainerHighest = Color(0xFF1C1C1C),
-                outlineVariant = Color(0xFF2A2A2A),
-            ) else base
+            // Incognito keeps the normal colours, like Claude (the ghost button and the note on home show it).
+            return base
         }
 
     val dark: Boolean
-        get() = Store.incognito || when (mode) {
+        get() = when (mode) {
             ThemeMode.SYSTEM -> systemDark
             ThemeMode.LIGHT -> false
             ThemeMode.DARK -> true
