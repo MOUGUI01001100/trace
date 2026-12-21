@@ -322,7 +322,9 @@ private fun SavedPageContent(
                 Spacer(Modifier.statusBarsPadding().height(82.dp))
                 // Thin white loading line, like Claude's.
                 BrowserProgress(progress, failed == null)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Like Chrome, the page ends above the bottom bar instead of running under it, so a site's own
+                // bottom notices (cookie and ad notices, "OK", "Accept") stay visible and tappable.
+                Box(Modifier.weight(1f).fillMaxWidth().background(cs.surface).padding(bottom = 84.dp)) {
                     web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
                     // Like Chrome: no cover while loading. The current page stays until the next one draws, and the
                     // thin line under the bar shows progress.
@@ -502,7 +504,7 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
   var knownReject='#onetrust-reject-all-handler,#didomi-notice-disagree-button,#CybotCookiebotDialogBodyButtonDecline,#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll,.cky-btn-reject,.cmplz-deny,button[data-testid=uc-deny-all-button],.fc-cta-do-not-consent,#W0wltc,.sp_choice_type_13,.osano-cm-denyAll,.cc-deny,#truste-consent-required,#tarteaucitronAllDenied2,#tarteaucitronAllDenied,#axeptio_btn_dismiss,.iubenda-cs-reject-btn,.cmpboxbtnno,#cn-refuse-cookie,a[data-cookie-refuse],.cm-btn-decline,[data-tid=banner-decline],#_evidon-decline-button,.moove-gdpr-infobar-reject-btn,#shopify-pc__banner__btn-decline,#hs-eu-decline-button,button[data-hook=consent-banner-decline-button],#ez-reject-all,.sd-cmp-refuse,#cookiescript_reject,#wt-cli-reject-btn,.qc-cmp2-summary-buttons button[mode=secondary],button[name=reject],button.reject-all';
   var ACC=/^(accept|i accept|agree|i agree|allow( all)?( cookies)?|got it|ok(ay)?|understood|i understand|tout accepter|accepter|j.accepte|oui,? j.accepte|d.accord|alle (akzeptieren|zulassen|erlauben)|akzeptieren|zustimmen|einverstanden|aceptar|acepto|accetta|accetto|aceitar|accepteren|zaakceptuj|kabul et|tamam|قبول|موافق|أوافق|принять|согласен)/i;
   var REJ=/^(reject|decline|deny|refuse|disagree|do not (accept|agree|consent)|don.t (accept|agree)|tout refuser|refuser|continuer sans|je refuse|alle ablehnen|ablehnen|nicht (zustimmen|einverstanden)|rechazar|no acepto|rifiuta|rifiuto|rejeitar|recusar|weigeren|odrzu|reddet|kabul etme|رفض|отклонить|отказаться)|(necessary|essential|required|functional)( cookies)? only|only (the )?(strictly )?(necessary|essential|required)|use (only )?(necessary|essential)|accept (only )?(necessary|essential|required)|without (accepting|agreeing)|nur (notwendige|erforderliche|essenzielle|technisch)|solo (necesarias|esenciales|necessari)|(uniquement|seulement) (les )?(n[ée]cessaires|essentiels)|yaln[ıi]zca (gerekli|zorunlu)|только необходимые/i;
-  var COOKIE=/cookie|consent|gdpr|rgpd|privacy|datenschutz|privacidad|privacit|confidentialit|donn[ée]es|traceurs|[çc]erez|ki[şs]isel veri|ملفات تعريف|الكوكيز|الارتباط|الخصوصية|куки/i;
+  var COOKIE=/cookie|consent|gdpr|rgpd|privacy|interest-based|personali[sz]ed ads|targeted ads|annonces personnalis|datenschutz|privacidad|privacit|confidentialit|donn[ée]es|traceurs|[çc]erez|ki[şs]isel veri|ملفات تعريف|الكوكيز|الارتباط|الخصوصية|куки/i;
   var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[id*=cmp],[id*=tarteaucitron],[id*=axeptio],[class*=iubenda],[class*=privacy i],[id*=privacy i],[role=dialog],[aria-modal=true],[role=alertdialog]';
   var inFrame=!!window.__traceFrame,clicks=0;
   function label(b){return ((b.innerText||b.value||b.getAttribute('aria-label')||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').replace(/\s+/g,' ').trim();}
