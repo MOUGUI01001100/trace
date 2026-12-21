@@ -1,4 +1,8 @@
 package com.lahcen.trace
+
+import androidx.compose.material3.MaterialTheme
+
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.clickable
 
 import androidx.compose.material.icons.filled.Share
@@ -231,7 +235,13 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
         }
         val items = Store.history.filter { q.isBlank() || itemTitle(it).contains(q, ignoreCase = true) }
         val groups = items.groupBy { dayGroup(it.time) }
+        // Ads: one row-style ad after every 9 searches (at most 3), never while you search your history.
+        val withAds = Flags.ads && Flags.adsNative && Flags.adsHistory && !Ads.adFree(ctx) && q.isBlank() && items.size >= 9
+        LaunchedEffect(withAds) { if (withAds) Ads.fillNatives() }
+        val cs = MaterialTheme.colorScheme
+        val adInk = cs.onSurface.toArgb(); val adMuted = cs.onSurfaceVariant.toArgb(); val adChip = ClaudeFill.toArgb()
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
+            var shown = 0
             item(key = "search") { ListSearch(q, { q = it }, str(R.string.search_history)) }
             item(key = "tip") { Tip("historyMenu", str(R.string.swipe_a_search_left_to_delete), Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (items.isEmpty()) item(key = "none") { Text(str(R.string.no_matches), color = Muted, fontSize = TextSize.Body, modifier = Modifier.padding(24.dp)) }
@@ -239,7 +249,17 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                 val list = groups[g].orEmpty()
                 if (list.isEmpty()) return@forEach
                 item(key = "h_$g") { ListLabel(g) }
-                items(list, key = { it.id }) { item ->
+                // Split the group where an ad goes, so the ad sits between rows like one more row.
+                val chunks = mutableListOf<Pair<List<HistoryItem>, Int?>>()
+                var rest = list
+                while (rest.isNotEmpty()) {
+                    val room = 9 - (shown % 9)
+                    val take = rest.take(room); rest = rest.drop(take.size); shown += take.size
+                    val adSlot = if (withAds && take.size == room && shown / 9 <= 3 && shown < items.size) shown / 9 - 1 else null
+                    chunks += take to adSlot
+                }
+                chunks.forEach { (part, adSlot) ->
+                items(part, key = { it.id }) { item ->
                     var menu by remember { mutableStateOf(false) }
                     SwipeToDelete(Modifier.animateItem(), onDelete = { delete(item) }) {
                         ListRow(
@@ -248,6 +268,13 @@ fun HistoryScreen(onBack: () -> Unit, onOpen: (HistoryItem) -> Unit) {
                             menu = { HistoryMenu(item, menu, { menu = false }, ::delete) },
                         )
                     }
+                }
+                if (adSlot != null) item(key = "ad_$adSlot") {
+                    val ad = Ads.nativeFor(adSlot)
+                    if (ad != null) androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { c -> Ads.rowView(c, ad, adInk, adMuted, adChip) }, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 }
             }
         }

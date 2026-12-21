@@ -188,6 +188,8 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                     str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
+                // No ads for 24 h: beside incognito (hidden while the incognito pill is stretched across the bar).
+                if (!Store.incognito) NoAdsButton()
                 IncognitoPill()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -427,6 +429,11 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             // Selected (white) while the whole photo is what will be searched; tap it to drop a circled part.
             ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
         }
+        // The no-ads offer (after a full-screen ad): in the free space under the tools, covering nothing.
+        if (s.photo != null && !s.busy) {
+            androidx.compose.runtime.DisposableEffect(Unit) { RewardSlot.inline = true; onDispose { RewardSlot.inline = false } }
+            RewardOffer(Modifier.padding(top = 28.dp), inline = true)
+        }
         if (s.photo != null && Batch.photos.isNotEmpty()) PhotoStrip(
             Batch.photos.map { it.preview }, Batch.index, onPick = { nav.batchSelect(it) },
             modifier = Modifier.padding(top = 14.dp), marked = Batch.marks.keys + listOfNotNull(Batch.index.takeIf { s.highlight != null }),
@@ -581,10 +588,17 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
     val needle = q.trim().lowercase()
     fun hit(vararg texts: String?) = needle.isEmpty() || texts.any { it?.lowercase()?.contains(needle) == true }
     var savedOpen by rememberSaveable { mutableStateOf(true) }
-    val sheetShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+    // Claude's sidebar: 16 dp corners on the right and a thin light edge line along the panel.
+    val sheetShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+    val dark = Palette.dark
+    val edgeLine = if (dark) Color(0xFF343434) else Color(0xFFDAD7CF)
+    val chipBg = if (dark) Color(0xFF353535) else Color(0xFFE6E3DB)
+    val chipEdge = if (dark) Color(0xFF464646) else Color(0xFFD2CFC6)
+    val fieldBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFECEAE4)
+    val fieldEdge = if (dark) Color(0xFF424242) else Color(0xFFD6D3CB)
     ModalDrawerSheet(
         drawerContainerColor = cs.surface, drawerShape = sheetShape,
-        modifier = Modifier,
+        modifier = Modifier.border(1.dp, edgeLine, sheetShape),
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             val favs = Store.favorites.filter { hit(it.title, it.collection, it.url) }
@@ -643,21 +657,21 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                 }
                 item { Spacer(Modifier.height(12.dp)) }
             }
-            // Bottom bar: settings · search, in the same floating card as the app's other bars. While searching, the field takes the row.
+            // Bottom row exactly like Claude's sidebar: a round settings button and a separate search field,
+            // each with its own thin outline, 40 dp tall, 16 dp from the edges. While searching, the field takes the row.
             Row(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 12.dp, top = 6.dp).height(62.dp)
-                    .clip(CircleShape).background(Cards.bg).border(1.dp, Cards.edge, CircleShape).padding(6.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!searching) Box(
-                    Modifier.padding(end = 6.dp).size(50.dp).clip(CircleShape).background(Cards.button)
+                    Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(chipBg).border(1.dp, chipEdge, CircleShape)
                         .clickable(onClickLabel = str(R.string.settings)) { close(); act.settings() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(LineIcons.Settings, str(R.string.settings), tint = cs.onSurface, modifier = Modifier.size(21.dp)) }
                 Row(
-                    Modifier.weight(1f).height(50.dp).clip(CircleShape).background(Cards.button)
+                    Modifier.weight(1f).height(40.dp).clip(CircleShape).background(fieldBg).border(1.dp, fieldEdge, CircleShape)
                         .clickable(enabled = !searching, onClickLabel = str(R.string.search_your_searches)) { haptics.tap(); searching = true }
-                        .padding(start = 18.dp, end = 6.dp),
+                        .padding(start = 20.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (searching) {
@@ -671,7 +685,7 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                             decorationBox = { f -> Box { if (q.isEmpty()) Text(str(R.string.search_history), color = cs.onSurfaceVariant, fontSize = TextSize.Callout); f() } },
                         )
                         Box(
-                            Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_search)) { haptics.tap(); stopSearch() },
+                            Modifier.size(34.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_search)) { haptics.tap(); stopSearch() },
                             contentAlignment = Alignment.Center,
                         ) { Icon(LineIcons.Close, str(R.string.close_search), tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
                     } else Text(str(R.string.search), color = cs.onSurfaceVariant, fontSize = TextSize.Headline)

@@ -119,11 +119,13 @@ private fun SavedPageContent(
     LaunchedEffect(Unit) {
         withFrameNanos { }
         delay(16)
-        web = WebView(ctx).apply {
+        web = WebView(webContext(ctx)).apply {
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
             useBrowserSettings(ctx, surface, thirdPartyCookies = isEngineResultsUrl(fav.url))
             // window.open goes to onCreateWindow (where ad pop-ups are dropped) instead of replacing this page.
             settings.setSupportMultipleWindows(true)
+            if (cookieMode != "leave" && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
+                runCatching { androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, consentFrameJs(cookieMode), setOf("*")) }
             settings.javaScriptCanOpenWindowsAutomatically = false
             webChromeClient = object : WebChromeClient() {
                 // Full-screen video: the site hands over its player view; Trace shows it over everything.
@@ -140,6 +142,7 @@ private fun SavedPageContent(
                     probe.webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                             val to = r.url.host
+                            if (AppHandoff.handle(v.context, r.url, view.url, isUserGesture)) { v.post { runCatching { v.destroy() } }; return true }
                             // A link you tapped that opens a "new tab" (very common for links to other sites) opens here;
                             // pop-ups the page opened by itself, or to ad servers, are dropped.
                             if (isUserGesture && to != null && !AdBlock.blocks(to) && !FilterLists.blocks(to, AdBlock.siteKey(to) != AdBlock.siteKey(from))) view.loadUrl(r.url.toString())
@@ -159,6 +162,7 @@ private fun SavedPageContent(
                     if (newProgress >= 50) view.url?.takeIf { !isEngineResultsUrl(it) }?.let { view.evaluateJavascript(unlockPageJs(cookieMode), null) }
                 }
             }
+            val lastTap = longArrayOf(0L)
             webViewClient = object : WebViewClient() {
                 // Ad blocker for opened sites: ad and tracking servers get an empty answer (counted for the top bar).
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
@@ -168,7 +172,13 @@ private fun SavedPageContent(
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val scheme = request.url.scheme
-                    // Other apps' links (intent:, market:…) never open by themselves from a website.
+                    // "Open in app" (X, Instagram…): the app on this page if installed, else the real Play Store app.
+                    // Other apps' links never open by themselves: only after your tap.
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (request.hasGesture()) lastTap[0] = now
+                    // A redirect right after your tap (t.co → app link) still counts as your tap; an ad's own redirect doesn't.
+                    val tapped = request.hasGesture() || (request.isRedirect && now - lastTap[0] < 4_000)
+                    if (AppHandoff.handle(view.context, request.url, view.url, tapped)) return true
                     if (scheme != "http" && scheme != "https") return true
                     if (!blockAds || !request.isForMainFrame || pageSite.get() in AdBlock.paused) return false
                     // Redirect ads: the page sends you to an ad server, or to another site by itself (no tap of yours).
@@ -440,27 +450,72 @@ private const val EMPTY_JS = """(function(){
  */
 internal fun unlockPageJs(mode: String): String = UNLOCK_PAGE_JS.replace("__MODE__", mode.filter { it.isLetter() })
 
+/**
+ * Consent banners that live in a frame from another site (Sourcepoint, TrustArc, Quantcast…) can't be reached
+ * from the page, so the same answer runs inside those frames, from the moment they start loading.
+ */
+internal fun consentFrameJs(mode: String): String =
+    "(function(){if(window.top===window)return;if(!/consent|cmp|privacy|cookie|gdpr|privacy-mgmt|sp-prod|trustarc|quantcast|didomi|usercentrics|onetrust|cookiebot|sourcepoint|choice|truste|evidon/i.test(location.hostname+location.pathname))return;window.__traceFrame=1;})();" +
+        unlockPageJs(mode).replace("if(window.__traceUnlock)return;", "if(window.__traceUnlock||(window.top!==window&&!window.__traceFrame))return;")
+
 private const val UNLOCK_PAGE_JS = """(function(){try{
   if(window.__traceUnlock)return;window.__traceUnlock=1;
   var mode='__MODE__';
-  var accept=['accept all','accept all cookies','accept cookies','accept','i accept','agree','i agree','agree and close','agree & close','allow all','allow all cookies','allow cookies','allow','got it','ok','okay','tout accepter','accepter','accepter et fermer','j\'accepte','oui, j\'accepte','alle akzeptieren','akzeptieren','zustimmen','einverstanden','aceptar','aceptar todo','aceptar todas','accetta','accetta tutto','accetto','aceitar','aceitar todos','accepteren','alles accepteren','zaakceptuj','kabul et','\u0642\u0628\u0648\u0644','\u0645\u0648\u0627\u0641\u0642','\u0623\u0648\u0627\u0641\u0642','\u043f\u0440\u0438\u043d\u044f\u0442\u044c','\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d'];
-  var known='#onetrust-accept-btn-handler,#accept-recommended-btn-handler,#didomi-notice-agree-button,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,#CybotCookiebotDialogBodyButtonAccept,.cky-btn-accept,.cmplz-accept,#cookie_action_close_header,.qc-cmp2-summary-buttons button[mode=primary],button[data-testid=uc-accept-all-button],.fc-cta-consent,#L2AGLb,button[aria-label*=accept i][class*=cookie i],.sp_choice_type_11,#truste-consent-button,.osano-cm-accept-all,#gdpr-banner-accept,.cc-allow,.cc-accept,.cc-btn.cc-dismiss';
-  var reject=['reject all','reject all cookies','reject','reject cookies','decline','decline all','deny','deny all','refuse','refuse all','necessary only','only necessary','only necessary cookies','use necessary cookies only','accept necessary','accept only necessary','essential only','only essential','continue without accepting','tout refuser','refuser','refuser tout','continuer sans accepter','alle ablehnen','ablehnen','nur notwendige','rechazar','rechazar todo','rifiuta','rifiuta tutto','rejeitar','weigeren','alles weigeren','odrzu\u0107','reddet','\u0631\u0641\u0636','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644','\u043e\u0442\u043a\u043b\u043e\u043d\u0438\u0442\u044c'];
-  var knownReject='#onetrust-reject-all-handler,#didomi-notice-disagree-button,#CybotCookiebotDialogBodyButtonDecline,#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll,.cky-btn-reject,.cmplz-deny,button[data-testid=uc-deny-all-button],.fc-cta-do-not-consent,#W0wltc,.sp_choice_type_13,.osano-cm-denyAll,.cc-deny,#truste-consent-required,button[aria-label*=reject i][class*=cookie i]';
-  var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[role=dialog],[aria-modal=true]';
-  function label(b){return ((b.innerText||b.value||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').trim();}
-  function press(sel,words){
-    var hit=false;
-    [].slice.call(document.querySelectorAll(sel)).forEach(function(b){if(!hit&&b.offsetParent!==null){b.click();hit=true;}});
-    // Consent frames inside an iframe of the same site (Sourcepoint, TCF…) are reached too.
-    if(!hit)[].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{var dd=f.contentDocument;if(!dd)return;
-      [].slice.call(dd.querySelectorAll(sel+',button')).forEach(function(b){var t=label(b);
-        if(!hit&&(b.matches(sel)||(t&&t.length<40&&words.indexOf(t)>=0))){b.click();hit=true;}});}catch(e){}});
-    if(!hit)[].slice.call(document.querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]')).forEach(function(b){
-      var t=label(b);
-      if(!hit&&t&&t.length<40&&words.indexOf(t)>=0&&b.offsetParent!==null&&b.closest(box)){b.click();hit=true;}
-    });
-    return hit;
+  // Cookie banners. Known consent tools are pressed by their own buttons; any other banner is found by its
+  // words (cookie, consent, privacy…) on a floating box, dialog or consent frame, also inside shadow DOM.
+  var known='#onetrust-accept-btn-handler,#accept-recommended-btn-handler,#didomi-notice-agree-button,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,#CybotCookiebotDialogBodyButtonAccept,.cky-btn-accept,.cmplz-accept,#cookie_action_close_header,.qc-cmp2-summary-buttons button[mode=primary],button[data-testid=uc-accept-all-button],.fc-cta-consent,#L2AGLb,.sp_choice_type_11,#truste-consent-button,.osano-cm-accept-all,#gdpr-banner-accept,.cc-allow,.cc-accept,.cc-btn.cc-dismiss,#tarteaucitronPersonalize2,#tarteaucitronAllAllowed,#axeptio_btn_acceptAll,.iubenda-cs-accept-btn,.cmpboxbtnyes,#cn-accept-cookie,a[data-cookie-accept-all],.cm-btn-accept-all,[data-tid=banner-accept],#_evidon-accept-button,.moove-gdpr-infobar-allow-all,#shopify-pc__banner__btn-accept,#hs-eu-confirmation-button,button[data-hook=consent-banner-apply-button],#ez-accept-all,.sd-cmp-accept,#cookiescript_accept,.cookie-notice-accept,.js-cookie-accept,#wt-cli-accept-all-btn,.cookieconsent-accept,#accept-cookies,#acceptCookies,.accept-cookies';
+  var knownReject='#onetrust-reject-all-handler,#didomi-notice-disagree-button,#CybotCookiebotDialogBodyButtonDecline,#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll,.cky-btn-reject,.cmplz-deny,button[data-testid=uc-deny-all-button],.fc-cta-do-not-consent,#W0wltc,.sp_choice_type_13,.osano-cm-denyAll,.cc-deny,#truste-consent-required,#tarteaucitronAllDenied2,#tarteaucitronAllDenied,#axeptio_btn_dismiss,.iubenda-cs-reject-btn,.cmpboxbtnno,#cn-refuse-cookie,a[data-cookie-refuse],.cm-btn-decline,[data-tid=banner-decline],#_evidon-decline-button,.moove-gdpr-infobar-reject-btn,#shopify-pc__banner__btn-decline,#hs-eu-decline-button,button[data-hook=consent-banner-decline-button],#ez-reject-all,.sd-cmp-refuse,#cookiescript_reject,#wt-cli-reject-btn,.qc-cmp2-summary-buttons button[mode=secondary],button[name=reject],button.reject-all';
+  var ACC=/^(accept|i accept|agree|i agree|allow( all)?( cookies)?|got it|ok(ay)?|understood|i understand|tout accepter|accepter|j.accepte|oui,? j.accepte|d.accord|alle (akzeptieren|zulassen|erlauben)|akzeptieren|zustimmen|einverstanden|aceptar|acepto|accetta|accetto|aceitar|accepteren|zaakceptuj|kabul et|tamam|قبول|موافق|أوافق|принять|согласен)/i;
+  var REJ=/^(reject|decline|deny|refuse|disagree|do not (accept|agree|consent)|don.t (accept|agree)|tout refuser|refuser|continuer sans|je refuse|alle ablehnen|ablehnen|nicht (zustimmen|einverstanden)|rechazar|no acepto|rifiuta|rifiuto|rejeitar|recusar|weigeren|odrzu|reddet|kabul etme|رفض|отклонить|отказаться)|(necessary|essential|required|functional)( cookies)? only|only (the )?(strictly )?(necessary|essential|required)|use (only )?(necessary|essential)|accept (only )?(necessary|essential|required)|without (accepting|agreeing)|nur (notwendige|erforderliche|essenzielle|technisch)|solo (necesarias|esenciales|necessari)|(uniquement|seulement) (les )?(n[ée]cessaires|essentiels)|yaln[ıi]zca (gerekli|zorunlu)|только необходимые/i;
+  var COOKIE=/cookie|consent|gdpr|rgpd|privacy|datenschutz|privacidad|privacit|confidentialit|donn[ée]es|traceurs|[çc]erez|ki[şs]isel veri|ملفات تعريف|الكوكيز|الارتباط|الخصوصية|куки/i;
+  var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[id*=cmp],[id*=tarteaucitron],[id*=axeptio],[class*=iubenda],[class*=privacy i],[id*=privacy i],[role=dialog],[aria-modal=true],[role=alertdialog]';
+  var inFrame=!!window.__traceFrame,clicks=0;
+  function label(b){return ((b.innerText||b.value||b.getAttribute('aria-label')||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').replace(/\s+/g,' ').trim();}
+  function seen(b){return b.offsetParent!==null||(b.getClientRects&&b.getClientRects().length>0);}
+  // Places to look: the page, open shadow DOM (Usercentrics…) and frames of the same site.
+  var shadowCache=null,shadowAt=0;
+  function roots(){var r=[document];
+    // Shadow DOM hosts are looked up at most every 2 s (walking every element is the slow part).
+    if(!shadowCache||Date.now()-shadowAt>2000){shadowCache=[];shadowAt=Date.now();
+      var all=document.getElementsByTagName('*');for(var i=0;i<all.length&&i<4000;i++)if(all[i].shadowRoot)shadowCache.push(all[i].shadowRoot);}
+    r=r.concat(shadowCache);
+    [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{if(f.contentDocument)r.push(f.contentDocument);}catch(e){}});
+    return r;}
+  function up(e){return e.parentElement||(e.parentNode&&e.parentNode.host)||null;}
+  // A button belongs to a cookie banner when a floating box or dialog around it talks about cookies.
+  function inBanner(b){if(inFrame)return true;
+    for(var e=up(b),k=0;e&&e!==document.body&&k<16;e=up(e),k++){
+      var st=getComputedStyle(e),floaty=st.position==='fixed'||st.position==='sticky'||(e.matches&&e.matches(box));
+      if(floaty&&COOKIE.test((e.innerText||'').slice(0,2000)))return true;}
+    return false;}
+  function press(sel,re,R){
+    if(clicks>=3)return false;
+    for(var i=0;i<R.length;i++){var k=R[i].querySelectorAll(sel);for(var j=0;j<k.length;j++)if(seen(k[j])){k[j].click();clicks++;return true;}}
+    for(var i2=0;i2<R.length;i2++){var bs=R[i2].querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]');
+      for(var j2=0;j2<bs.length;j2++){var b=bs[j2],t=label(b);
+        if(t&&t.length<50&&re.test(t)&&seen(b)&&inBanner(b)){b.click();clicks++;return true;}}}
+    return false;
+  }
+  // Last resort (after a few seconds): a banner nothing could answer is hidden. Hidden means no consent given.
+  function hideBanners(R){var vw=innerWidth;
+    R.forEach(function(r){[].slice.call(r.querySelectorAll('div,section,aside,dialog,form,footer,[role=dialog]')).forEach(function(e){
+      if(!seen(e))return;var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky'&&e.getAttribute('role')!=='dialog'&&e.getAttribute('aria-modal')!=='true')return;
+      var rc=e.getBoundingClientRect();if(rc.width<vw*0.4||rc.height<30)return;
+      var t=(e.innerText||'');if(t.length>3000||!COOKIE.test(t.slice(0,1500))||!e.querySelector('button,a,[role=button]'))return;
+      e.style.setProperty('display','none','important');});});
+  }
+  // Light on the page: the places to look are found once per pass, the work stops once the banner is answered
+  // (one more pass for two-step banners), and hiding is tried only twice.
+  var cdone=false,after=0;
+  function cookies(n){
+    if(mode==='leave'||cdone)return;
+    var R=roots(),hit=false;
+    if(!(mode==='refuse'&&(hit=press(knownReject,REJ,R)))){
+      // Refuse first when there is a way; accept only when it is the only way to close the banner.
+      if(mode!=='refuse'||n>=3)hit=press(known,ACC,R);
+    }
+    if(hit)after=1;else if(after>0&&++after>2)cdone=true;
+    if(!hit&&(n===5||n===7))hideBanners(R);
   }
   // "Open in the app" walls on any site (Instagram, TikTok, Reddit, Pinterest, Quora, news sites…): a floating
   // sheet, bar or dialog asking you to install or open the app. Trace presses its own "Not now" / "Continue in
@@ -496,10 +551,11 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
       if(x===document.body&&xs.position==='fixed')x.style.setProperty('position','static','important');
       x.style.setProperty('pointer-events','auto','important');});
   }
+  var runs=0;
   function run(){
-    appWalls();
-    if(mode==='leave')return;
-    if(!(mode==='refuse'&&press(knownReject,reject)))press(known,accept);
+    if(!inFrame&&document.body)appWalls();
+    cookies(runs++);
+    if(mode==='leave'||inFrame)return;
     var d=document.documentElement,b=document.body;if(!b)return;
     var H=Math.max(d.scrollHeight,b.scrollHeight);
     if(H>innerHeight+50)[d,b].forEach(function(e){
@@ -509,9 +565,10 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
       e.style.setProperty('touch-action','auto','important');
     });
   }
-  run();var n=0,id=setInterval(function(){run();if(++n>=16)clearInterval(id);},450);
+  // A few passes spread over ~9 s (not every 450 ms), so the page itself loads and scrolls at full speed.
+  run();[400,900,1600,2500,4000,6000,9000].forEach(function(t){setTimeout(run,t);});
   // Walls that show up later (after a few seconds, or on scrolling) are caught too, for 30 s.
-  var last=0;try{new MutationObserver(function(){var now=Date.now();if(now-last<700||now-window.__traceT0>30000)return;last=now;appWalls();}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();}catch(e){}
+  var last=0;try{new MutationObserver(function(){var now=Date.now();if(now-last<1500||now-window.__traceT0>30000)return;last=now;if(!inFrame&&document.body)appWalls();cookies(-1);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();}catch(e){}
 }catch(e){}})()"""
 
 /** Glass-like surface for the floating controls over a website. */

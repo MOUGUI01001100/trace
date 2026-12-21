@@ -200,6 +200,14 @@ fun shareLink(ctx: Context, url: String) {
     ctx.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+/**
+ * A context whose light/dark theme matches Trace's own mode. Web pages read it for "prefers-color-scheme",
+ * so sites with a real dark design use it in dark mode and their normal look in light mode.
+ */
+internal fun webContext(ctx: Context): Context = android.view.ContextThemeWrapper(
+    ctx, if (Palette.dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar,
+)
+
 /** The settings every Trace WebView shares (engine pages and opened websites): one place, so a fix lands in both. */
 @SuppressLint("SetJavaScriptEnabled")
 internal fun WebView.useBrowserSettings(ctx: Context, background: Int, thirdPartyCookies: Boolean) {
@@ -212,7 +220,9 @@ internal fun WebView.useBrowserSettings(ctx: Context, background: Int, thirdPart
         loadWithOverviewMode = true
         builtInZoomControls = true
         displayZoomControls = false
-        isAlgorithmicDarkeningAllowed = Palette.dark
+        // Never repaint sites dark: pages without their own dark look came out ugly. Sites that have a dark
+        // version still switch to it, because the page context follows Trace's light/dark mode (webContext).
+        isAlgorithmicDarkeningAllowed = false
         // Look like regular mobile Chrome so sites serve their full mobile version.
         userAgentString = browserUserAgent(ctx)
         // No local files or content from other apps inside web pages.
@@ -223,7 +233,7 @@ internal fun WebView.useBrowserSettings(ctx: Context, background: Int, thirdPart
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(ctx).apply {
+internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(webContext(ctx)).apply {
     useBrowserSettings(ctx, Bg.toArgb(), thirdPartyCookies = true)
 
     webChromeClient = object : WebChromeClient() {

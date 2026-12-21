@@ -61,8 +61,14 @@ object AdBlock {
     )
 
     /** Extra ad servers added over the air (texts.adHosts in remote.json, comma-separated), no new APK needed. */
-    private fun extraHosts(): Set<String> =
-        Remote.config.text("adHosts", "").split(',').map { it.trim().lowercase() }.filter { it.contains('.') }.toSet()
+    // Parsed once per remote-config value, not for every file a page asks for.
+    @Volatile private var extraRaw: String? = null
+    @Volatile private var extraSet: Set<String> = emptySet()
+    private fun extraHosts(): Set<String> {
+        val raw = Remote.config.text("adHosts", "")
+        if (raw != extraRaw) { extraSet = raw.split(',').map { it.trim().lowercase() }.filter { it.contains('.') }.toSet(); extraRaw = raw }
+        return extraSet
+    }
 
     /** Whether a file asked for by [pageSite]'s page should get an empty answer. */
     fun blocksUrl(url: android.net.Uri, pageSite: String): Boolean {
@@ -172,6 +178,7 @@ object AdBlock {
       var bs=getComputedStyle(b);if(bs.position!=='fixed')continue;var br=b.getBoundingClientRect();
       if(br.width>=vw*0.9&&br.height>=vh*0.9&&(b.innerText||'').trim().length<20)b.style.setProperty('display','none','important');}
   }
-  tidy();var n=0,id=setInterval(function(){tidy();if(++n>=8)clearInterval(id);},1200);
+  // Four passes (late ads included) instead of nine: lighter while the page is still loading.
+  tidy();[1500,4000,8000].forEach(function(t){setTimeout(tidy,t);});
 }catch(e){}})()"""
 }
