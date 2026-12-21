@@ -734,6 +734,9 @@ private fun ResultsContent(
         }
     }
     LaunchedEffect(engine, showAll) { barAway = false }
+    // Opening a site brings the bar back (under the site), so "Back to results" morphs straight into it;
+    // it slides away again only when you scroll down.
+    LaunchedEffect(openItem) { if (openItem != null) barAway = false }
     Box(Modifier.fillMaxSize().nestedScroll(hideOnScroll)) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
