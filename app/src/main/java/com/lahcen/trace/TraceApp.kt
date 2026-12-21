@@ -34,6 +34,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -546,7 +547,7 @@ internal fun RewardOffer(modifier: androidx.compose.ui.Modifier, inline: Boolean
         // The orange pill: the one coloured thing on screen, so it's noticed without covering anything.
         androidx.compose.foundation.layout.Row(
             androidx.compose.ui.Modifier.padding(horizontal = if (inline) 0.dp else 14.dp).fillMaxWidth().height(56.dp)
-                .then(androidx.compose.ui.draw.shadow(androidx.compose.ui.Modifier, 12.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0x59C9603F), spotColor = androidx.compose.ui.graphics.Color(0x59C9603F)))
+                .shadow(12.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0x59C9603F), spotColor = androidx.compose.ui.graphics.Color(0x59C9603F))
                 .clip(shape)
                 .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.Color(0xFFE0805F), androidx.compose.ui.graphics.Color(0xFFC9603F))))
                 .border(1.dp, white.copy(alpha = 0.16f), shape)
