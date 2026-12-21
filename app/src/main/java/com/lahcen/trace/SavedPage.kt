@@ -783,22 +783,21 @@ private fun tagThumb(photo: androidx.compose.ui.graphics.ImageBitmap): String? =
  * Show my photo (concept E, small tag): scrolls softly to your photo and puts a small white "Your photo" tag with
  * your thumbnail in its corner. The page itself is left exactly as the site made it; the tag fades after 4 s.
  */
+@Suppress("UNUSED_PARAMETER")
 private fun scrollToPictureJs(i: Int, thumb: String?, label: String) = """(function(){try{
+  // Show my photo: scroll to the picture and draw an orange outline around it (nothing else on top of it).
   var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;
   im.scrollIntoView({behavior:'smooth',block:'center'});
   var old=document.getElementById('__traceTag');if(old)old.remove();
   setTimeout(function(){
     var r=im.getBoundingClientRect(),t=document.createElement('div');t.id='__traceTag';
-    t.style.cssText='position:absolute;z-index:2147483647;left:'+(r.left+scrollX+8)+'px;top:'+(r.top+scrollY+8)+'px;height:28px;padding:0 10px 0 3px;'+
-      'border-radius:999px;background:rgba(255,255,255,.96);color:#1a1a1a;display:flex;align-items:center;gap:6px;font:600 12px/1 system-ui,sans-serif;'+
-      'box-shadow:0 2px 10px rgba(0,0,0,.18);opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease;pointer-events:none';
-    var src=""" + org.json.JSONObject.quote(thumb ?: "") + """;
-    if(src){var p=document.createElement('img');p.src=src;p.style.cssText='width:22px;height:22px;border-radius:999px;object-fit:cover';t.appendChild(p);}
-    else t.style.paddingLeft='10px';
-    t.appendChild(document.createTextNode(""" + org.json.JSONObject.quote(label) + """));
+    var rad=getComputedStyle(im).borderRadius||'0px';
+    t.style.cssText='position:absolute;z-index:2147483647;left:'+(r.left+scrollX-4)+'px;top:'+(r.top+scrollY-4)+'px;width:'+(r.width+8)+'px;height:'+(r.height+8)+'px;'+
+      'box-sizing:border-box;border:3px solid #D97757;border-radius:calc('+rad+' + 4px);pointer-events:none;opacity:0;'+
+      'box-shadow:0 0 0 0 rgba(217,119,87,.55);transition:opacity .3s ease,box-shadow .7s ease';
     document.body.appendChild(t);
-    requestAnimationFrame(function(){t.style.opacity='1';t.style.transform='translateY(0)';});
-    setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},400);},4000);
+    requestAnimationFrame(function(){t.style.opacity='1';t.style.boxShadow='0 0 0 10px rgba(217,119,87,0)';});
+    setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},400);},5000);
   },550);
 }catch(e){}})()"""
 
