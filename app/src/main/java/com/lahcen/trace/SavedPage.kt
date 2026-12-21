@@ -192,6 +192,12 @@ private fun SavedPageContent(
                     if (request.hasGesture()) lastTap[0] = now
                     // A redirect right after your tap (t.co → app link) still counts as your tap; an ad's own redirect doesn't.
                     val tapped = request.hasGesture() || (request.isRedirect && now - lastTap[0] < 4_000)
+                    // "Open the app" buttons that go through a deep-link redirector (TikTok's onelink.me, branch app.link…):
+                    // these pages stay blank inside a website view. Open the site's own app on the page you were on instead.
+                    if (tapped && request.isForMainFrame && isDeepLinkHop(request.url.host)) {
+                        val page = appPageOf(view)
+                        if (page != null && openInItsApp(view.context, page)) return true
+                    }
                     if (AppHandoff.handle(view.context, request.url, view.url, tapped)) return true
                     if (scheme != "http" && scheme != "https") return true
                     if (!blockAds || !request.isForMainFrame || pageSite.get() in AdBlock.paused) return false
@@ -347,7 +353,7 @@ private fun SavedPageContent(
                 onCopy = { copyLink(ctx, web?.url ?: fav.url) },
                 onBrowser = { openInBrowser(ctx, web?.url ?: fav.url) },
                 // Instagram, TikTok… open inside Trace; their own app is one tap away here.
-                onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.url ?: fav.url); Unit }) else null,
+                onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.let { appPageOf(it) } ?: fav.url); Unit }) else null,
             )
             }
             // Your photo, tiny, for the "Your photo" tag shown on the page.
@@ -801,6 +807,21 @@ private fun WebsiteRail(photo: androidx.compose.ui.graphics.ImageBitmap?, modifi
             }
         }
     }
+}
+
+/** Deep-link redirectors used by "Open in app" buttons; inside a website view they never finish. */
+private fun isDeepLinkHop(host: String?): Boolean {
+    val h = host?.lowercase() ?: return false
+    return listOf("onelink.me", "app.link", "page.link", "adj.st", "app.adjust.com", "sng.link", "smart.link", "go.link", "applink.tiktok.com")
+        .any { h == it || h.endsWith(".$it") }
+}
+
+/** The last page in this website view that belongs to an app's site (the TikTok video, the post…), newest first. */
+private fun appPageOf(w: WebView): String? {
+    w.url?.takeIf { isAppSite(it) }?.let { return it }
+    val list = runCatching { w.copyBackForwardList() }.getOrNull() ?: return null
+    for (i in list.currentIndex downTo 0) list.getItemAtIndex(i)?.url?.takeIf { isAppSite(it) }?.let { return it }
+    return null
 }
 
 private fun copyLink(ctx: Context, url: String) {
