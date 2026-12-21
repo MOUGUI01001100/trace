@@ -119,7 +119,7 @@ private fun SavedPageContent(
     LaunchedEffect(Unit) {
         withFrameNanos { }
         delay(16)
-        web = WebView(ctx).apply {
+        web = WebView(webContext(ctx)).apply {
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
             useBrowserSettings(ctx, surface, thirdPartyCookies = isEngineResultsUrl(fav.url))
             // window.open goes to onCreateWindow (where ad pop-ups are dropped) instead of replacing this page.
