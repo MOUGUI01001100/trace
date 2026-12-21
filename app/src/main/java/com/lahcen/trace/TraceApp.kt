@@ -522,38 +522,58 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
 
 /** Right after a full-screen ad (once a day): "Tired of ads? Watch one video, no ads for 24 h", for 10 seconds. */
 @Composable
-private fun RewardOffer(modifier: androidx.compose.ui.Modifier) {
+internal fun RewardOffer(modifier: androidx.compose.ui.Modifier, inline: Boolean = false) {
+    // On the photo screen the offer sits in the free space under the tools (RewardSlot.inline); elsewhere above the bar.
+    if (!inline && RewardSlot.inline) return
     val ctx = LocalContext.current
     val haptics = rememberHaptics()
     val show = Ads.offerReward
-    androidx.compose.runtime.LaunchedEffect(show) { if (show) { kotlinx.coroutines.delay(10_000); Ads.offerReward = false } }
+    androidx.compose.runtime.LaunchedEffect(show) { if (show) { kotlinx.coroutines.delay(15_000); Ads.offerReward = false } }
     androidx.compose.animation.AnimatedVisibility(
         visible = show, modifier = modifier,
-        enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
-        exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+        enter = androidx.compose.animation.expandVertically(expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn() +
+            androidx.compose.animation.scaleIn(initialScale = 0.92f),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(shrinkTowards = androidx.compose.ui.Alignment.Top),
         content = {
-        val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        val shape = androidx.compose.foundation.shape.CircleShape
+        val white = androidx.compose.ui.graphics.Color.White
+        fun watch() {
+            haptics.tap(); Ads.offerReward = false
+            (ctx as? android.app.Activity)?.let { act ->
+                Ads.watchForAdFree(act) { ok -> android.widget.Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), android.widget.Toast.LENGTH_SHORT).show() }
+            }
+        }
+        // The orange pill: the one coloured thing on screen, so it's noticed without covering anything.
         androidx.compose.foundation.layout.Row(
-            androidx.compose.ui.Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(62.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape).background(Cards.bg)
-                .border(1.dp, Cards.edge, androidx.compose.foundation.shape.CircleShape).padding(start = 18.dp, end = 6.dp),
+            androidx.compose.ui.Modifier.padding(horizontal = if (inline) 0.dp else 14.dp).fillMaxWidth().height(56.dp)
+                .then(androidx.compose.ui.draw.shadow(androidx.compose.ui.Modifier, 12.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0x59C9603F), spotColor = androidx.compose.ui.graphics.Color(0x59C9603F)))
+                .clip(shape)
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.Color(0xFFE0805F), androidx.compose.ui.graphics.Color(0xFFC9603F))))
+                .border(1.dp, white.copy(alpha = 0.16f), shape)
+                .clickable(onClickLabel = str(R.string.reward_watch)) { watch() }
+                .padding(start = 7.dp, end = 4.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
-            androidx.compose.material3.Text(str(R.string.reward_offer), color = cs.onSurface, fontSize = TextSize.Subhead, modifier = androidx.compose.ui.Modifier.weight(1f), maxLines = 2)
             androidx.compose.foundation.layout.Box(
-                androidx.compose.ui.Modifier.height(50.dp).clip(androidx.compose.foundation.shape.CircleShape).background(cs.onSurface)
-                    .clickable(onClickLabel = str(R.string.reward_watch)) {
-                        haptics.tap(); Ads.offerReward = false
-                        (ctx as? android.app.Activity)?.let { act ->
-                            Ads.watchForAdFree(act) { ok -> android.widget.Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), android.widget.Toast.LENGTH_SHORT).show() }
-                        }
-                    }.padding(horizontal = 18.dp),
+                androidx.compose.ui.Modifier.size(42.dp).clip(shape).background(white.copy(alpha = 0.2f)).border(1.dp, white.copy(alpha = 0.25f), shape),
                 contentAlignment = androidx.compose.ui.Alignment.Center,
-            ) { androidx.compose.material3.Text(str(R.string.reward_watch), color = cs.surface, fontSize = TextSize.Subhead, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+            ) { androidx.compose.material3.Icon(LineIcons.Play, null, tint = white, modifier = androidx.compose.ui.Modifier.size(17.dp)) }
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f).padding(start = 10.dp)) {
+                androidx.compose.material3.Text(str(R.string.no_ads_24h), color = white, fontSize = TextSize.Callout, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                androidx.compose.material3.Text(str(R.string.no_ads_24h_sub), color = white.copy(alpha = 0.88f), fontSize = TextSize.Footnote, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
             androidx.compose.foundation.layout.Box(
-                androidx.compose.ui.Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = str(R.string.close)) { Ads.offerReward = false },
+                androidx.compose.ui.Modifier.padding(start = 8.dp).height(42.dp).clip(shape).background(white)
+                    .clickable(onClickLabel = str(R.string.reward_watch)) { watch() }.padding(horizontal = 18.dp),
                 contentAlignment = androidx.compose.ui.Alignment.Center,
-            ) { androidx.compose.material3.Icon(LineIcons.Close, str(R.string.close), tint = cs.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.size(18.dp)) }
+            ) { androidx.compose.material3.Text(str(R.string.reward_watch), color = androidx.compose.ui.graphics.Color(0xFF2A1A14), fontSize = TextSize.Subhead, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1) }
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.size(40.dp).clip(shape).clickable(onClickLabel = str(R.string.close)) { haptics.tap(); Ads.offerReward = false },
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) { androidx.compose.material3.Icon(LineIcons.Close, str(R.string.close), tint = white.copy(alpha = 0.9f), modifier = androidx.compose.ui.Modifier.size(16.dp)) }
         }
     })
 }
+
+/** True while the photo screen shows the no-ads offer in its own free space (under the tools). */
+internal object RewardSlot { var inline by androidx.compose.runtime.mutableStateOf(false) }

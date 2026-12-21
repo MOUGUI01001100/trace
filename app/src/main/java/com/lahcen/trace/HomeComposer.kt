@@ -427,6 +427,11 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             // Selected (white) while the whole photo is what will be searched; tap it to drop a circled part.
             ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
         }
+        // The no-ads offer (after a full-screen ad): in the free space under the tools, covering nothing.
+        if (s.photo != null && !s.busy) {
+            androidx.compose.runtime.DisposableEffect(Unit) { RewardSlot.inline = true; onDispose { RewardSlot.inline = false } }
+            RewardOffer(Modifier.padding(top = 28.dp), inline = true)
+        }
         if (s.photo != null && Batch.photos.isNotEmpty()) PhotoStrip(
             Batch.photos.map { it.preview }, Batch.index, onPick = { nav.batchSelect(it) },
             modifier = Modifier.padding(top = 14.dp), marked = Batch.marks.keys + listOfNotNull(Batch.index.takeIf { s.highlight != null }),
