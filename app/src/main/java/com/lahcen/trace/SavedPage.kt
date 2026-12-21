@@ -187,16 +187,32 @@ private fun SavedPageContent(
                     if (stop) view.post { blocked++ }
                     return stop
                 }
+                /**
+                 * Many sites answer "error" (503, 403…) while still sending a full page: a busy server, a bot check
+                 * that passes by itself, or a shop's own error page with its menus. Only cover the page with
+                 * "This page didn't open" when it really stayed (almost) empty.
+                 */
+                fun showErrorIfBlank(view: WebView, msg: String) {
+                    val at = view.url
+                    scope.launch {
+                        delay(1500)
+                        if (view.url != at) return@launch
+                        view.evaluateJavascript(AdBlock.TEXT_JS) { raw ->
+                            val n = raw?.trim('"')?.toIntOrNull() ?: 0
+                            if (n < 200 && view.url == at) failed = msg
+                        }
+                    }
+                }
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     drawing = false; failed = null
                     if (url != null) { shownUrl = url; val site = AdBlock.siteOf(url); if (site != pageSite.get()) { pageSite.set(site); blocked = 0 }; blockerOff = site in AdBlock.paused }
                 }
                 override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true; pull[0]?.isRefreshing = false }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (request.isForMainFrame) failed = str(R.string.check_your_connection_and_try_again)
+                    if (request.isForMainFrame) showErrorIfBlank(view, str(R.string.check_your_connection_and_try_again))
                 }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
-                    if (request.isForMainFrame && response.statusCode >= 400) failed = str(R.string.the_site_answered_with_an_error, response.statusCode)
+                    if (request.isForMainFrame && response.statusCode >= 400) showErrorIfBlank(view, str(R.string.the_site_answered_with_an_error, response.statusCode))
                 }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
