@@ -82,7 +82,8 @@ import kotlinx.coroutines.withContext
 fun SavedPageScreen(
     fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Unit)?,
     fromResults: Boolean = false, photo: androidx.compose.ui.graphics.ImageBitmap? = null, pictureUrl: String? = null,
-) = MonoAccent { SavedPageContent(fav, onBack, onSearchAgain, fromResults, photo, pictureUrl) }
+    stack: List<String> = emptyList(), count: Int = 0,
+) = MonoAccent { SavedPageContent(fav, onBack, onSearchAgain, fromResults, photo, pictureUrl, stack, count) }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -91,6 +92,7 @@ private fun SavedPageContent(
     // Opened from the results: clean floating controls, one big "Back to results" (other results are picked in
     // the grid, where the ads are), "Show my photo" (scrolls to the picture on the page) and the privacy shield.
     fromResults: Boolean = false, photo: androidx.compose.ui.graphics.ImageBitmap? = null, pictureUrl: String? = null,
+    stack: List<String> = emptyList(), count: Int = 0,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -192,6 +194,12 @@ private fun SavedPageContent(
                     if (request.hasGesture()) lastTap[0] = now
                     // A redirect right after your tap (t.co → app link) still counts as your tap; an ad's own redirect doesn't.
                     val tapped = request.hasGesture() || (request.isRedirect && now - lastTap[0] < 4_000)
+                    // "Open the app" buttons that go through a deep-link redirector (TikTok's onelink.me, branch app.link…):
+                    // these pages stay blank inside a website view. Open the site's own app on the page you were on instead.
+                    if (tapped && request.isForMainFrame && isDeepLinkHop(request.url.host)) {
+                        val page = appPageOf(view)
+                        if (page != null && openInItsApp(view.context, page)) return true
+                    }
                     if (AppHandoff.handle(view.context, request.url, view.url, tapped)) return true
                     if (scheme != "http" && scheme != "https") return true
                     if (!blockAds || !request.isForMainFrame || pageSite.get() in AdBlock.paused) return false
@@ -347,7 +355,7 @@ private fun SavedPageContent(
                 onCopy = { copyLink(ctx, web?.url ?: fav.url) },
                 onBrowser = { openInBrowser(ctx, web?.url ?: fav.url) },
                 // Instagram, TikTok… open inside Trace; their own app is one tap away here.
-                onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.url ?: fav.url); Unit }) else null,
+                onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.let { appPageOf(it) } ?: fav.url); Unit }) else null,
             )
             }
             // Your photo, tiny, for the "Your photo" tag shown on the page.
@@ -369,6 +377,7 @@ private fun SavedPageContent(
                 photo, Modifier.align(Alignment.BottomEnd),
                 t = split.value,
                 siteBottom = siteBottom,
+                stack = stack, count = count,
                 onResults = { haptics.tap(); leave() },
                 // Only offered once the photo's exact place on the page is known.
                 onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i, thumbData, str(R.string.your_photo)), null); Unit } },
@@ -743,17 +752,34 @@ private fun WebsiteTopBar(
 
 /**
  * The website's control, opened from the results: the results bar morphs (t 0 → 1) into a small rail in the
- * bottom-right corner, with "results" on top and, once your photo is found on the page, your photo below it.
- * It springs up above anything the site pins to the bottom (siteBottom = covered fraction of the page) and drops
- * back when that closes, so the site's own buttons are never under it.
+ * bottom-right corner. On it: a tiny stack of your own results with their count (back to the results) and,
+ * once your photo is found on the page, your photo. The first few times, it slides out its words ("Back to
+ * results", "Show my photo") so new users learn it, then folds back to icons.
+ * It springs up above anything the site pins to the bottom (siteBottom = covered fraction of the page).
  */
 @Composable
-private fun WebsiteRail(photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float, siteBottom: Float, onResults: () -> Unit, onShowPhoto: (() -> Unit)?) {
+private fun WebsiteRail(
+    photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float, siteBottom: Float,
+    stack: List<String>, count: Int, onResults: () -> Unit, onShowPhoto: (() -> Unit)?,
+) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     val k = t.coerceIn(0f, 1f)
     val show = onShowPhoto != null
-    // Height of the page area ≈ screen minus the top bars; good enough to turn the covered fraction into dp.
+    // Words for the first few websites you open, then icons only.
+    var words by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val sp = ctx.getSharedPreferences("rail", Context.MODE_PRIVATE)
+        val seen = sp.getInt("opens", 0)
+        if (seen >= 3) return@LaunchedEffect
+        sp.edit().putInt("opens", seen + 1).apply()
+        delay(650); words = true; delay(3_600); words = false
+    }
+    val wordsW by androidx.compose.animation.core.animateDpAsState(
+        if (words) 214.dp else 58.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
+    )
+    val wordsA by androidx.compose.animation.core.animateFloatAsState(if (words) 1f else 0f, tween(if (words) 260 else 160, delayMillis = if (words) 120 else 0), label = "railWordsA")
     val pageDp = (conf.screenHeightDp - 110).coerceAtLeast(300)
     val lift by androidx.compose.animation.core.animateDpAsState(
         if (siteBottom > 0.02f) maxOf(24f, pageDp * siteBottom + 14f).dp else 24.dp,
@@ -763,14 +789,15 @@ private fun WebsiteRail(photo: androidx.compose.ui.graphics.ImageBitmap?, modifi
         if (show) 118.dp else 58.dp, spring(dampingRatio = 0.7f, stiffness = 360f), label = "railH",
     )
     val fullW = (conf.screenWidthDp - 20).dp
-    val w = androidx.compose.ui.unit.lerp(fullW, 58.dp, k)
+    val w = androidx.compose.ui.unit.lerp(fullW, wordsW, k)
     val h = androidx.compose.ui.unit.lerp(62.dp, railH, k)
     val bottom = androidx.compose.ui.unit.lerp(12.dp, lift, k)
+    val corner = RoundedCornerShape(minOf(31f, 29f + 2f * (1f - k)).dp)
+    val thumbs = remember(stack) { stack.mapNotNull { thumbCache.get(it) } }
     Box(
         modifier.padding(end = 10.dp, bottom = bottom).size(w, h)
             .shadow(14.dp, RoundedCornerShape(29.dp), clip = false)
-            .clip(RoundedCornerShape(minOf(31f, 29f + 2f * (1f - k)).dp)).background(webCardBg)
-            .border(1.dp, webEdge, RoundedCornerShape(minOf(31f, 29f + 2f * (1f - k)).dp)),
+            .clip(corner).background(webCardBg).border(1.dp, webEdge, corner),
     ) {
         // The bar's look while it is still wide (start of the morph, and on the way back).
         if (k < 0.6f) Row(
@@ -781,26 +808,77 @@ private fun WebsiteRail(photo: androidx.compose.ui.graphics.ImageBitmap?, modifi
             Text(str(R.string.back_to_results), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
         }
         if (k > 0.3f) Column(
-            Modifier.align(Alignment.TopEnd).width(58.dp).graphicsLayer { alpha = ((k - 0.35f) / 0.5f).coerceIn(0f, 1f) },
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = ((k - 0.35f) / 0.5f).coerceIn(0f, 1f) },
+            horizontalAlignment = Alignment.End,
         ) {
-            Box(
-                Modifier.padding(top = 6.dp).size(46.dp).clip(CircleShape).springPress().clickable(onClick = onResults)
-                    .semantics { contentDescription = str(R.string.back_to_results) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)) }
+            RailRow(str(R.string.back_to_results), wordsA, Modifier.padding(top = 6.dp), onResults) {
+                ResultsStack(thumbs, count)
+            }
             if (show) {
-                Box(Modifier.padding(vertical = 6.dp).width(26.dp).height(1.dp).background(webEdge))
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape).springPress().clickable { onShowPhoto?.invoke() }
-                        .border(2.dp, cs.onSurface, CircleShape).semantics { contentDescription = str(R.string.show_my_photo) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(2.dp).clip(CircleShape))
+                Box(Modifier.padding(vertical = 6.dp).padding(end = 16.dp).width(26.dp).height(1.dp).background(webEdge))
+                RailRow(str(R.string.show_my_photo), wordsA, Modifier, { onShowPhoto?.invoke() }) {
+                    Box(Modifier.fillMaxSize().border(2.dp, cs.onSurface, CircleShape)) {
+                        if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(2.dp).clip(CircleShape))
+                    }
                 }
             }
         }
     }
+}
+
+/** One rail button: its words (while they're shown) to the left of a 46 dp round icon; the whole row taps. */
+@Composable
+private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier.padding(horizontal = 6.dp).height(46.dp).clip(CircleShape).springPress().clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (wordsA > 0.01f) Text(
+            label, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            modifier = Modifier.graphicsLayer { alpha = wordsA }.padding(start = 12.dp, end = 10.dp),
+        )
+        Box(Modifier.size(46.dp).clip(CircleShape), contentAlignment = Alignment.Center) { icon() }
+    }
+}
+
+/** "Your results": a tiny fanned stack of your own result pictures with their count (the grid icon if none). */
+@Composable
+private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, count: Int) {
+    val cs = MaterialTheme.colorScheme
+    if (thumbs.isEmpty()) { Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)); return }
+    Box(Modifier.size(46.dp)) {
+        val angles = listOf(-12f, 8f, 0f)
+        thumbs.take(3).reversed().forEachIndexed { i, bmp ->
+            val a = angles.getOrElse(i + (3 - thumbs.size.coerceAtMost(3))) { 0f }
+            androidx.compose.foundation.Image(
+                bmp, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.align(Alignment.Center).size(24.dp, 28.dp).graphicsLayer { rotationZ = a }
+                    .clip(RoundedCornerShape(6.dp)).border(1.5.dp, webCardBg, RoundedCornerShape(6.dp)),
+            )
+        }
+        if (count > 0) Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 1.dp).height(17.dp).widthIn(min = 17.dp)
+                .clip(CircleShape).background(Color(0xFFD97757)).padding(horizontal = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    }
+}
+
+/** Deep-link redirectors used by "Open in app" buttons; inside a website view they never finish. */
+private fun isDeepLinkHop(host: String?): Boolean {
+    val h = host?.lowercase() ?: return false
+    return listOf("onelink.me", "app.link", "page.link", "adj.st", "app.adjust.com", "sng.link", "smart.link", "go.link", "applink.tiktok.com")
+        .any { h == it || h.endsWith(".$it") }
+}
+
+/** The last page in this website view that belongs to an app's site (the TikTok video, the post…), newest first. */
+private fun appPageOf(w: WebView): String? {
+    w.url?.takeIf { isAppSite(it) }?.let { return it }
+    val list = runCatching { w.copyBackForwardList() }.getOrNull() ?: return null
+    for (i in list.currentIndex downTo 0) list.getItemAtIndex(i)?.url?.takeIf { isAppSite(it) }?.let { return it }
+    return null
 }
 
 private fun copyLink(ctx: Context, url: String) {

@@ -277,6 +277,8 @@ private fun ResultsContent(
     var thumbBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // A result you tap opens over the list in its own page, so the engine's page (and the list read from it) stays as it was.
     var openItem by remember { mutableStateOf<NativeItem?>(null) }
+    // A few of the results' pictures and how many there are, for the website rail's "your results" stack.
+    var openStack by remember { mutableStateOf<Pair<List<String>, Int>>(emptyList<String>() to 0) }
     // No internet: one calm card over everything instead of three error pages.
     var offline by remember { mutableStateOf(!isOnline(ctx)) }
     // Which of the engine's own sections each tab shows (Visual matches, Pages with this image…).
@@ -695,7 +697,7 @@ private fun ResultsContent(
                 e, native[e], ua,
                 onOpenFull = { views[e]?.evaluateJavascript(STOP_READER_JS, null); fullPage[e] = true },
                 onRetry = { native.remove(e); lastSig.remove(e); views[e]?.onResume(); readNative(e, replace = true) },
-                onOpenItem = { item -> if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) openItem = item },
+                onOpenItem = { item -> if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) { openStack = emptyList<String>() to 0; openItem = item } },
                 sections = remember(e) { engineSections(e) }, section = section[e] ?: defaultSection(e),
                 guess = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label },
                 onSection = { i -> switchSection(e, i) },
@@ -734,6 +736,9 @@ private fun ResultsContent(
         }
     }
     LaunchedEffect(engine, showAll) { barAway = false }
+    // Opening a site brings the bar back (under the site), so "Back to results" morphs straight into it;
+    // it slides away again only when you scroll down.
+    LaunchedEffect(openItem) { if (openItem != null) barAway = false }
     Box(Modifier.fillMaxSize().nestedScroll(hideOnScroll)) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
@@ -858,7 +863,12 @@ private fun ResultsContent(
                     list, reading, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size,
                     ordering = frozen == null && !ready && merged.isNotEmpty(),
                     headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
-                ) { item -> if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) openItem = item }
+                ) { item ->
+                    if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) {
+                        openStack = list.map { it.item.img }.filter { it != item.img }.take(3) to list.size
+                        openItem = item
+                    }
+                }
                 }
             }
             BackHandler { if (realPages) onClose() else showAll = false }
@@ -935,7 +945,7 @@ private fun ResultsContent(
             Favorite("", System.currentTimeMillis(), item.site.ifBlank { item.title.take(40) }, item.href, engine.title, "", null),
             // Back to the results grid (where the ad tiles are). The full-screen ad here is off unless ad_every_visits is set.
             onBack = { openItem = null; Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
-            fromResults = true, photo = myPhoto, pictureUrl = item.img,
+            fromResults = true, photo = myPhoto, pictureUrl = item.img, stack = openStack.first, count = openStack.second,
         )
     }
     }
