@@ -392,4 +392,14 @@
     <string name="bubble_capture_failed">Couldn’t take a picture of the screen</string>
     <string name="bubble_allow_overlay">Allow Trace to appear on top, then turn the bubble on again</string>
     <string name="stop">Stop</string>
+    <string name="no_ads_sheet_body">Watch one short video and Trace shows no ads for the next 24 hours: no full-screen ads, and none in results or history.</string>
+    <string name="no_ads_tick_free">Free: just one video, about 30 seconds</string>
+    <string name="no_ads_tick_same">Every search works exactly the same</string>
+    <string name="no_ads_tick_tomorrow">Come back tomorrow for another day</string>
+    <string name="watch_video">Watch video</string>
+    <string name="keep_ads">Keep ads</string>
+    <string name="ad_free_title">You’re ad-free</string>
+    <string name="ad_free_left">%1$d h left · until %2$s</string>
+    <string name="great">Great</string>
+    <string name="hours_short">%1$d h</string>
 </resources>

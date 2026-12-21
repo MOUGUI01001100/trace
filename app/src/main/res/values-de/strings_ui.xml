@@ -392,4 +392,14 @@
         <item quantity="one">%1$d Suchmaschine</item>
         <item quantity="other">%1$d Suchmaschinen</item>
     </plurals>
+    <string name="no_ads_sheet_body">Sieh dir ein kurzes Video an und Trace zeigt 24 Stunden lang keine Werbung: keine Vollbild-Werbung und keine in Ergebnissen oder im Verlauf.</string>
+    <string name="no_ads_tick_free">Kostenlos: nur ein Video, etwa 30 Sekunden</string>
+    <string name="no_ads_tick_same">Jede Suche funktioniert genau gleich</string>
+    <string name="no_ads_tick_tomorrow">Komm morgen wieder für einen weiteren Tag</string>
+    <string name="watch_video">Video ansehen</string>
+    <string name="keep_ads">Werbung behalten</string>
+    <string name="ad_free_title">Du bist werbefrei</string>
+    <string name="ad_free_left">Noch %1$d Std. · bis %2$s</string>
+    <string name="great">Super</string>
+    <string name="hours_short">%1$d Std.</string>
 </resources>

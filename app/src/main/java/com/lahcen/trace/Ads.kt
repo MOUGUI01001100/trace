@@ -72,6 +72,12 @@ object Ads {
         offerReward = true
     }
 
+    /** Changes when a reward is earned, so screens showing the hours left update at once. */
+    var rewardTick by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** When the ad-free reward ends (0 = none). */
+    fun freeUntil(ctx: Context): Long = ctx.getSharedPreferences("ads", Context.MODE_PRIVATE).getLong("freeUntil", 0L)
+
     /** Whole hours of the ad-free reward left (rounded up), or 0. */
     fun freeHoursLeft(ctx: Context): Int {
         val left = ctx.getSharedPreferences("ads", Context.MODE_PRIVATE).getLong("freeUntil", 0L) - System.currentTimeMillis()
@@ -195,6 +201,7 @@ object Ads {
                         activity.getSharedPreferences("ads", Context.MODE_PRIVATE).edit()
                             .putLong("freeUntil", System.currentTimeMillis() + 24 * 3600_000L).apply()
                         natives.forEach { it.destroy() }; natives.clear()
+                        rewardTick++
                     }
                 }
                 override fun onAdFailedToLoad(e: LoadAdError) { done(false) }

@@ -420,4 +420,14 @@
     <string name="bubble_capture_failed">تعذّر التقاط صورة للشاشة</string>
     <string name="bubble_allow_overlay">اسمح لـTrace بالظهور فوق التطبيقات، ثم فعّل الفقاعة مرة أخرى</string>
     <string name="stop">إيقاف</string>
+    <string name="no_ads_sheet_body">شاهد فيديو قصيراً واحداً ولن يعرض Trace أي إعلانات طوال 24 ساعة: لا إعلانات بملء الشاشة، ولا في النتائج أو السجل.</string>
+    <string name="no_ads_tick_free">مجاناً: فيديو واحد فقط، نحو 30 ثانية</string>
+    <string name="no_ads_tick_same">كل بحث يعمل كما هو تماماً</string>
+    <string name="no_ads_tick_tomorrow">عد غداً ليوم آخر</string>
+    <string name="watch_video">شاهد الفيديو</string>
+    <string name="keep_ads">إبقاء الإعلانات</string>
+    <string name="ad_free_title">أنت بلا إعلانات</string>
+    <string name="ad_free_left">متبقٍ %1$d س · حتى %2$s</string>
+    <string name="great">رائع</string>
+    <string name="hours_short">%1$d س</string>
 </resources>

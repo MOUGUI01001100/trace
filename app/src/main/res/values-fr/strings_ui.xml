@@ -399,4 +399,14 @@
     <string name="bubble_capture_failed">Impossible de capturer l’écran</string>
     <string name="bubble_allow_overlay">Autorisez Trace à s’afficher par-dessus, puis réactivez la bulle</string>
     <string name="stop">Arrêter</string>
+    <string name="no_ads_sheet_body">Regardez une courte vidéo et Trace n’affiche aucune pub pendant 24 heures : ni pub plein écran, ni pub dans les résultats ou l’historique.</string>
+    <string name="no_ads_tick_free">Gratuit : une seule vidéo, environ 30 secondes</string>
+    <string name="no_ads_tick_same">Chaque recherche fonctionne pareil</string>
+    <string name="no_ads_tick_tomorrow">Revenez demain pour une autre journée</string>
+    <string name="watch_video">Regarder la vidéo</string>
+    <string name="keep_ads">Garder les pubs</string>
+    <string name="ad_free_title">Vous êtes sans pub</string>
+    <string name="ad_free_left">Encore %1$d h · jusqu’à %2$s</string>
+    <string name="great">Super</string>
+    <string name="hours_short">%1$d h</string>
 </resources>

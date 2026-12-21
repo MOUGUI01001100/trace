@@ -188,6 +188,8 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                     str(R.string.trace), color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp).graphicsLayer { alpha = titleAlpha },
                 )
+                // No ads for 24 h: beside incognito (hidden while the incognito pill is stretched across the bar).
+                if (!Store.incognito) NoAdsButton()
                 IncognitoPill()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {

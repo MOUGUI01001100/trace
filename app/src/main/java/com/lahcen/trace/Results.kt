@@ -570,16 +570,7 @@ private fun ResultsContent(
                 if (photoQ != null) add(MenuEntry(str(R.string.find_the_original), LineIcons.Search) { findOriginal() })
                 if (photoQ != null) add(MenuEntry(str(R.string.copy_text_from_photo), TraceIcons.Text) { onOcr(photoQ) })
                 add(MenuEntry(str(R.string.search_again), LineIcons.Refresh) { restart(engine) })
-                // The 24 h ad-free video, also here (not only in Settings); while it runs, the hours left.
-                if (Flags.ads && Flags.adsRewarded) {
-                    val left = Ads.freeHoursLeft(ctx)
-                    if (left > 0) add(MenuEntry(str(R.string.no_ads_hours_left, left), LineIcons.Check) { })
-                    else (ctx as? android.app.Activity)?.let { act ->
-                        add(MenuEntry(str(R.string.no_ads_24h), LineIcons.Video) {
-                            Ads.watchForAdFree(act) { ok -> Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), Toast.LENGTH_SHORT).show() }
-                        })
-                    }
-                }
+                // (The 24 h ad-free video lives on home now: the button beside incognito.)
     }
     @Composable fun MoreButton() {
         Box {
