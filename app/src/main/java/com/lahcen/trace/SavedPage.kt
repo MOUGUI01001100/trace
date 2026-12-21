@@ -296,12 +296,11 @@ private fun SavedPageContent(
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(cs.surface)) {
                 Spacer(Modifier.height(82.dp))
                 // Thin white loading line, like Claude's.
-                Box(Modifier.fillMaxWidth().height(2.dp)) {
-                    if (progress in 0..99 && failed == null) Box(Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(cs.onSurface))
-                }
+                BrowserProgress(progress, failed == null)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
-                    androidx.compose.animation.AnimatedVisibility(!drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250))) { SiteLoading(shownUrl) }
+                    // Like Chrome: no cover while loading. The current page stays until the next one draws, and the
+                    // thin line under the bar shows progress.
                     failed?.let { why ->
                         Column(Modifier.fillMaxSize().background(cs.surface).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             EmptyState(str(R.string.this_page_didn_t_open), why, LineIcons.Link, fill = false)
@@ -339,16 +338,9 @@ private fun SavedPageContent(
         }
         AddressLine(shownUrl, blocked, if (blockAds) blockerOff else null) { toggleBlocker() }
         // Thin white line while loading, like the results page.
-        Box(Modifier.fillMaxWidth().height(2.dp)) {
-            if (progress in 0..99 && failed == null) Box(
-                Modifier.fillMaxWidth((progress.coerceAtLeast(6) / 100f)).height(2.dp).background(cs.onSurface),
-            )
-        }
+        BrowserProgress(progress, failed == null)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
-            androidx.compose.animation.AnimatedVisibility(
-                !drawing && failed == null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(tween(250)),
-            ) { PageSkeleton() }
             failed?.let { why ->
                 Column(
                     Modifier.fillMaxSize().background(cs.surface).padding(24.dp),
@@ -730,17 +722,21 @@ private fun copyLink(ctx: Context, url: String) {
 
 
 /** While a site loads: its icon, softly breathing, and its name; calm like Claude's own loading. */
+/** A browser's loading line: glides forward as the page loads, fills up, then fades away. */
 @Composable
-private fun SiteLoading(url: String) {
+private fun BrowserProgress(progress: Int, show: Boolean) {
     val cs = MaterialTheme.colorScheme
-    val host = remember(url) { runCatching { android.net.Uri.parse(url).host.orEmpty().removePrefix("www.") }.getOrDefault("") }
-    val t = rememberInfiniteTransition(label = "breathe")
-    val a: Float by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
-    Column(Modifier.fillMaxSize().background(cs.surface), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.graphicsLayer { alpha = a; scaleX = 0.94f + 0.06f * a; scaleY = 0.94f + 0.06f * a }) { SiteDot(host, 44, plain = true) }
-        Text(host, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(top = 14.dp))
+    val loading = show && progress in 0..99
+    val p by androidx.compose.animation.core.animateFloatAsState(
+        if (loading) progress.coerceAtLeast(8) / 100f else 1f, tween(if (loading) 300 else 180), label = "loadLine",
+    )
+    val a by androidx.compose.animation.core.animateFloatAsState(if (loading) 1f else 0f, tween(if (loading) 0 else 350, delayMillis = if (loading) 0 else 150), label = "loadFade")
+    Box(Modifier.fillMaxWidth().height(2.dp)) {
+        Box(Modifier.fillMaxWidth(p).height(2.dp).graphicsLayer { alpha = a }.background(cs.onSurface))
     }
 }
+
+
 
 /** Every picture on the page big enough to matter, tagged so one can be scrolled to afterwards. */
 private const val PAGE_PICTURES_JS = """(function(){try{var out=[];
