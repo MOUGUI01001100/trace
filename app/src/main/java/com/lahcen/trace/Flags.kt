@@ -34,6 +34,8 @@ object Flags {
     val filterLists get() = f("filterLists", true)
     /** Load the web engine and open connections to the engines before Search is tapped. */
     val warmUp get() = f("warmUp", true)
+    /** One ad, drawn like a history row, every 9 searches in History (not while searching it). */
+    val adsHistory get() = f("adsHistory", true)
     /** Real site icons (favicons) next to each result, instead of the coloured letter. */
     val siteIcons get() = f("siteIcons", true)
     /** Result titles come from each page's own title (like Lens) instead of the engine's caption. */

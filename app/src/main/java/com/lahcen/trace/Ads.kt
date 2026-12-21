@@ -258,4 +258,57 @@ object Ads {
         root.setNativeAd(ad)
         return root
     }
+
+    /**
+     * An ad drawn like a History row: rounded square picture (the ad's icon), title, a small "Ad" label with
+     * the advertiser under it, and a quiet button on the right. [ink], [muted], [chip] are the app's colours.
+     */
+    fun rowView(ctx: Context, ad: NativeAd, ink: Int, muted: Int, chip: Int): View {
+        val d = ctx.resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val root = NativeAdView(ctx)
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(px(16), px(8), px(16), px(8)); minimumHeight = px(64)
+        }
+        val round = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 10 * d) }
+        }
+        // The icon when the ad has one; otherwise its picture in the same small square (AdMob's MediaView).
+        val icon = ad.icon?.drawable
+        val pic: View = if (icon != null) ImageView(ctx).apply { setImageDrawable(icon); scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true; outlineProvider = round; setBackgroundColor(chip) }
+            else MediaView(ctx).apply { setImageScaleType(ImageView.ScaleType.CENTER_CROP); clipToOutline = true; outlineProvider = round; ad.mediaContent?.let { mediaContent = it } }
+        row.addView(pic, LinearLayout.LayoutParams(px(44), px(44)))
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(px(14), 0, px(10), 0) }
+        val headline = TextView(ctx).apply {
+            setTextColor(ink); textSize = 16f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; text = ad.headline
+        }
+        col.addView(headline)
+        val sub = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, px(3), 0, 0) }
+        val tag = TextView(ctx).apply {
+            text = ctx.getString(R.string.ad_label); textSize = 11f; setTextColor(muted); setPadding(px(6), px(1), px(6), px(1))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 6 * d; setColor(chip) }
+        }
+        sub.addView(tag)
+        val advertiser = TextView(ctx).apply {
+            setTextColor(muted); textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(px(6), 0, 0, 0)
+            text = ad.advertiser ?: ad.store ?: ""
+        }
+        sub.addView(advertiser)
+        col.addView(sub)
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val cta = TextView(ctx).apply {
+            textSize = 13f; setTextColor(ink); gravity = android.view.Gravity.CENTER; maxLines = 1
+            minHeight = px(36); setPadding(px(14), px(7), px(14), px(7)); text = ad.callToAction ?: ctx.getString(R.string.open)
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 99 * d; setColor(chip) }
+        }
+        row.addView(cta)
+        root.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (pic is MediaView) root.mediaView = pic else root.iconView = pic
+        root.headlineView = headline
+        root.advertiserView = advertiser
+        root.callToActionView = cta
+        root.setNativeAd(ad)
+        return root
+    }
 }
