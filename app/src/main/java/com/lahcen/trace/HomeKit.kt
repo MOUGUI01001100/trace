@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.layout.boundsInWindow
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -84,6 +88,8 @@ fun PhotoPanel(
     Box(
         modifier
             .then(if (wrap) Modifier else Modifier.fillMaxWidth().heightIn(min = minHeight))
+            // Where the photo sits on screen, so the results can fly it from exactly here into their top bar.
+            .then(if (s.photo != null) Modifier.onGloballyPositioned { c -> PhotoFlight.from = c.boundsInWindow() } else Modifier)
             .clip(shape)
             .background(background)
             .clickable(enabled = s.query == null && !s.busy, onClickLabel = str(R.string.choose_a_photo)) { haptics.tap(); act.gallery() },
@@ -179,3 +185,7 @@ fun LinkDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
         )
     }
 }
+
+
+/** The photo's place on the photo screen (window coordinates), for its flight into the results' top bar. */
+object PhotoFlight { @Volatile var from: androidx.compose.ui.geometry.Rect? = null }

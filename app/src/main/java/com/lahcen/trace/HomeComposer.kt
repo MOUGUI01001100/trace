@@ -464,7 +464,7 @@ private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, s
     val cs = MaterialTheme.colorScheme
     // Claude-style pill: round ends, soft fill, no outline; the chosen one is white like Claude's main button.
     Row(
-        modifier.height(44.dp).clip(CircleShape).background(if (selected) cs.onSurface else Cards.button)
+        modifier.springPress().height(44.dp).clip(CircleShape).background(if (selected) cs.onSurface else Cards.button)
             .clickable(enabled = !selected, onClickLabel = label, onClick = onClick)
             .semantics { this.selected = selected },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
@@ -786,7 +786,7 @@ private fun IncognitoPill() {
     val bg by androidx.compose.animation.animateColorAsState(if (on) cs.onSurface else ClaudeFill, tween(220), label = "ghostBg")
     val ink by androidx.compose.animation.animateColorAsState(if (on) cs.surface else cs.onSurface, tween(220), label = "ghostInk")
     Box(
-        Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(bg)
+        Modifier.padding(end = 8.dp).springPress(0.9f).size(40.dp).clip(CircleShape).background(bg)
             .clickable(onClickLabel = if (on) str(R.string.turn_off_incognito_searches_go_to) else str(R.string.turn_on_incognito_searches_won_t)) { haptics.tick(); Prefs(ctx).incognito = !on },
         contentAlignment = Alignment.Center,
     ) { Icon(LineIcons.Incognito, str(R.string.incognito), tint = ink, modifier = Modifier.size(21.dp)) }

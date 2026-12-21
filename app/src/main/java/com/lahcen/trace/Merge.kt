@@ -71,14 +71,18 @@ object Merge {
      * results several engines agree on. Gives the order and the pictures that count as close matches
      * (copies, plus clearly-above-average likeness; at least [minClose]); all of them when nothing could be compared.
      */
-    fun rank(merged: List<Merged>, sim: Map<String, Float>, same: Set<String>, threshold: Float, minClose: Int = 12): Pair<List<Merged>, Set<String>> {
+    fun rank(merged: List<Merged>, sim: Map<String, Float>, same: Set<String>, threshold: Float, minClose: Int = 12, engineTop: Map<String, Int> = emptyMap()): Pair<List<Merged>, Set<String>> {
         val vals = merged.mapNotNull { sim[it.item.img] }
         if (vals.isEmpty() && merged.none { it.item.img in same }) return merged to merged.map { it.item.img }.toSet()
         val lo = vals.minOrNull() ?: 0f; val hi = vals.maxOrNull() ?: 1f
         val n = merged.size.coerceAtLeast(1)
         fun rel(img: String) = sim[img]?.let { if (hi - lo < 0.02f) 0.5f else (it - lo) / (hi - lo) } ?: 0f
+        // Looks most like your photo first. Each engine's own best matches (its top 3) get a push, so the best
+        // result of every engine sits near the top; the engines' mixed-up order matters only a little.
+        fun top(img: String) = when (engineTop[img]) { 0 -> 1f; 1 -> 0.7f; 2 -> 0.45f; else -> 0f }
         val score = merged.withIndex().associate { (i, m) ->
-            m to (if (m.item.img in same) 2f else 0f) + 0.65f * rel(m.item.img) + 0.30f * (1f - i.toFloat() / n) + 0.05f * minOf(m.engines.size - 1, 2)
+            m to (if (m.item.img in same) 2f else 0f) + 0.72f * rel(m.item.img) + 0.10f * (1f - i.toFloat() / n) +
+                0.14f * top(m.item.img) + 0.04f * minOf(m.engines.size - 1, 2)
         }
         val order = merged.sortedByDescending { score[it] }
         val mean = if (vals.isEmpty()) 1f else vals.average().toFloat()

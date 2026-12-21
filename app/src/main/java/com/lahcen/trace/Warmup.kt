@@ -65,5 +65,30 @@ object Warmup {
         }
     }
 
+    private val origins = HashMap<String, Long>()
+
+    /**
+     * Your finger just touched a result: open the line to its site now, so the page starts ~0.1–0.3 s sooner
+     * when the tap ends. Only the connection (DNS + secure handshake); nothing is loaded or sent.
+     */
+    fun preconnectUrl(ctx: Context, url: String) {
+        if (!Flags.warmUp) return
+        val u = runCatching { android.net.Uri.parse(url) }.getOrNull() ?: return
+        if (u.scheme != "https" && u.scheme != "http") return
+        val origin = "${u.scheme}://${u.host ?: return}"
+        val now = SystemClock.elapsedRealtime()
+        if (now - (origins[origin] ?: 0L) < 8_000) return
+        origins[origin] = now
+        main.post {
+            runCatching {
+                val wv = web ?: WebView(ctx.applicationContext).also { web = it; it.settings.javaScriptEnabled = false; it.settings.blockNetworkImage = true }
+                wv.loadDataWithBaseURL("https://warmup.trace.invalid/",
+                    "<!doctype html><html><head><link rel=\"preconnect\" href=\"$origin\"><link rel=\"dns-prefetch\" href=\"$origin\"></head></html>",
+                    "text/html", "utf-8", null)
+            }
+            main.removeCallbacks(release); main.postDelayed(release, 30_000)
+        }
+    }
+
     private val release = Runnable { runCatching { web?.destroy() }; web = null }
 }

@@ -1,4 +1,10 @@
 package com.lahcen.trace
+
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
@@ -177,12 +183,19 @@ private fun Thumb(it: NativeItem, ua: String, onFail: (NativeItem) -> Unit, modi
     val cs = MaterialTheme.colorScheme
     // Start from the picture already in memory (no empty frame), and from its known shape, so a tile that comes
     // back into view has its final height at once: otherwise the grid re-flows and jumps while scrolling up.
-    val bmp by produceState(thumbCache.get(it.img), it.img) { if (value == null) { value = loadThumb(it.img, ua); if (value == null) onFail(it) } }
+    val cached = remember(it.img) { thumbCache.get(it.img) }
+    val bmp by produceState(cached, it.img) { if (value == null) { value = loadThumb(it.img, ua); if (value == null) onFail(it) } }
     val ratio = (bmp?.let { b -> b.width.toFloat() / b.height } ?: thumbRatio[it.img] ?: 1f).coerceIn(0.62f, 1.6f)
+    // A picture that arrives fades in and settles (a touch of zoom), instead of popping onto a grey box.
+    val shownA = remember(it.img) { Animatable(if (cached != null) 1f else 0f) }
+    LaunchedEffect(bmp != null) { if (bmp != null && shownA.value < 1f) shownA.animateTo(1f, tween(320, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
     Box(
         (if (natural) modifier.aspectRatio(ratio) else modifier).clip(RoundedCornerShape(corner.dp)).background(cs.surfaceContainerHigh),
     ) {
-        bmp?.let { b -> Image(b, it.title, contentScale = if (fit) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        bmp?.let { b ->
+            Image(b, it.title, contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownA.value; val z = 1.04f - 0.04f * shownA.value; scaleX = z; scaleY = z })
+        }
         if (priceTag && it.price.isNotBlank()) PriceTag(it.price, Modifier.align(Alignment.BottomStart).padding(7.dp))
     }
 }
@@ -271,7 +284,8 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
         columns = StaggeredGridCells.Fixed(2),
         // Room at the bottom for the floating engine switch.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 16.dp,
+        // A little more air between cards (premium feel).
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalItemSpacing = 22.dp,
     ) {
         // A header across both columns that scrolls away with the grid (the "All" calm-grid top).
         if (header != null) item(key = "header", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) { header() }
@@ -283,7 +297,9 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
                 add(items[i])
             }
         }
-        items(order.size, key = { k -> order[k].let { o -> if (o is Int) "ad_$o" else (o as NativeItem).let { it.href + it.img } } }) { k ->
+        val indexOf = HashMap<NativeItem, Int>(items.size * 2).apply { items.forEachIndexed { i, x -> put(x, i) } }
+        items(order.size, key = { k -> order[k].let { o -> if (o is Int) "ad_$o" else (o as NativeItem).let { it.href + it.img } } },
+            contentType = { k -> if (order[k] is Int) "ad" else "result" }) { k ->
             val o = order[k]
             if (o is Int) {
                 val ad = Ads.nativeFor(o)
@@ -292,7 +308,7 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
                 )
                 return@items
             }
-            val i = items.indexOf(o as NativeItem)
+            val i = indexOf[o as NativeItem] ?: 0
             val it = items[i]
             // The first tiles fade and rise in one after another, once (not again when scrolled back to).
             val key = it.href + it.img
@@ -305,6 +321,14 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Box {
                     Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true, corner = 16)
+                    // An exact copy lights up once with a soft glowing outline ("found it!"), then keeps a faint one.
+                    if (it.img in LocalCopies.current) {
+                        val glow = remember(key) { Animatable(0f) }
+                        LaunchedEffect(key) {
+                            if (key !in glowed) { glowed += key; glow.animateTo(1f, tween(380)); glow.animateTo(0.35f, tween(900)) } else glow.snapTo(0.35f)
+                        }
+                        Box(Modifier.matchParentSize().border((1.5f + 1.5f * glow.value).dp, Color.White.copy(alpha = 0.25f + 0.6f * glow.value), RoundedCornerShape(16.dp)))
+                    }
                     if (it in LocalPicked.current) Box(
                         Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.35f)).border(2.dp, Color.White, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.TopEnd,
@@ -327,6 +351,11 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
     }
 }
 
+/** Pictures that are exact copies of your photo (they glow once in the grid). */
+internal val LocalCopies = staticCompositionLocalOf<Set<String>> { emptySet() }
+/** Copies that already glowed (once per app run). */
+private val glowed = HashSet<String>()
+
 /** Long-press on a result: who to tell (set by NativeResultsView). */
 private val LocalItemPreview = staticCompositionLocalOf<(NativeItem) -> Unit> { {} }
 
@@ -336,7 +365,14 @@ private val LocalItemPreview = staticCompositionLocalOf<(NativeItem) -> Unit> { 
 private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit): Modifier {
     val haptics = rememberHaptics()
     val pv = LocalItemPreview.current
-    return this.combinedClickable(
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // As soon as the finger lands (before the tap ends), open the connection to the result's site.
+    return this.springPress(0.97f).pointerInput(item.href) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            Warmup.preconnectUrl(ctx, item.href)
+        }
+    }.combinedClickable(
         onClickLabel = str(R.string.open_x, item.site), onClick = { haptics.tap(); open(item) },
         onLongClickLabel = str(R.string.preview), onLongClick = { haptics.longPress(); Tips.done("preview"); pv(item) },
     )
@@ -469,7 +505,10 @@ fun MergedResultsView(
         }
     }
     Box(Modifier.fillMaxSize().background(cs.surface)) {
-        CompositionLocalProvider(LocalItemPreview provides { preview = it }, LocalPicked provides picked.toSet()) {
+        // A success tap on the phone when exact copies are first found.
+        val hadCopies = remember(merged.isEmpty()) { mutableStateOf(copies.isNotEmpty()) }
+        LaunchedEffect(copies.isNotEmpty()) { if (copies.isNotEmpty() && !hadCopies.value) { hadCopies.value = true; haptics.success() } }
+        CompositionLocalProvider(LocalItemPreview provides { preview = it }, LocalPicked provides picked.toSet(), LocalCopies provides copies) {
             if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, openOrPick, { failed[it.img] = true }, { item ->
                 byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
             }, header = header)
