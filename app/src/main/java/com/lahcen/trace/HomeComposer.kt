@@ -154,7 +154,14 @@ fun EngineBadge(e: Engine, size: androidx.compose.ui.unit.Dp = 22.dp) {
 fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope0 = rememberCoroutineScope()
+    // Always starts closed (not restored from last time), and closes when you leave the app, like Claude.
+    val drawer = remember { androidx.compose.material3.DrawerState(DrawerValue.Closed) }
+    val life = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(life) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) scope0.launch { drawer.snapTo(DrawerValue.Closed) } }
+        life.lifecycle.addObserver(obs); onDispose { life.lifecycle.removeObserver(obs) }
+    }
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(false) }
     // What the "+" menu offers, shared by every style. Each one closes the menu first.
@@ -179,7 +186,16 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
         drawerState = drawer,
         drawerContent = { ComposerDrawer(s, act, ui) { scope.launch { drawer.close() } } },
     ) {
-      Box(Modifier.fillMaxSize()) {
+      // Claude's push: as the menu opens, the page shrinks a little, rounds all its corners and dims, as if it
+      // stepped back behind the menu.
+      val d = androidx.compose.ui.platform.LocalDensity.current
+      val menuW = with(d) { 360.dp.toPx() }
+      val open by remember { androidx.compose.runtime.derivedStateOf { ((drawer.currentOffset + menuW) / menuW).let { if (it.isNaN()) 0f else it.coerceIn(0f, 1f) } } }
+      Box(Modifier.fillMaxSize().graphicsLayer {
+          val k = 1f - 0.07f * open
+          scaleX = k; scaleY = k
+          shape = RoundedCornerShape((28f * open).dp); clip = open > 0f
+      }) {
         Column(Modifier.fillMaxSize().background(frame).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Claude's top bar: round grey menu button, the title beside it, round buttons on the right.
@@ -229,6 +245,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 }
             }
         }
+        if (open > 0f) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f * open)))
         if (drawer.targetValue == DrawerValue.Open) Box(
             Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { scope.launch { drawer.close() } } }
                 .semantics { contentDescription = str(R.string.close) },

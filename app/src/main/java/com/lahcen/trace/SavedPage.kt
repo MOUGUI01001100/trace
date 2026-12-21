@@ -1,4 +1,8 @@
 package com.lahcen.trace
+
+import androidx.compose.animation.animateColorAsState
+
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
@@ -93,6 +97,14 @@ private fun SavedPageContent(
     var looksEmpty by remember { mutableStateOf(false) }
     // Concept 2: a shimmering page shape until the site draws its first content.
     var drawing by remember { mutableStateOf(false) }
+    // The site's own colour (its theme colour, or the colour at the top of the page), for the bar behind the address.
+    var siteColor by remember { mutableStateOf<Color?>(null) }
+    fun readSiteColor(v: WebView) {
+        v.evaluateJavascript(SITE_COLOR_JS) { raw ->
+            val p = raw?.trim('"')?.split(',')?.mapNotNull { it.trim().toIntOrNull() }
+            if (p != null && p.size == 3) siteColor = Color(p[0], p[1], p[2])
+        }
+    }
     var failed by remember { mutableStateOf<String?>(null) }
     // The address actually shown, so a look-alike or a redirect to another site is easy to spot.
     var shownUrl by remember { mutableStateOf(fav.url) }
@@ -207,7 +219,7 @@ private fun SavedPageContent(
                     drawing = false; failed = null
                     if (url != null) { shownUrl = url; val site = AdBlock.siteOf(url); if (site != pageSite.get()) { pageSite.set(site); blocked = 0 }; blockerOff = site in AdBlock.paused }
                 }
-                override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true; pull[0]?.isRefreshing = false }
+                override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true; pull[0]?.isRefreshing = false; readSiteColor(view) }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) showErrorIfBlank(view, str(R.string.check_your_connection_and_try_again))
                 }
@@ -216,6 +228,7 @@ private fun SavedPageContent(
                 }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
+                    readSiteColor(view); view.postDelayed({ runCatching { readSiteColor(view) } }, 1500)
                     drawing = true
                     // Cookie walls that freeze the page: say no where the site offers it, and let the page scroll.
                     if (url != null && !isEngineResultsUrl(url)) view.evaluateJavascript(unlockPageJs(cookieMode), null)
@@ -291,10 +304,22 @@ private fun SavedPageContent(
     }
     if (fromResults) {
         // Below the status bar (the floating controls used to sit under the clock).
-        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        // Like Chrome: the status bar and the strip behind the address take the site's own colour, and the address
+        // bar turns light on light sites (dark on dark ones). No black band.
+        val band by androidx.compose.animation.animateColorAsState(siteColor ?: cs.surface, tween(250), label = "band")
+        val lightSite = band.luminance() > 0.5f
+        val act = androidx.activity.compose.LocalActivity.current
+        androidx.compose.runtime.DisposableEffect(lightSite, act) {
+            val win = act?.window
+            val ctl = win?.let { androidx.core.view.WindowCompat.getInsetsController(it, it.decorView) }
+            val was = ctl?.isAppearanceLightStatusBars
+            ctl?.isAppearanceLightStatusBars = lightSite
+            onDispose { if (was != null) ctl.isAppearanceLightStatusBars = was }
+        }
+        Box(Modifier.fillMaxSize().navigationBarsPadding()) {
             // The page fades in over the results (and out again) while the bars split and merge.
-            Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(cs.surface)) {
-                Spacer(Modifier.height(82.dp))
+            Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(band)) {
+                Spacer(Modifier.statusBarsPadding().height(82.dp))
                 // Thin white loading line, like Claude's.
                 BrowserProgress(progress, failed == null)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -309,8 +334,9 @@ private fun SavedPageContent(
                     }
                 }
             }
+            Box(Modifier.statusBarsPadding()) {
             WebsiteTopBar(
-                shownUrl, blocked, if (blockAds) blockerOff else null,
+                shownUrl, blocked, if (blockAds) blockerOff else null, light = lightSite,
                 onBack = { val w = web; if (w != null && w.canGoBack()) w.goBack() else leave() },
                 t = split.value,
                 onToggleBlocker = toggleBlocker,
@@ -319,6 +345,7 @@ private fun SavedPageContent(
                 // Instagram, TikTok… open inside Trace; their own app is one tap away here.
                 onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.url ?: fav.url); Unit }) else null,
             )
+            }
             // Your photo, tiny, for the "Your photo" tag shown on the page.
             val thumbData = remember(photo) { photo?.let { tagThumb(it) } }
             WebsiteDock(
@@ -626,14 +653,21 @@ private fun WebsiteTopBar(
     url: String, blocked: Int, blockerOff: Boolean?, onBack: () -> Unit, onToggleBlocker: () -> Unit, onCopy: () -> Unit, onBrowser: () -> Unit,
     onApp: (() -> Unit)? = null,
     t: Float = 1f,
+    light: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    // On light sites the address bar is light with dark text; on dark sites it keeps Trace's dark card.
+    val ink = if (light) Color(0xFF1A1A1A) else cs.onSurface
+    val muted = if (light) Color(0xFF6E6C66) else cs.onSurfaceVariant
+    val cardBg = if (light) Color(0xFFF1EFE8) else webCardBg
+    val btnBg = if (light) Color(0xFFE6E3DB) else webBtnBg
+    val edge = if (light) Color(0xFFE0DDD5) else webEdge
     val haptics = rememberHaptics()
     val d = androidx.compose.ui.platform.LocalDensity.current
     val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
     val host = u?.host.orEmpty().removePrefix("www.")
     val secure = u?.scheme == "https"
-    val green = if (Palette.dark) Color(0xFF7FD39B) else Color(0xFF2E7D4F)
+    val green = if (Palette.dark && !light) Color(0xFF7FD39B) else Color(0xFF2E7D4F)
     var menu by remember { mutableStateOf(false) }
     val k = t.coerceIn(0f, 1.2f)
     val g = 1f - k
@@ -643,33 +677,35 @@ private fun WebsiteTopBar(
         alpha = (k * 1.6f).coerceIn(0f, 1f)
     }
     Row(
-        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().height(62.dp).webCard().padding(horizontal = 6.dp),
+        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().height(62.dp)
+            .shadow(if (light) 0.dp else 14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
+            .clip(CircleShape).background(cardBg).border(1.dp, edge, CircleShape).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.piece(40f).size(50.dp).clip(CircleShape).background(webBtnBg).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() },
+            Modifier.piece(40f).size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() },
             contentAlignment = Alignment.Center,
-        ) { Icon(LineIcons.Back, str(R.string.back), tint = cs.onSurface, modifier = Modifier.size(21.dp)) }
+        ) { Icon(LineIcons.Back, str(R.string.back), tint = ink, modifier = Modifier.size(21.dp)) }
         Row(Modifier.piece(14f).weight(1f).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SiteDot(host, 22, plain = true)
-            Text(host, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            Text(host, color = ink, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
             Icon(if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
-                tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.padding(start = 6.dp).size(13.dp))
+                tint = if (secure) muted else Tok.warning, modifier = Modifier.padding(start = 6.dp).size(13.dp))
         }
         // The privacy shield: light, like Save on the results card; tap for the ad blocker switch.
         Row(
             Modifier.piece(-14f).height(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) cs.onSurfaceVariant else green, modifier = Modifier.size(19.dp))
+            Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) muted else green, modifier = Modifier.size(19.dp))
             if (blockerOff != true && blocked > 0) Text("$blocked", color = green, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
         }
         Box(Modifier.piece(-40f).padding(start = 4.dp)) {
             Box(
-                Modifier.size(50.dp).clip(CircleShape).background(webBtnBg).clickable(onClickLabel = str(R.string.more_options)) { haptics.tap(); menu = true },
+                Modifier.size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.more_options)) { haptics.tap(); menu = true },
                 contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.MoreH, str(R.string.more_options), tint = cs.onSurface, modifier = Modifier.size(22.dp)) }
+            ) { Icon(LineIcons.MoreH, str(R.string.more_options), tint = ink, modifier = Modifier.size(22.dp)) }
             androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(18.dp), containerColor = cs.surfaceContainerHigh) {
                 if (blockerOff != null) androidx.compose.material3.DropdownMenuItem(
                     text = { Column {
@@ -783,22 +819,21 @@ private fun tagThumb(photo: androidx.compose.ui.graphics.ImageBitmap): String? =
  * Show my photo (concept E, small tag): scrolls softly to your photo and puts a small white "Your photo" tag with
  * your thumbnail in its corner. The page itself is left exactly as the site made it; the tag fades after 4 s.
  */
+@Suppress("UNUSED_PARAMETER")
 private fun scrollToPictureJs(i: Int, thumb: String?, label: String) = """(function(){try{
+  // Show my photo: scroll to the picture and draw an orange outline around it (nothing else on top of it).
   var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;
   im.scrollIntoView({behavior:'smooth',block:'center'});
   var old=document.getElementById('__traceTag');if(old)old.remove();
   setTimeout(function(){
     var r=im.getBoundingClientRect(),t=document.createElement('div');t.id='__traceTag';
-    t.style.cssText='position:absolute;z-index:2147483647;left:'+(r.left+scrollX+8)+'px;top:'+(r.top+scrollY+8)+'px;height:28px;padding:0 10px 0 3px;'+
-      'border-radius:999px;background:rgba(255,255,255,.96);color:#1a1a1a;display:flex;align-items:center;gap:6px;font:600 12px/1 system-ui,sans-serif;'+
-      'box-shadow:0 2px 10px rgba(0,0,0,.18);opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease;pointer-events:none';
-    var src=""" + org.json.JSONObject.quote(thumb ?: "") + """;
-    if(src){var p=document.createElement('img');p.src=src;p.style.cssText='width:22px;height:22px;border-radius:999px;object-fit:cover';t.appendChild(p);}
-    else t.style.paddingLeft='10px';
-    t.appendChild(document.createTextNode(""" + org.json.JSONObject.quote(label) + """));
+    var rad=getComputedStyle(im).borderRadius||'0px';
+    t.style.cssText='position:absolute;z-index:2147483647;left:'+(r.left+scrollX-4)+'px;top:'+(r.top+scrollY-4)+'px;width:'+(r.width+8)+'px;height:'+(r.height+8)+'px;'+
+      'box-sizing:border-box;border:3px solid #D97757;border-radius:calc('+rad+' + 4px);pointer-events:none;opacity:0;'+
+      'box-shadow:0 0 0 0 rgba(217,119,87,.55);transition:opacity .3s ease,box-shadow .7s ease';
     document.body.appendChild(t);
-    requestAnimationFrame(function(){t.style.opacity='1';t.style.transform='translateY(0)';});
-    setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},400);},4000);
+    requestAnimationFrame(function(){t.style.opacity='1';t.style.boxShadow='0 0 0 10px rgba(217,119,87,0)';});
+    setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},400);},5000);
   },550);
 }catch(e){}})()"""
 
@@ -876,3 +911,15 @@ private fun FullScreenVideo(view: android.view.View?) {
         }
     }
 }
+
+
+/** The site's colour: its theme colour if it sets one, else the colour at the top of the page, else the page's. "r,g,b". */
+private const val SITE_COLOR_JS = """(function(){try{
+  function rgb(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(parseFloat);if(p.length>3&&p[3]<0.9)return null;return p;}
+  var c=null,m=document.querySelector('meta[name="theme-color"]:not([media]),meta[name="theme-color"]');
+  if(m&&m.content&&document.body){var d=document.createElement('div');d.style.color=m.content;document.body.appendChild(d);c=rgb(getComputedStyle(d).color);d.remove();}
+  if(!c){var e=document.elementFromPoint(innerWidth/2,4);while(e&&!c){c=rgb(getComputedStyle(e).backgroundColor);e=e.parentElement;}}
+  if(!c&&document.body)c=rgb(getComputedStyle(document.body).backgroundColor);
+  if(!c)c=rgb(getComputedStyle(document.documentElement).backgroundColor)||[255,255,255];
+  return c.slice(0,3).map(Math.round).join(',');
+}catch(e){return '';}})()"""
