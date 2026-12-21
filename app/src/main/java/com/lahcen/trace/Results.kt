@@ -236,7 +236,7 @@ private fun ResultsContent(
         // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
         // the engines' thumbnails don't have, and engines crop their thumbnails too.
         val mineMid = withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
-        val mineBig = withContext(Dispatchers.Default) { runCatching { ImageHash.big(photo.bitmap) }.getOrNull() }
+        val minePrep = withContext(Dispatchers.Default) { runCatching { ImageMatch.prepare(photo.bitmap) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
         // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
         val todo = merged.take(64).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
@@ -249,33 +249,19 @@ private fun ResultsContent(
                         async {
                             val bmp = loadThumb(img, ua)?.asAndroidBitmap() ?: return@async
                             withContext(Dispatchers.Default) {
-                                val h = mineHash?.let { m -> runCatching { ImageHash.distance(m, ImageHash.of(bmp)) }.getOrNull() }
                                 val v = mineVec?.let { Similar.embed(ctx, bmp) }
                                 val cos = if (v != null && mineVec != null) Similar.cosine(mineVec, v) else null
                                 if (cos != null) likeness[img] = cos
-                                // The same picture: nearly equal fingerprint, or (engines crop and resize thumbnails,
-                                // which changes the fingerprint) the picture model is almost certain.
-                                val copyAt = Remote.config.text("copyMatch", "0.92").toFloatOrNull() ?: 0.92f
-                                // The finer fingerprint must agree too (bits of 256 that may differ; changeable OTA).
-                                val bigMax = Remote.config.text("copyBig", "56").toIntOrNull() ?: 56
-                                val big = if (mineBig != null) runCatching { ImageHash.distance(mineBig, ImageHash.big(bmp)) }.getOrNull() else null
-                                val shapeOk = big == null || big <= bigMax
-                                val theirMid = runCatching { ImageHash.of(middleOf(bmp)) }.getOrNull()
-                                val theirFull = runCatching { ImageHash.of(bmp) }.getOrNull()
-                                val mid = if (mineMid != null && theirMid != null) ImageHash.distance(mineMid, theirMid) else null
-                                // A slightly different crop (your screenshot has a border, or theirs is cut tighter):
-                                // compare your whole photo with the middle of theirs, and the middle of yours with all of theirs.
-                                val cross = listOfNotNull(
-                                    if (mineHash != null && theirMid != null) ImageHash.distance(mineHash, theirMid) else null,
-                                    if (mineMid != null && theirFull != null) ImageHash.distance(mineMid, theirFull) else null,
-                                ).minOrNull()
-                                val near = listOfNotNull(h, mid, cross).minOrNull()
-                                // Same picture: the small fingerprint or the picture model says so, AND the finer
-                                // fingerprint of the subject agrees (so a similar product on white doesn't pass).
-                                val nearOk = near != null && near <= ImageHash.SAME
-                                val looseOk = near != null && near <= ImageHash.SAME + 6 && cos != null && cos >= copyAt - 0.04f
-                                val modelOk = cos != null && cos >= copyAt
-                                if ((nearOk || looseOk || modelOk) && shapeOk) copies += img
+                                // The same picture, even resized, re-coloured, blurred, cropped, moved or mirrored
+                                // (ImageMatch finds where one sits inside the other). The picture model only vetoes
+                                // when it says the two are clearly unrelated.
+                                val coarseMax = Remote.config.text("copyCoarse", "0.16").toFloatOrNull() ?: 0.16f
+                                val fineMax = Remote.config.text("copyFine", "0.30").toFloatOrNull() ?: 0.30f
+                                val veto = Remote.config.text("copyVeto", "0.5").toFloatOrNull() ?: 0.5f
+                                // Clearly unrelated by the picture model: skip the (slower) exact check.
+                                val m = if (minePrep != null && (cos == null || cos >= veto)) runCatching { ImageMatch.compare(minePrep, ImageMatch.prepare(bmp)) }.getOrNull() else null
+                                val same = m != null && ImageMatch.same(m, coarseMax, fineMax)
+                                if (same) copies += img
                             }
                         }
                     }.forEach { it.await() }
