@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.shape.CircleShape
+
+import androidx.compose.ui.graphics.drawscope.rotate
+
 import androidx.compose.material3.MaterialTheme
 
 import androidx.compose.ui.graphics.toArgb
@@ -489,8 +493,8 @@ fun EmptyState(title: String, body: String, icon: ImageVector, modifier: Modifie
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        Icon(icon, null, tint = Muted.copy(alpha = 0.8f), modifier = Modifier.size(30.dp))
-        Spacer(Modifier.height(14.dp))
+        Doodle(icon)
+        Spacer(Modifier.height(18.dp))
         Text(title, color = Ink, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         Text(body, color = Muted, fontSize = TextSize.Subhead, lineHeight = 20.sp, textAlign = TextAlign.Center)
@@ -519,4 +523,50 @@ private fun SwipeToDelete(modifier: Modifier, onDelete: () -> Unit, content: @Co
             ) { Icon(LineIcons.Trash, str(R.string.delete), tint = androidx.compose.ui.graphics.Color.White) }
         },
     ) { Box(Modifier.background(Bg)) { content() } }
+}
+
+
+/**
+ * The small drawing on empty and error screens, in Trace's style: a tilted photo card (a hill and a sun drawn
+ * in thin lines) on a soft round backdrop, two little sparkles, and the screen's own icon in an orange badge.
+ */
+@Composable
+fun Doodle(icon: ImageVector, modifier: Modifier = Modifier) {
+    val ink = Muted.copy(alpha = 0.9f)
+    val back = ClaudeFill
+    val coral = androidx.compose.ui.graphics.Color(0xFFD97757)
+    val wiggle = androidx.compose.animation.core.rememberInfiniteTransition(label = "doodle")
+    val t by wiggle.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        androidx.compose.animation.core.RepeatMode.Reverse), label = "t")
+    Box(modifier.size(132.dp, 112.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val w = size.width; val h = size.height; val sw = 1.6.dp.toPx()
+            val line = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            drawCircle(back, radius = h * 0.46f, center = androidx.compose.ui.geometry.Offset(w / 2, h / 2))
+            // The photo card, gently rocking.
+            rotate(-8f + 3f * t, pivot = androidx.compose.ui.geometry.Offset(w / 2, h / 2)) {
+                val cw = w * 0.42f; val ch = h * 0.5f; val l = w / 2 - cw / 2; val tp = h / 2 - ch / 2
+                drawRoundRect(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.geometry.Offset(l, tp), androidx.compose.ui.geometry.Size(cw, ch))
+                drawRoundRect(ink, androidx.compose.ui.geometry.Offset(l, tp), androidx.compose.ui.geometry.Size(cw, ch), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()), style = line)
+                val hill = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(l + cw * 0.1f, tp + ch * 0.82f); lineTo(l + cw * 0.4f, tp + ch * 0.5f); lineTo(l + cw * 0.58f, tp + ch * 0.68f)
+                    lineTo(l + cw * 0.72f, tp + ch * 0.56f); lineTo(l + cw * 0.9f, tp + ch * 0.82f)
+                }
+                drawPath(hill, ink, style = line)
+                drawCircle(ink, radius = cw * 0.08f, center = androidx.compose.ui.geometry.Offset(l + cw * 0.72f, tp + ch * 0.27f), style = line)
+            }
+            // Sparkles.
+            fun spark(x: Float, y: Float, r: Float) {
+                drawLine(ink, androidx.compose.ui.geometry.Offset(x - r, y), androidx.compose.ui.geometry.Offset(x + r, y), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(ink, androidx.compose.ui.geometry.Offset(x, y - r), androidx.compose.ui.geometry.Offset(x, y + r), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            spark(w * 0.2f, h * 0.24f, 5.dp.toPx() * (0.8f + 0.3f * t))
+            spark(w * 0.82f, h * 0.2f, 3.5.dp.toPx() * (1.1f - 0.3f * t))
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 10.dp).size(34.dp).clip(CircleShape).background(coral),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp)) }
+    }
 }

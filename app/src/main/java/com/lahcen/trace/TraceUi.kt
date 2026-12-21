@@ -1,5 +1,11 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+
+import androidx.compose.ui.input.pointer.pointerInput
+
+import androidx.compose.ui.composed
+
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -279,7 +285,7 @@ fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled:
     val bg = when { !enabled -> ButtonDim; primary -> cs.onSurface; else -> ButtonGrey }
     val fg = when { !enabled -> cs.onSurfaceVariant.copy(alpha = 0.7f); primary -> cs.surface; else -> cs.onSurface }
     Row(
-        modifier.heightIn(min = 52.dp).clip(CircleShape).background(bg).clickable(enabled = enabled, onClickLabel = text, onClick = onClick).padding(horizontal = 20.dp),
+        modifier.springPress().heightIn(min = 52.dp).clip(CircleShape).background(bg).clickable(enabled = enabled, onClickLabel = text, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)) }
@@ -292,7 +298,7 @@ fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled:
 fun ClaudeChip(selected: Boolean, onClick: () -> Unit, label: String, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     Box(
-        modifier.minimumInteractiveComponentSize().height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
+        modifier.minimumInteractiveComponentSize().springPress().height(40.dp).clip(CircleShape).background(if (selected) cs.onSurface else ButtonDim).clickable(onClickLabel = label, onClick = withTap(onClick)).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (selected) cs.surface else cs.onSurface, fontSize = TextSize.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }
@@ -312,7 +318,7 @@ fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modif
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     Box(
-        modifier.size(size).clip(CircleShape).background(ClaudeFill).clickable(onClickLabel = label) { haptics.tap(); onClick() },
+        modifier.springPress(0.9f).size(size).clip(CircleShape).background(ClaudeFill).clickable(onClickLabel = label) { haptics.tap(); onClick() },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = tint ?: cs.onSurface, modifier = Modifier.size(20.dp)) }
 }
@@ -516,5 +522,27 @@ fun SheetHeader(title: String, onClose: () -> Unit) {
             title, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             maxLines = 1, modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center).padding(horizontal = 52.dp),
         )
+    }
+}
+
+
+/**
+ * Press feedback like a native premium app: the thing shrinks a little under your finger and springs back.
+ * Doesn't take the touch, so the click still works as usual.
+ */
+fun Modifier.springPress(scale: Float = 0.96f): Modifier = composed {
+    var down by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val k by androidx.compose.animation.core.animateFloatAsState(
+        if (down) scale else 1f,
+        if (down) androidx.compose.animation.core.spring(stiffness = 1400f) else androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 700f),
+        label = "press",
+    )
+    this.graphicsLayer { scaleX = k; scaleY = k }.pointerInput(Unit) {
+        androidx.compose.foundation.gestures.awaitEachGesture {
+            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+            down = true
+            waitForUpOrCancellation()
+            down = false
+        }
     }
 }

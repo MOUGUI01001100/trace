@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.lahcen.trace
+
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -853,11 +857,23 @@ private fun ResultsContent(
             val title = overview?.first?.takeIf { t -> t.isNotBlank() && BORING_NAMES.none { it.equals(t, true) } }
                 ?: label?.takeIf { l -> BORING_NAMES.none { it.equals(l, ignoreCase = true) } && !l.equals("Screenshot", true) && !l.equals("Photo", true) }
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                // Pull down at the top of "All" to search every engine again (like refreshing a feed).
+                var again by remember(query) { mutableStateOf(false) }
+                LaunchedEffect(again) { if (again) { delay(900); again = false } }
+                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                    isRefreshing = again,
+                    onRefresh = {
+                        haptics.tick(); again = true
+                        frozen = null; ranked = null
+                        engines.forEach { native.remove(it); restart(it) }
+                    },
+                ) {
                 MergedResultsView(
                     list, reading, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size,
                     ordering = frozen == null && !ready && merged.isNotEmpty(),
                     headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
                 ) { item -> if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) openItem = item }
+                }
             }
             BackHandler { if (realPages) onClose() else showAll = false }
         }
@@ -878,17 +894,21 @@ private fun ResultsContent(
     LaunchedEffect(query) {
         if (flown) return@LaunchedEffect
         withTimeoutOrNull(400) { while (thumbBounds == null) delay(16) } // wait for the pill to be placed
-        fly.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+        // A spring, like a native shared-element move: quick start, soft landing.
+        fly.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 260f))
         flown = true
     }
     if (!flown) (query as? Query.Photo)?.let { p ->
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        var boxAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxAt = it.positionInWindow() }) {
             val d = androidx.compose.ui.platform.LocalDensity.current
             val boxW = constraints.maxWidth.toFloat(); val boxH = constraints.maxHeight.toFloat()
             val ratio = p.preview.width.toFloat() / p.preview.height.coerceAtLeast(1)
-            var sw = boxW * 0.82f; var sh = sw / ratio
-            if (sh > boxH * 0.6f) { sh = boxH * 0.6f; sw = sh * ratio }
-            val startL = (boxW - sw) / 2; val startT = (boxH - sh) / 2
+            // Start exactly where the photo was on the photo screen (else from the middle of the screen).
+            val from = PhotoFlight.from?.takeIf { it.width > 10f && it.height > 10f }
+            var sw = from?.width ?: (boxW * 0.82f); var sh = from?.height ?: (sw / ratio)
+            if (from == null && sh > boxH * 0.6f) { sh = boxH * 0.6f; sw = sh * ratio }
+            val startL = from?.let { it.left - boxAt.x } ?: ((boxW - sw) / 2); val startT = from?.let { it.top - boxAt.y } ?: ((boxH - sh) / 2)
             val end = thumbBounds ?: with(d) { androidx.compose.ui.geometry.Rect(boxW / 2 - 14.dp.toPx(), 60.dp.toPx(), boxW / 2 + 14.dp.toPx(), 88.dp.toPx()) }
             val t = fly.value
             fun mix(a: Float, b: Float) = a + (b - a) * t

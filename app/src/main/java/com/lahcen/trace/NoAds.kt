@@ -81,7 +81,7 @@ fun NoAdsButton() {
     val bg by animateColorAsState(if (active) Coral.copy(alpha = 0.16f) else ClaudeFill, tween(260), label = "noAdsBg")
     val ink = if (active) (if (Palette.dark) Color(0xFFF0A88E) else CoralDeep) else cs.onSurface
     Box(
-        Modifier.padding(end = 8.dp).height(40.dp).width(width).clip(CircleShape).background(bg)
+        Modifier.padding(end = 8.dp).springPress(0.92f).height(40.dp).width(width).clip(CircleShape).background(bg)
             .then(if (active) Modifier.border(1.dp, Coral.copy(alpha = 0.45f), CircleShape) else Modifier)
             .clickable(onClickLabel = str(R.string.no_ads_24h)) {
                 haptics.tap(); open = true

@@ -113,7 +113,7 @@ private fun DockRow(e: MenuEntry) {
 private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 50.dp, rotate: Float = 0f) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(size).clip(CircleShape).background(Cards.button).clickable(onClickLabel = label, onClick = onClick),
+        Modifier.springPress(0.9f).size(size).clip(CircleShape).background(Cards.button).clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = cs.onSurface, modifier = Modifier.size(size * 0.42f).graphicsLayer { rotationZ = rotate }) }
 }
@@ -122,7 +122,7 @@ private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, 
 private fun WhitePill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 56.dp) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.height(height).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 22.dp),
+        modifier.springPress().height(height).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(LineIcons.Photo, null, tint = cs.surface, modifier = Modifier.size(21.dp))
