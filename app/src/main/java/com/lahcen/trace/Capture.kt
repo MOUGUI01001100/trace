@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.IntSize
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -169,7 +168,7 @@ fun CameraScreen(
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
-        if (!ok) Toast.makeText(ctx, str(R.string.camera_permission_is_needed_for_the), Toast.LENGTH_SHORT).show()
+        if (!ok) Notice.show(str(R.string.camera_permission_is_needed_for_the))
     }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
 
@@ -216,7 +215,7 @@ fun CameraScreen(
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
             }.onFailure {
-                Toast.makeText(ctx, str(R.string.couldn_t_start_the_camera), Toast.LENGTH_SHORT).show()
+                Notice.show(str(R.string.couldn_t_start_the_camera))
             }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose { runCatching { future.get().unbindAll() } }
@@ -250,7 +249,7 @@ fun CameraScreen(
                 override fun onError(exception: ImageCaptureException) {
                     busy = false
                     haptics.reject()
-                    Toast.makeText(ctx, str(R.string.capture_failed), Toast.LENGTH_SHORT).show()
+                    Notice.show(str(R.string.capture_failed))
                 }
             },
         )

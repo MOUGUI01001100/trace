@@ -112,7 +112,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             val ok = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openOutputStream(uri)?.use { Store.exportZip(it) } != null }.getOrDefault(false)
             }
-            Toast.makeText(ctx, str(if (ok) R.string.export_done else R.string.export_failed), Toast.LENGTH_SHORT).show()
+            Notice.show(str(if (ok) R.string.export_done else R.string.export_failed))
         }
     }
     // Floating bubble: screen sharing permission (asked each time the bubble is turned on), then start it.
@@ -141,7 +141,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
             val n = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { ctx.contentResolver.openInputStream(uri)?.use { Store.importZip(it) } ?: -1 }.getOrDefault(-1)
             }
-            Toast.makeText(ctx, if (n < 0) str(R.string.import_failed) else plural(R.plurals.import_done, n), Toast.LENGTH_SHORT).show()
+            Notice.show(if (n < 0) str(R.string.import_failed) else plural(R.plurals.import_done, n))
             used = withContext(kotlinx.coroutines.Dispatchers.IO) { Store.storageBytes() }
         }
     }
@@ -278,7 +278,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                     SettingsPage.PRIVACY -> {
                         Group {
                             SwitchRow(str(R.string.app_lock), str(R.string.protect_your_searches_by_requiring_device), appLock) { on ->
-                                if (on && !canLock(ctx)) Toast.makeText(ctx, str(R.string.set_up_a_screen_lock_on), Toast.LENGTH_SHORT).show()
+                                if (on && !canLock(ctx)) Notice.show(str(R.string.set_up_a_screen_lock_on))
                                 else { appLock = on; prefs.appLock = on; (ctx as? android.app.Activity)?.setRecentsScreenshotEnabled(!on) }
                             }
                             SwitchRow(str(R.string.incognito), str(if (IncognitoWeb.supported) R.string.incognito_private_desc else R.string.searches_aren_t_kept_in_history), Store.incognito) { on -> prefs.incognito = on }
@@ -306,7 +306,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             confirm = str(R.string.clear), destructive = true,
                             onConfirm = {
                                 confirmClear = false
-                                clearEngineData(ctx) { Toast.makeText(ctx, str(R.string.engine_data_cleared), Toast.LENGTH_SHORT).show() }
+                                clearEngineData(ctx) { Notice.show(str(R.string.engine_data_cleared)) }
                             },
                         )
                         Gap()
@@ -343,7 +343,7 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             // Optional: one short video, then no ads for a day.
                             if (Flags.ads && Flags.adsRewarded && !Ads.adFree(ctx)) NavRow(null, str(R.string.no_ads_24h), str(R.string.no_ads_24h_sub)) {
                                 (ctx as? android.app.Activity)?.let { act ->
-                                    Ads.watchForAdFree(act) { ok -> Toast.makeText(ctx, str(if (ok) R.string.ads_thanks else R.string.ads_unavailable), Toast.LENGTH_SHORT).show() }
+                                    Ads.watchForAdFree(act) { ok -> Notice.show(str(if (ok) R.string.ads_thanks else R.string.ads_unavailable)) }
                                 }
                             }
                             NavRow(null, str(R.string.show_welcome_screens_again), null) { prefs.onboarded = false; onShowWelcome() }
@@ -379,7 +379,7 @@ private fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector?, title
         if (icon != null) { Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)) }
         Text(title, color = cs.onSurface, fontSize = TextSize.Headline, modifier = Modifier.weight(1f))
         if (value != null) Text(value, color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, maxLines = 1)
-        if (chevron && value == null) Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        // Like Claude's settings: no › arrows, only a value on the right where there is one.
     }
 }
 

@@ -121,13 +121,28 @@ fun HistoryMenu(item: HistoryItem, expanded: Boolean, onDismiss: () -> Unit, onD
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var pickEngine by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val nav = LocalAppNav.current
     ClaudeMenu(expanded, onDismiss, listOf(
         MenuEntry(str(R.string.search_again), LineIcons.Refresh) { nav.openHistory(item, null) },
         MenuEntry(str(R.string.search_on), LineIcons.Search) { pickEngine = true },
         MenuEntry(str(R.string.share), LineIcons.Share) { shareHistory(ctx, item) },
+        MenuEntry(str(R.string.rename), LineIcons.Edit) { renaming = true },
         MenuEntry(str(R.string.delete), LineIcons.Trash, destructive = true) { onDelete(item) },
     ))
+    // Rename: your own name for this search (kept even when Google later finds one).
+    if (renaming) {
+        var name by remember { mutableStateOf(itemTitle(item)) }
+        ClaudeDialog(
+            onDismiss = { renaming = false }, title = str(R.string.rename), confirm = str(R.string.rename),
+            onConfirm = { Store.renameByYou(item.id, name); renaming = false },
+            dismiss = str(R.string.cancel), onDismissClick = { renaming = false }, message = null, destructive = false, confirmEnabled = name.isNotBlank(),
+            content = {
+                ClaudeField(name, { name = it }, str(R.string.name), Modifier, null,
+                    androidx.compose.foundation.text.KeyboardOptions.Default, androidx.compose.foundation.text.KeyboardActions.Default, null)
+            },
+        )
+    }
     ClaudeMenu(pickEngine, { pickEngine = false }, prefs.visibleEngines().map { e ->
         MenuEntry(e.title) { nav.openHistory(item, e) }
     })

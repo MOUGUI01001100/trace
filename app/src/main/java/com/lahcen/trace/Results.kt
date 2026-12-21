@@ -38,7 +38,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -357,6 +356,16 @@ private fun ResultsContent(
     // Better history names: once Google has answered, use its guess ("Nike Air Max 90") instead of the
     // phone's rough label ("Shoe").
     var named by remember(query) { mutableStateOf(false) }
+    // Whether Google gave this search a name; if not, the results' titles do (not the phone's own guess, like "Chair").
+    var googleNamed by remember(query) { mutableStateOf(false) }
+    LaunchedEffect(query, ranked != null) {
+        if (query !is Query.Photo) return@LaunchedEffect
+        delay(7000)
+        if (googleNamed) return@LaunchedEffect
+        val titles = ranked?.first?.map { it.item.title }?.filter { it.isNotBlank() } ?: return@LaunchedEffect
+        val name = nameFromTitles(titles) ?: return@LaunchedEffect
+        Store.idOf(query)?.let { if (!Store.renamedByYou(it)) Store.setLabel(it, name) }
+    }
     fun nameFromGoogle() {
         if (named || query !is Query.Photo) return
         val id = Store.idOf(query) ?: return
@@ -366,7 +375,7 @@ private fun ResultsContent(
             delay(1200)
             wv.evaluateJavascript(NAME_JS) { raw ->
                 val name = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()?.trim()?.lines()?.firstOrNull()?.trim()
-                if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) Store.setLabel(id, name)
+                if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) { Store.setLabel(id, name); googleNamed = true }
             }
         }
     }
@@ -389,7 +398,7 @@ private fun ResultsContent(
                     val t = o.optString("title").trim().trim('"', '“', '”', '«', '»', '\'').trim()
                     overview = t to text
                     // A better name in Recent and History than the phone's guess ("Sky", "Product").
-                    if (t.length in 2..48 && BORING_NAMES.none { t.equals(it, true) }) Store.idOf(query)?.let { Store.setLabel(it, t) }
+                    if (t.length in 2..48 && BORING_NAMES.none { t.equals(it, true) }) Store.idOf(query)?.let { Store.setLabel(it, t); googleNamed = true }
                     return@launch
                 }
             }
@@ -467,7 +476,7 @@ private fun ResultsContent(
 
     fun withPage(action: (String) -> Unit) {
         val url = currentUrl(views[engine])
-        if (url == null) Toast.makeText(ctx, str(R.string.wait_for_the_results_to_load), Toast.LENGTH_SHORT).show()
+        if (url == null) Notice.show(str(R.string.wait_for_the_results_to_load))
         else action(url)
     }
 
@@ -537,7 +546,7 @@ private fun ResultsContent(
         if (Engine.YANDEX in engines) switchSection(Engine.YANDEX, 2)
         val g = engines.indexOf(Engine.GOOGLE)
         if (g >= 0) { switchSection(Engine.GOOGLE, 1); if (realPages) showAll = false; uiScope.launch { pager.animateScrollToPage(g) } }
-        Toast.makeText(ctx, str(R.string.exact_copies_the_biggest_and_oldest), Toast.LENGTH_LONG).show()
+        Notice.show(str(R.string.exact_copies_the_biggest_and_oldest), long = true)
     }
     fun menuEntries(): List<MenuEntry> = buildList {
                 // Google Lens and Yandex results only exist inside Trace (the photo was uploaded here), so their
@@ -560,7 +569,7 @@ private fun ResultsContent(
                                 }
                             }.getOrNull()
                             if (link != null) action(link)
-                            else Toast.makeText(ctx, str(R.string.couldn_t_make_a_link_for), Toast.LENGTH_SHORT).show()
+                            else Notice.show(str(R.string.couldn_t_make_a_link_for))
                         }
                     }
                     add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
@@ -907,7 +916,7 @@ private fun ResultsContent(
             ClaudeButton(str(R.string.try_again), {
                 haptics.tap()
                 if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
-                else Toast.makeText(ctx, str(R.string.still_offline), Toast.LENGTH_SHORT).show()
+                else Notice.show(str(R.string.still_offline))
             }, Modifier.weight(1f), true, LineIcons.Refresh, true)
         }
     }
@@ -946,7 +955,7 @@ private fun ResultsContent(
                         photo = query as? Query.Photo,
                     )
                     haptics.success()
-                    Toast.makeText(ctx, str(R.string.saved), Toast.LENGTH_SHORT).show()
+                    Notice.show(str(R.string.saved))
                 }
                 saveDialog = false
             },

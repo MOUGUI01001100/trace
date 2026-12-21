@@ -39,7 +39,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -296,4 +295,30 @@ internal suspend fun waitUntilQuiet(wv: WebView, maxMs: Long) {
         if (q >= 450) return
         delay(minOf(250L, maxOf(0L, maxMs - (System.currentTimeMillis() - start))))
     }
+}
+
+
+/**
+ * A name for a search from its results' titles, when Google gives none: the two-word phrase most pages share
+ * ("Charcoal Grill" from "Char-Griller Super Pro Charcoal Grill", "33 Best Charcoal Grills"…). Needs 3+ pages.
+ */
+internal fun nameFromTitles(titles: List<String>): String? {
+    val stop = setOf("the", "and", "with", "for", "from", "buy", "online", "best", "sale", "price", "prices", "new", "shop", "your",
+        "free", "shipping", "black", "white", "size", "inch", "pack", "set", "item", "items", "amazon", "ebay", "walmart", "review",
+        "reviews", "guide", "how", "what", "this", "that", "are", "you", "top", "our", "all", "les", "des", "pour", "avec", "une", "the",
+        "image", "images", "photo", "photos", "picture", "stock", "png", "jpg", "vector", "free", "download", "wallpaper", "com", "www")
+    fun norm(w: String) = w.lowercase().let { if (it.length > 4 && it.endsWith("s") && !it.endsWith("ss")) it.dropLast(1) else it }
+    val counts = HashMap<String, Int>(); val shown = HashMap<String, String>()
+    titles.take(30).forEach { t ->
+        val words = Regex("[\\p{L}][\\p{L}'-]+").findAll(t).map { it.value.trim('-', '\'') }.filter { it.length >= 3 }.toList()
+        val seen = HashSet<String>()
+        for (i in 0 until words.size - 1) {
+            val a = norm(words[i]); val b = norm(words[i + 1])
+            if (a in stop || b in stop || a == b) continue
+            val key = "$a $b"
+            if (seen.add(key)) { counts[key] = (counts[key] ?: 0) + 1; shown.putIfAbsent(key, "${words[i]} ${words[i + 1]}") }
+        }
+    }
+    val best = counts.entries.filter { it.value >= 3 }.maxWithOrNull(compareBy({ it.value }, { it.key.length })) ?: return null
+    return best.key.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase() } }
 }

@@ -716,7 +716,7 @@ private fun copyLink(ctx: Context, url: String) {
     runCatching {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText("link", url))
-        android.widget.Toast.makeText(ctx, str(R.string.link_copied), android.widget.Toast.LENGTH_SHORT).show()
+        Notice.show(str(R.string.link_copied))
     }
 }
 

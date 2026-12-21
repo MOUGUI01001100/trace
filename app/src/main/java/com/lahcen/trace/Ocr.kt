@@ -9,7 +9,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,7 +120,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
 private fun copyText(ctx: Context, text: String) {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
     cm.setPrimaryClip(ClipData.newPlainText(str(R.string.text_from_photo), text))
-    Toast.makeText(ctx, str(R.string.copied), Toast.LENGTH_SHORT).show()
+    Notice.show(str(R.string.copied))
 }
 
 private fun shareText(ctx: Context, text: String) {

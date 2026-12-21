@@ -71,6 +71,8 @@ object LineIcons {
     val ChevronLeft by lazy { line("chev_l", "M14.5 6l-6 6 6 6") }
     val ChevronUp by lazy { line("chev_u", "M6 14.5l6-6 6 6") }
     val ChevronDown by lazy { line("chev_d", "M6 9.5l6 6 6-6") }
+    /** Rename: a pencil. */
+    val Edit by lazy { line("edit", "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16z", "M13.5 6.5l4 4") }
     /** No ads: a small "AD" tag with a slash through it. */
     val NoAds by lazy { line("noads", "M6.5 6.5h11a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3z", "M7.6 14.6l1.6-5.2 1.6 5.2", "M8.1 13.1h2.2", "M13.3 9.4v5.2h1.3a2.6 2.6 0 0 0 0-5.2z", "M4 4l16 16") }
     val Play by lazy { line("play", "M8 5.5v13l10.5-6.5z") }

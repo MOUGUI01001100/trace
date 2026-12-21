@@ -156,7 +156,21 @@ object Store {
     fun unnamedPhotos(): List<HistoryItem> = history.filter { it.photoPath != null && it.label == null }.take(40)
 
     /** Give a photo search its on-device name. */
-    fun setLabel(id: String, label: String) {
+    /** Searches you renamed yourself: Google's or the titles' name never replaces yours. */
+    private val renamed: MutableSet<String> by lazy {
+        runCatching { File(dir, "renamed.txt").readLines().filter { it.isNotBlank() }.toMutableSet() }.getOrDefault(mutableSetOf())
+    }
+    fun renamedByYou(id: String): Boolean = runCatching { id in renamed }.getOrDefault(false)
+
+    fun renameByYou(id: String, label: String) {
+        val l = label.trim().take(60); if (l.isEmpty()) return
+        setLabel(id, l, force = true)
+        renamed += id
+        runCatching { File(dir, "renamed.txt").writeText(renamed.joinToString("\n")) }
+    }
+
+    fun setLabel(id: String, label: String, force: Boolean = false) {
+        if (!force && renamedByYou(id)) return
         val i = history.indexOfFirst { it.id == id }
         if (i < 0) return
         val h = history[i]

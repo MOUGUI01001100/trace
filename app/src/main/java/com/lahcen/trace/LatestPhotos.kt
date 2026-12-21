@@ -121,7 +121,7 @@ fun NewSearchSheet(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit, onEditPhoto: (
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = cs.surfaceContainer) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text(str(R.string.new_search), color = cs.onSurface, fontFamily = ComposerSerif, fontSize = 24.sp, modifier = Modifier.padding(horizontal = 20.dp))
+            SheetHeader(str(R.string.new_search), onDismiss)
             val strip = remember { showLatestStrip(ctx) }
             if (strip) {
                 Text(str(R.string.tap_a_photo_to_search_it), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp))
