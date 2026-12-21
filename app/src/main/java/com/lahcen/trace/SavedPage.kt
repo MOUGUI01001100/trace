@@ -473,8 +473,12 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
   function label(b){return ((b.innerText||b.value||b.getAttribute('aria-label')||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').replace(/\s+/g,' ').trim();}
   function seen(b){return b.offsetParent!==null||(b.getClientRects&&b.getClientRects().length>0);}
   // Places to look: the page, open shadow DOM (Usercentrics…) and frames of the same site.
+  var shadowCache=null,shadowAt=0;
   function roots(){var r=[document];
-    var all=document.getElementsByTagName('*');for(var i=0;i<all.length&&i<6000;i++)if(all[i].shadowRoot)r.push(all[i].shadowRoot);
+    // Shadow DOM hosts are looked up at most every 2 s (walking every element is the slow part).
+    if(!shadowCache||Date.now()-shadowAt>2000){shadowCache=[];shadowAt=Date.now();
+      var all=document.getElementsByTagName('*');for(var i=0;i<all.length&&i<4000;i++)if(all[i].shadowRoot)shadowCache.push(all[i].shadowRoot);}
+    r=r.concat(shadowCache);
     [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{if(f.contentDocument)r.push(f.contentDocument);}catch(e){}});
     return r;}
   function up(e){return e.parentElement||(e.parentNode&&e.parentNode.host)||null;}
@@ -484,9 +488,8 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
       var st=getComputedStyle(e),floaty=st.position==='fixed'||st.position==='sticky'||(e.matches&&e.matches(box));
       if(floaty&&COOKIE.test((e.innerText||'').slice(0,2000)))return true;}
     return false;}
-  function press(sel,re){
+  function press(sel,re,R){
     if(clicks>=3)return false;
-    var R=roots();
     for(var i=0;i<R.length;i++){var k=R[i].querySelectorAll(sel);for(var j=0;j<k.length;j++)if(seen(k[j])){k[j].click();clicks++;return true;}}
     for(var i2=0;i2<R.length;i2++){var bs=R[i2].querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]');
       for(var j2=0;j2<bs.length;j2++){var b=bs[j2],t=label(b);
@@ -494,20 +497,25 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
     return false;
   }
   // Last resort (after a few seconds): a banner nothing could answer is hidden. Hidden means no consent given.
-  function hideBanners(){var R=roots(),vw=innerWidth;
+  function hideBanners(R){var vw=innerWidth;
     R.forEach(function(r){[].slice.call(r.querySelectorAll('div,section,aside,dialog,form,footer,[role=dialog]')).forEach(function(e){
       if(!seen(e))return;var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky'&&e.getAttribute('role')!=='dialog'&&e.getAttribute('aria-modal')!=='true')return;
       var rc=e.getBoundingClientRect();if(rc.width<vw*0.4||rc.height<30)return;
       var t=(e.innerText||'');if(t.length>3000||!COOKIE.test(t.slice(0,1500))||!e.querySelector('button,a,[role=button]'))return;
       e.style.setProperty('display','none','important');});});
   }
+  // Light on the page: the places to look are found once per pass, the work stops once the banner is answered
+  // (one more pass for two-step banners), and hiding is tried only twice.
+  var cdone=false,after=0;
   function cookies(n){
-    if(mode==='leave')return;
-    if(!(mode==='refuse'&&press(knownReject,REJ))){
+    if(mode==='leave'||cdone)return;
+    var R=roots(),hit=false;
+    if(!(mode==='refuse'&&(hit=press(knownReject,REJ,R)))){
       // Refuse first when there is a way; accept only when it is the only way to close the banner.
-      if(mode!=='refuse'||n>=3)press(known,ACC);
+      if(mode!=='refuse'||n>=3)hit=press(known,ACC,R);
     }
-    if(n>=7)hideBanners();
+    if(hit)after=1;else if(after>0&&++after>2)cdone=true;
+    if(!hit&&(n===5||n===7))hideBanners(R);
   }
   // "Open in the app" walls on any site (Instagram, TikTok, Reddit, Pinterest, Quora, news sites…): a floating
   // sheet, bar or dialog asking you to install or open the app. Trace presses its own "Not now" / "Continue in
@@ -557,9 +565,10 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
       e.style.setProperty('touch-action','auto','important');
     });
   }
-  run();var n=0,id=setInterval(function(){run();if(++n>=20)clearInterval(id);},450);
+  // A few passes spread over ~9 s (not every 450 ms), so the page itself loads and scrolls at full speed.
+  run();[400,900,1600,2500,4000,6000,9000].forEach(function(t){setTimeout(run,t);});
   // Walls that show up later (after a few seconds, or on scrolling) are caught too, for 30 s.
-  var last=0;try{new MutationObserver(function(){var now=Date.now();if(now-last<700||now-window.__traceT0>30000)return;last=now;if(!inFrame&&document.body)appWalls();cookies(9);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();}catch(e){}
+  var last=0;try{new MutationObserver(function(){var now=Date.now();if(now-last<1500||now-window.__traceT0>30000)return;last=now;if(!inFrame&&document.body)appWalls();cookies(-1);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();}catch(e){}
 }catch(e){}})()"""
 
 /** Glass-like surface for the floating controls over a website. */
