@@ -142,6 +142,7 @@ private fun SavedPageContent(
                     probe.webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                             val to = r.url.host
+                            if (AppHandoff.handle(v.context, r.url, view.url, isUserGesture)) { v.post { runCatching { v.destroy() } }; return true }
                             // A link you tapped that opens a "new tab" (very common for links to other sites) opens here;
                             // pop-ups the page opened by itself, or to ad servers, are dropped.
                             if (isUserGesture && to != null && !AdBlock.blocks(to) && !FilterLists.blocks(to, AdBlock.siteKey(to) != AdBlock.siteKey(from))) view.loadUrl(r.url.toString())
@@ -161,6 +162,7 @@ private fun SavedPageContent(
                     if (newProgress >= 50) view.url?.takeIf { !isEngineResultsUrl(it) }?.let { view.evaluateJavascript(unlockPageJs(cookieMode), null) }
                 }
             }
+            val lastTap = longArrayOf(0L)
             webViewClient = object : WebViewClient() {
                 // Ad blocker for opened sites: ad and tracking servers get an empty answer (counted for the top bar).
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
@@ -170,7 +172,13 @@ private fun SavedPageContent(
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val scheme = request.url.scheme
-                    // Other apps' links (intent:, market:…) never open by themselves from a website.
+                    // "Open in app" (X, Instagram…): the app on this page if installed, else the real Play Store app.
+                    // Other apps' links never open by themselves: only after your tap.
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (request.hasGesture()) lastTap[0] = now
+                    // A redirect right after your tap (t.co → app link) still counts as your tap; an ad's own redirect doesn't.
+                    val tapped = request.hasGesture() || (request.isRedirect && now - lastTap[0] < 4_000)
+                    if (AppHandoff.handle(view.context, request.url, view.url, tapped)) return true
                     if (scheme != "http" && scheme != "https") return true
                     if (!blockAds || !request.isForMainFrame || pageSite.get() in AdBlock.paused) return false
                     // Redirect ads: the page sends you to an ad server, or to another site by itself (no tap of yours).
