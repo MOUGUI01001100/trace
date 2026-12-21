@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.graphics.graphicsLayer
@@ -364,8 +368,8 @@ private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit):
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // As soon as the finger lands (before the tap ends), open the connection to the result's site.
     return this.springPress(0.97f).pointerInput(item.href) {
-        androidx.compose.foundation.gestures.awaitEachGesture {
-            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
             Warmup.preconnectUrl(ctx, item.href)
         }
     }.combinedClickable(

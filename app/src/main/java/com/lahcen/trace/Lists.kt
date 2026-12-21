@@ -1,5 +1,7 @@
 package com.lahcen.trace
 
+import androidx.compose.animation.core.animateFloat
+
 import androidx.compose.foundation.shape.CircleShape
 
 import androidx.compose.ui.graphics.drawscope.rotate

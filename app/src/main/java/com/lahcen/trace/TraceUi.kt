@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 
 import androidx.compose.ui.input.pointer.pointerInput
@@ -538,8 +542,8 @@ fun Modifier.springPress(scale: Float = 0.96f): Modifier = composed {
         label = "press",
     )
     this.graphicsLayer { scaleX = k; scaleY = k }.pointerInput(Unit) {
-        androidx.compose.foundation.gestures.awaitEachGesture {
-            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
             down = true
             waitForUpOrCancellation()
             down = false
