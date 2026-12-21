@@ -865,7 +865,7 @@ private fun ResultsContent(
                     headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
                 ) { item ->
                     if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) {
-                        openStack = list.map { it.item.img }.filter { it != item.img }.take(3) to list.size
+                        openStack = list.map { it.item.img }.filter { it != item.img }.take(4) to list.size
                         openItem = item
                     }
                 }

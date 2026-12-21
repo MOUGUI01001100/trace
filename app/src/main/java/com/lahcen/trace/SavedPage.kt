@@ -768,15 +768,9 @@ private fun WebsiteRail(
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     val k = t.coerceIn(0f, 1f)
     val show = onShowPhoto != null
-    // Words for the first few websites you open, then icons only.
+    // Each time a website opens, the rail says what its buttons do, then folds back to icons.
     var words by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val sp = ctx.getSharedPreferences("rail", Context.MODE_PRIVATE)
-        val seen = sp.getInt("opens", 0)
-        if (seen >= 3) return@LaunchedEffect
-        sp.edit().putInt("opens", seen + 1).apply()
-        delay(650); words = true; delay(3_600); words = false
-    }
+    LaunchedEffect(Unit) { delay(650); words = true; delay(3_200); words = false }
     val wordsW by androidx.compose.animation.core.animateDpAsState(
         if (words) 214.dp else 58.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
     )
@@ -818,8 +812,9 @@ private fun WebsiteRail(
             if (show) {
                 Box(Modifier.padding(vertical = 6.dp).padding(end = 16.dp).width(26.dp).height(1.dp).background(webEdge))
                 RailRow(str(R.string.show_my_photo), wordsA, Modifier, { onShowPhoto?.invoke() }) {
-                    Box(Modifier.fillMaxSize().border(2.dp, cs.onSurface, CircleShape)) {
-                        if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(2.dp).clip(CircleShape))
+                    // Your photo: Trace's orange ring, so it never looks like the results mosaic above it.
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFD97757)).padding(2.5.dp)) {
+                        if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                     }
                 }
             }
@@ -844,24 +839,25 @@ private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: (
     }
 }
 
-/** "Your results": a tiny fanned stack of your own result pictures with their count (the grid icon if none),
- *  kept fully inside the round button. */
+/** "Your results": a tiny 2×2 mosaic of your own result pictures (reads as "many") with their count; the grid
+ *  icon when there are none. Kept inside the round button. */
 @Composable
 private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, count: Int) {
     val cs = MaterialTheme.colorScheme
-    if (thumbs.isEmpty()) { Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)); return }
     Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-        val shown = thumbs.take(3)
-        val angles = listOf(0f, 9f, -9f).take(shown.size).reversed()
-        shown.reversed().forEachIndexed { i, bmp ->
-            androidx.compose.foundation.Image(
-                bmp, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.size(19.dp, 23.dp).graphicsLayer { rotationZ = angles[i] }
-                    .clip(RoundedCornerShape(5.dp)).border(1.5.dp, webCardBg, RoundedCornerShape(5.dp)),
-            )
+        if (thumbs.isEmpty()) Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
+        else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (r in 0..1) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (c in 0..1) {
+                    val bmp = thumbs.getOrNull(r * 2 + c)
+                    val m = Modifier.size(13.dp).clip(RoundedCornerShape(4.dp))
+                    if (bmp != null) androidx.compose.foundation.Image(bmp, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = m)
+                    else Box(m.background(webBtnBg))
+                }
+            }
         }
         if (count > 0) Box(
-            Modifier.align(Alignment.TopEnd).offset(x = (-1).dp, y = 3.dp).height(15.dp).widthIn(min = 15.dp)
+            Modifier.align(Alignment.TopEnd).offset(x = (-1).dp, y = 2.dp).height(15.dp).widthIn(min = 15.dp)
                 .clip(CircleShape).background(Color(0xFFD97757)).border(1.5.dp, webCardBg, CircleShape).padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center,
         ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
