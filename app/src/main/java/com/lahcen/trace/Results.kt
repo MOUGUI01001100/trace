@@ -233,6 +233,7 @@ private fun ResultsContent(
         // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
         // the engines' thumbnails don't have, and engines crop their thumbnails too.
         val mineMid = withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
+        val mineBig = withContext(Dispatchers.Default) { runCatching { ImageHash.big(photo.bitmap) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
         // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
         val todo = merged.take(48).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
@@ -251,7 +252,11 @@ private fun ResultsContent(
                                 if (cos != null) likeness[img] = cos
                                 // The same picture: nearly equal fingerprint, or (engines crop and resize thumbnails,
                                 // which changes the fingerprint) the picture model is almost certain.
-                                val copyAt = Remote.config.text("copyMatch", "0.88").toFloatOrNull() ?: 0.88f
+                                val copyAt = Remote.config.text("copyMatch", "0.92").toFloatOrNull() ?: 0.92f
+                                // The finer fingerprint must agree too (bits of 256 that may differ; changeable OTA).
+                                val bigMax = Remote.config.text("copyBig", "56").toIntOrNull() ?: 56
+                                val big = if (mineBig != null) runCatching { ImageHash.distance(mineBig, ImageHash.big(bmp)) }.getOrNull() else null
+                                val shapeOk = big == null || big <= bigMax
                                 val theirMid = runCatching { ImageHash.of(middleOf(bmp)) }.getOrNull()
                                 val theirFull = runCatching { ImageHash.of(bmp) }.getOrNull()
                                 val mid = if (mineMid != null && theirMid != null) ImageHash.distance(mineMid, theirMid) else null
@@ -262,9 +267,12 @@ private fun ResultsContent(
                                     if (mineMid != null && theirFull != null) ImageHash.distance(mineMid, theirFull) else null,
                                 ).minOrNull()
                                 val near = listOfNotNull(h, mid, cross).minOrNull()
-                                if ((near != null && near <= ImageHash.SAME) || (cos != null && cos >= copyAt) ||
-                                    // Fingerprint close but not equal, and the picture model agrees: still the same picture.
-                                    (near != null && near <= ImageHash.SAME + 6 && cos != null && cos >= copyAt - 0.06f)) copies += img
+                                // Same picture: the small fingerprint or the picture model says so, AND the finer
+                                // fingerprint of the subject agrees (so a similar product on white doesn't pass).
+                                val nearOk = near != null && near <= ImageHash.SAME
+                                val looseOk = near != null && near <= ImageHash.SAME + 6 && cos != null && cos >= copyAt - 0.04f
+                                val modelOk = cos != null && cos >= copyAt
+                                if ((nearOk || looseOk || modelOk) && shapeOk) copies += img
                             }
                         }
                     }.forEach { it.await() }
