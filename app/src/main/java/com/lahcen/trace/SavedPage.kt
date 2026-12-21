@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import android.content.Context
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.animation.core.animateFloat
@@ -322,7 +324,9 @@ private fun SavedPageContent(
                 Spacer(Modifier.statusBarsPadding().height(82.dp))
                 // Thin white loading line, like Claude's.
                 BrowserProgress(progress, failed == null)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Full height: the only control at the bottom is the small rail in the right corner, and it lifts
+                // above anything the site pins to the bottom (cookie and ad notices, "OK", checkout bars).
+                Box(Modifier.weight(1f).fillMaxWidth().background(cs.surface)) {
                     web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
                     // Like Chrome: no cover while loading. The current page stays until the next one draws, and the
                     // thin line under the bar shows progress.
@@ -348,9 +352,23 @@ private fun SavedPageContent(
             }
             // Your photo, tiny, for the "Your photo" tag shown on the page.
             val thumbData = remember(photo) { photo?.let { tagThumb(it) } }
-            WebsiteDock(
-                photo, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            // How much of the bottom right the site itself covers (fraction of the page height), so the rail can
+            // sit just above it. Checked lightly, a few points only, while the page is open.
+            var siteBottom by remember { mutableStateOf(0f) }
+            LaunchedEffect(web) {
+                val w = web ?: return@LaunchedEffect
+                while (true) {
+                    delay(600)
+                    if (!w.isAttachedToWindow) continue
+                    val f = CompletableDeferred<Float>()
+                    w.evaluateJavascript(BOTTOM_COVER_JS) { r -> f.complete(r?.trim('"')?.toFloatOrNull() ?: 0f) }
+                    siteBottom = f.await().coerceIn(0f, 0.6f)
+                }
+            }
+            WebsiteRail(
+                photo, Modifier.align(Alignment.BottomEnd),
                 t = split.value,
+                siteBottom = siteBottom,
                 onResults = { haptics.tap(); leave() },
                 // Only offered once the photo's exact place on the page is known.
                 onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i, thumbData, str(R.string.your_photo)), null); Unit } },
@@ -502,7 +520,7 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
   var knownReject='#onetrust-reject-all-handler,#didomi-notice-disagree-button,#CybotCookiebotDialogBodyButtonDecline,#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll,.cky-btn-reject,.cmplz-deny,button[data-testid=uc-deny-all-button],.fc-cta-do-not-consent,#W0wltc,.sp_choice_type_13,.osano-cm-denyAll,.cc-deny,#truste-consent-required,#tarteaucitronAllDenied2,#tarteaucitronAllDenied,#axeptio_btn_dismiss,.iubenda-cs-reject-btn,.cmpboxbtnno,#cn-refuse-cookie,a[data-cookie-refuse],.cm-btn-decline,[data-tid=banner-decline],#_evidon-decline-button,.moove-gdpr-infobar-reject-btn,#shopify-pc__banner__btn-decline,#hs-eu-decline-button,button[data-hook=consent-banner-decline-button],#ez-reject-all,.sd-cmp-refuse,#cookiescript_reject,#wt-cli-reject-btn,.qc-cmp2-summary-buttons button[mode=secondary],button[name=reject],button.reject-all';
   var ACC=/^(accept|i accept|agree|i agree|allow( all)?( cookies)?|got it|ok(ay)?|understood|i understand|tout accepter|accepter|j.accepte|oui,? j.accepte|d.accord|alle (akzeptieren|zulassen|erlauben)|akzeptieren|zustimmen|einverstanden|aceptar|acepto|accetta|accetto|aceitar|accepteren|zaakceptuj|kabul et|tamam|قبول|موافق|أوافق|принять|согласен)/i;
   var REJ=/^(reject|decline|deny|refuse|disagree|do not (accept|agree|consent)|don.t (accept|agree)|tout refuser|refuser|continuer sans|je refuse|alle ablehnen|ablehnen|nicht (zustimmen|einverstanden)|rechazar|no acepto|rifiuta|rifiuto|rejeitar|recusar|weigeren|odrzu|reddet|kabul etme|رفض|отклонить|отказаться)|(necessary|essential|required|functional)( cookies)? only|only (the )?(strictly )?(necessary|essential|required)|use (only )?(necessary|essential)|accept (only )?(necessary|essential|required)|without (accepting|agreeing)|nur (notwendige|erforderliche|essenzielle|technisch)|solo (necesarias|esenciales|necessari)|(uniquement|seulement) (les )?(n[ée]cessaires|essentiels)|yaln[ıi]zca (gerekli|zorunlu)|только необходимые/i;
-  var COOKIE=/cookie|consent|gdpr|rgpd|privacy|datenschutz|privacidad|privacit|confidentialit|donn[ée]es|traceurs|[çc]erez|ki[şs]isel veri|ملفات تعريف|الكوكيز|الارتباط|الخصوصية|куки/i;
+  var COOKIE=/cookie|consent|gdpr|rgpd|privacy|interest-based|personali[sz]ed ads|targeted ads|annonces personnalis|datenschutz|privacidad|privacit|confidentialit|donn[ée]es|traceurs|[çc]erez|ki[şs]isel veri|ملفات تعريف|الكوكيز|الارتباط|الخصوصية|куки/i;
   var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[id*=cmp],[id*=tarteaucitron],[id*=axeptio],[class*=iubenda],[class*=privacy i],[id*=privacy i],[role=dialog],[aria-modal=true],[role=alertdialog]';
   var inFrame=!!window.__traceFrame,clicks=0;
   function label(b){return ((b.innerText||b.value||b.getAttribute('aria-label')||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').replace(/\s+/g,' ').trim();}
@@ -724,44 +742,62 @@ private fun WebsiteTopBar(
 }
 
 /**
- * Bottom of a website opened from the results, mirroring the results' engine bar: one card with a grey
- * "Back to results" and, once your photo is found, a white "Show my photo" that drips out of it.
+ * The website's control, opened from the results: the results bar morphs (t 0 → 1) into a small rail in the
+ * bottom-right corner, with "results" on top and, once your photo is found on the page, your photo below it.
+ * It springs up above anything the site pins to the bottom (siteBottom = covered fraction of the page) and drops
+ * back when that closes, so the site's own buttons are never under it.
  */
 @Composable
-private fun WebsiteDock(photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float = 1f, onResults: () -> Unit, onShowPhoto: (() -> Unit)?) {
+private fun WebsiteRail(photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float, siteBottom: Float, onResults: () -> Unit, onShowPhoto: (() -> Unit)?) {
     val cs = MaterialTheme.colorScheme
-    val d = androidx.compose.ui.platform.LocalDensity.current
-    val k = t.coerceIn(0f, 1.2f)
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    val k = t.coerceIn(0f, 1f)
     val show = onShowPhoto != null
-    Row(
-        modifier.padding(horizontal = 10.dp).fillMaxWidth().height(62.dp).webCard().padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    // Height of the page area ≈ screen minus the top bars; good enough to turn the covered fraction into dp.
+    val pageDp = (conf.screenHeightDp - 110).coerceAtLeast(300)
+    val lift by androidx.compose.animation.core.animateDpAsState(
+        if (siteBottom > 0.02f) maxOf(24f, pageDp * siteBottom + 14f).dp else 24.dp,
+        spring(dampingRatio = 0.72f, stiffness = 380f), label = "railLift",
+    )
+    val railH by androidx.compose.animation.core.animateDpAsState(
+        if (show) 118.dp else 58.dp, spring(dampingRatio = 0.7f, stiffness = 360f), label = "railH",
+    )
+    val fullW = (conf.screenWidthDp - 20).dp
+    val w = androidx.compose.ui.unit.lerp(fullW, 58.dp, k)
+    val h = androidx.compose.ui.unit.lerp(62.dp, railH, k)
+    val bottom = androidx.compose.ui.unit.lerp(12.dp, lift, k)
+    Box(
+        modifier.padding(end = 10.dp, bottom = bottom).size(w, h)
+            .shadow(14.dp, RoundedCornerShape(29.dp), clip = false)
+            .clip(RoundedCornerShape(minOf(31f, 29f + 2f * (1f - k)).dp)).background(webCardBg)
+            .border(1.dp, webEdge, RoundedCornerShape(minOf(31f, 29f + 2f * (1f - k)).dp)),
     ) {
-        Row(
-            Modifier.weight(1f).height(50.dp)
-                .graphicsLayer { alpha = (k * 1.5f).coerceIn(0f, 1f); val sc = 0.9f + 0.1f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc }
-                .clip(CircleShape).background(webBtnBg).clickable(onClick = onResults),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        // The bar's look while it is still wide (start of the morph, and on the way back).
+        if (k < 0.6f) Row(
+            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - k / 0.45f).coerceIn(0f, 1f) }.clickable(onClick = onResults).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
-            Text(str(R.string.back_to_results), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+            Text(str(R.string.back_to_results), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
         }
-        androidx.compose.animation.AnimatedVisibility(
-            show,
-            enter = androidx.compose.animation.expandHorizontally(spring(dampingRatio = 0.7f, stiffness = 320f), expandFrom = Alignment.Start) +
-                androidx.compose.animation.scaleIn(spring(dampingRatio = 0.6f, stiffness = 320f), initialScale = 0.6f) +
-                androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
+        if (k > 0.3f) Column(
+            Modifier.align(Alignment.TopEnd).width(58.dp).graphicsLayer { alpha = ((k - 0.35f) / 0.5f).coerceIn(0f, 1f) },
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                Modifier.graphicsLayer {
-                    // Liquid split: the white button slides in from where the engine bar's white "All" sat.
-                    translationX = with(d) { (-160f).dp.toPx() } * (1f - k).coerceIn(0f, 1f)
-                }.height(50.dp).clip(CircleShape).background(cs.onSurface).clickable { onShowPhoto?.invoke() }.padding(start = 7.dp, end = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
-                Text(str(R.string.show_my_photo), color = cs.surface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            Box(
+                Modifier.padding(top = 6.dp).size(46.dp).clip(CircleShape).springPress().clickable(onClick = onResults)
+                    .semantics { contentDescription = str(R.string.back_to_results) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp)) }
+            if (show) {
+                Box(Modifier.padding(vertical = 6.dp).width(26.dp).height(1.dp).background(webEdge))
+                Box(
+                    Modifier.size(46.dp).clip(CircleShape).springPress().clickable { onShowPhoto?.invoke() }
+                        .border(2.dp, cs.onSurface, CircleShape).semantics { contentDescription = str(R.string.show_my_photo) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(2.dp).clip(CircleShape))
+                }
             }
         }
     }
@@ -914,6 +950,16 @@ private fun FullScreenVideo(view: android.view.View?) {
 
 
 /** The site's colour: its theme colour if it sets one, else the colour at the top of the page, else the page's. "r,g,b". */
+// Fraction of the page height that the site covers at the bottom-right corner with something pinned there
+// (fixed or sticky: cookie and ad notices, checkout bars, chat buttons). Looks at a few points only.
+private const val BOTTOM_COVER_JS = """(function(){try{var H=innerHeight,W=innerWidth,top=H;
+var xs=[W-12,W-40,W-70];for(var a=0;a<xs.length;a++){for(var y=H-4;y>H*0.4;y-=24){var st=document.elementsFromPoint(xs[a],y),hit=null;
+for(var i=0;i<st.length&&!hit;i++){var e=st[i],d=0;while(e&&e!==document.body&&e!==document.documentElement&&d<8){
+if(!(e.id&&e.id.indexOf('__trace')===0)){var s=getComputedStyle(e);if((s.position==='fixed'||s.position==='sticky')&&s.visibility!=='hidden'&&+s.opacity>0.05){var r=e.getBoundingClientRect();
+if(r.bottom>=H-24&&r.height<H*0.6&&r.height>6){hit=r;break}}}e=e.parentElement;d++}}
+if(!hit)break;top=Math.min(top,hit.top);y=Math.min(y,hit.top)}}
+return Math.max(0,(H-top)/H)}catch(e){return 0}})()"""
+
 private const val SITE_COLOR_JS = """(function(){try{
   function rgb(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(parseFloat);if(p.length>3&&p[3]<0.9)return null;return p;}
   var c=null,m=document.querySelector('meta[name="theme-color"]:not([media]),meta[name="theme-color"]');
