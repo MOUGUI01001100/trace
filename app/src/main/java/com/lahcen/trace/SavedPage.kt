@@ -547,17 +547,36 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
       else e.style.setProperty('display','none','important');
       hit=true;
     }
-    if(!hit)return;
-    // Dark backdrops, blurred content and frozen scrolling left behind by the wall.
+    if(hit)window.__traceWall=Date.now();
+    if(window.__traceWall&&Date.now()-window.__traceWall<30000)cleanBackdrops();
+  }
+  // What a removed wall leaves behind (checked on every pass for a while, as sites add it back): a see-through
+  // grey or dark layer over the whole page (often the wall's own container), a blur or dimming on the page,
+  // frozen scrolling, or taps switched off. Anything that covers the screen and shows little of its own goes.
+  function alphaOf(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return 0;var p=m[1].split(',');return p.length>3?parseFloat(p[3]):1;}
+  function cleanBackdrops(){
+    var vh=innerHeight,vw=innerWidth,all=document.body?document.body.getElementsByTagName('*'):[];
     for(var j=0;j<all.length&&j<5000;j++){var b=all[j];
       var bs=getComputedStyle(b);
-      if(bs.filter&&bs.filter.indexOf('blur')>=0)b.style.setProperty('filter','none','important');
-      if(b.offsetParent===null&&bs.position==='fixed'){var br=b.getBoundingClientRect();
-        if(br.width>=vw*0.9&&br.height>=vh*0.9&&(b.innerText||'').trim().length<20)b.style.setProperty('display','none','important');}}
+      if(bs.filter&&/blur|brightness|grayscale/.test(bs.filter))b.style.setProperty('filter','none','important');
+      if(bs.position!=='fixed'&&bs.position!=='absolute')continue;
+      if(bs.display==='none'||bs.visibility==='hidden')continue;
+      var br=b.getBoundingClientRect();if(br.width<vw*0.9||br.height<vh*0.85)continue;
+      if(b.querySelector('video,iframe'))continue; // never a player
+      var a=alphaOf(bs.backgroundColor),see=(a>0.02&&a<0.97)||parseFloat(bs.opacity)<0.97||(bs.backdropFilter&&bs.backdropFilter!=='none');
+      var txt=(b.innerText||'').trim().length;
+      // A screen-wide layer that is see-through, or blocks taps while showing almost nothing.
+      if((see&&txt<200)||(txt<20&&b.children.length<3&&!b.querySelector('img,video,canvas,iframe')))
+        b.style.setProperty('display','none','important');
+    }
     [document.documentElement,document.body].forEach(function(x){if(!x)return;var xs=getComputedStyle(x);
       if(xs.overflow==='hidden'||xs.overflowY==='hidden')x.style.setProperty('overflow','auto','important');
       if(x===document.body&&xs.position==='fixed')x.style.setProperty('position','static','important');
+      if(parseFloat(xs.opacity)<1)x.style.setProperty('opacity','1','important');
       x.style.setProperty('pointer-events','auto','important');});
+    // The page's main block, if the site switched taps off on it.
+    [].slice.call(document.querySelectorAll('body > div, #root, #__next, main')).forEach(function(x){
+      if(getComputedStyle(x).pointerEvents==='none')x.style.setProperty('pointer-events','auto','important');});
   }
   var runs=0;
   function run(){
