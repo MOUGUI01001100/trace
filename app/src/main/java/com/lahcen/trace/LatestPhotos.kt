@@ -114,28 +114,39 @@ fun PhotoStrip(onPick: (Uri) -> Unit, onEdit: (Uri) -> Unit, modifier: Modifier 
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewSearchSheet(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit, onEditPhoto: (Uri) -> Unit, onCamera: () -> Unit, onGallery: () -> Unit, onVideo: (() -> Unit)? = null) {
+fun NewSearchSheet(
+    onDismiss: () -> Unit, onPhoto: (Uri) -> Unit, onEditPhoto: (Uri) -> Unit, onCamera: (() -> Unit)?, onGallery: () -> Unit,
+    onVideo: (() -> Unit)? = null, onLink: (() -> Unit)? = null, onSeveral: (() -> Unit)? = null, onScreenshot: (() -> Unit)? = null,
+    title: String = str(R.string.new_search),
+) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = cs.surfaceContainer) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-            SheetHeader(str(R.string.new_search), onDismiss)
+            SheetHeader(title, onDismiss)
             val strip = remember { showLatestStrip(ctx) }
             if (strip) {
                 Text(str(R.string.tap_a_photo_to_search_it), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp))
                 PhotoStrip(onPhoto, onEditPhoto, contentPadding = PaddingValues(horizontal = 20.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ClaudeButton(str(R.string.camera), { haptics.tap(); onCamera() }, Modifier.weight(1f), true, LineIcons.Camera, false)
-                ClaudeButton(str(R.string.all_photos), { haptics.tap(); onGallery() }, Modifier.weight(1f), true, LineIcons.Photo, true)
-            }
-            // A frame from a video in your gallery (pick the video, then the moment).
-            if (onVideo != null) ClaudeButton(
-                str(R.string.frame_from_a_video), { haptics.tap(); onVideo() },
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp), true, LineIcons.Video, false,
+            // Every way in, two per row: All photos first (the main one), then the others that were behind "+".
+            data class Way(val text: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val go: () -> Unit, val main: Boolean = false)
+            val ways = listOfNotNull(
+                onCamera?.let { Way(str(R.string.camera), LineIcons.Camera, it) },
+                Way(str(R.string.all_photos), LineIcons.Photo, onGallery, main = true),
+                onVideo?.let { Way(str(R.string.frame_from_a_video), LineIcons.Video, it) },
+                onLink?.let { Way(str(R.string.image_link), LineIcons.Link, it) },
+                onSeveral?.let { Way(str(R.string.several_photos), LineIcons.Several, it) },
+                onScreenshot?.let { Way(str(R.string.screenshot), LineIcons.Screenshot, it) },
             )
+            ways.chunked(2).forEachIndexed { i, row ->
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (i == 0) 18.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { w -> ClaudeButton(w.text, { haptics.tap(); w.go() }, Modifier.weight(1f), true, w.icon, w.main) }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }

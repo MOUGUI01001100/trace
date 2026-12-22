@@ -56,7 +56,7 @@ import androidx.compose.animation.core.tween
 fun TraceDock(
     onCamera: () -> Unit,
     onPhotos: () -> Unit,
-    onMore: () -> Unit,
+    onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     open: Boolean = false,
     /** "Bar unfolds": these rows appear inside the bar, above the buttons, while open. */
@@ -91,7 +91,8 @@ fun TraceDock(
         ) {
             FilledCircle(LineIcons.Camera, str(R.string.camera), onCamera)
             WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = Ui.BarButton)
-            FilledCircle(LineIcons.Plus, if (open) str(R.string.close) else str(R.string.more_ways_to_search), onMore, rotate = turn)
+            // No "+" any more on home: Choose a photo opens a sheet with every other way in.
+            if (onMore != null) FilledCircle(LineIcons.Plus, if (open) str(R.string.close) else str(R.string.more_ways_to_search), onMore, rotate = turn)
         }
     }
 }
