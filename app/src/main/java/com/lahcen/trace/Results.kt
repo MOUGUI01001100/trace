@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -616,13 +617,15 @@ private fun ResultsContent(
         // Refined glass: a see-through pill with a soft shadow. With many engines (TinEye added) it scrolls
         // sideways and keeps the chosen one in view.
         val scroll = rememberScrollState()
+        // Tallest engine label (large text makes them taller): the white highlight matches it.
+        var itemH by remember { mutableStateOf(0) }
         LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
         val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) str(R.string.engine_lens_short) else it.title }
         // Up to 5 engines share the bar evenly; more than that, or with large text (so no name is cut), it scrolls sideways.
         val even = labels.size <= 5 && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
         Box(
             // Same size as the top card: 62 dp tall, full width with the same 10 dp side margins, same colours.
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(62.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 62.dp)
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
                 .background(Cards.solid)
                 .border(1.dp, Cards.edge, CircleShape).padding(9.dp),
@@ -630,7 +633,7 @@ private fun ResultsContent(
         ) {
           Box(if (even) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll)) {
             if (w > 0) Box(
-                Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(44.dp)
+                Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(with(d) { maxOf(itemH, with(d) { 44.dp.roundToPx() }).toDp() })
                     .clip(CircleShape).background(cs.onSurface),
             )
             Row(if (even) Modifier.fillMaxWidth() else Modifier) {
@@ -645,7 +648,7 @@ private fun ResultsContent(
                     val color = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.surface, overlap)
                     Box(
                         // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
-                        (if (even) Modifier.weight(1f) else Modifier).height(44.dp).onSizeChanged { widths[i] = it.width }.clip(CircleShape)
+                        (if (even) Modifier.weight(1f) else Modifier).heightIn(min = 44.dp).onSizeChanged { widths[i] = it.width; if (it.height > itemH) itemH = it.height }.clip(CircleShape)
                             .clickable(onClickLabel = str(R.string.show_x, label)) {
                                 haptics.tick()
                                 if (i < lead) showAll = true
@@ -752,7 +755,7 @@ private fun ResultsContent(
                 ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } }
                 ?: if (showAll) str(R.string.all_engines) else engine.title
             Row(
-                Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(62.dp)
+                Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(min = 62.dp)
                     .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
                     .clip(CircleShape).background(cardBg).border(1.dp, edge, CircleShape).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -883,6 +886,10 @@ private fun ResultsContent(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)
             .graphicsLayer { translationY = barShift * 110.dp.toPx() },
     ) { FloatingEngineSwitch() }
+    // First results ever: three short tips (exact copies, your photo at the edge, press and hold), once.
+    if (ranked?.first?.isNotEmpty() == true && openItem == null) FirstResultsTips(
+        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 86.dp),
+    )
     // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }
     val fly = remember(query) { Animatable(0f) }

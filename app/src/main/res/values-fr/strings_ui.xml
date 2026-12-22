@@ -414,4 +414,19 @@
     <string name="finding_the_video">Recherche de la vidéo…</string>
     <string name="no_video_on_this_page">Aucune vidéo sur cette page</string>
     <string name="open_the_page">Ouvrir la page</string>
+    <string name="site_not_found">Ce site n\'existe pas, ou son adresse contient une faute.</string>
+    <string name="site_refused_trace">Ce site ne s\'ouvre pas dans les applis. Ouvrez-le plutôt dans votre navigateur.</string>
+    <string name="page_not_found">Cette page n\'existe plus.</string>
+    <string name="onb_copies_title">Repérez les copies exactes</string>
+    <string name="onb_copies_body">Trace signale les résultats qui sont la même image, même redimensionnée, recadrée ou retouchée, pour voir où elle a vraiment été publiée.</string>
+    <string name="onb_sites_title">Ouvrez n\'importe quel résultat</string>
+    <string name="onb_sites_body">Les sites s\'ouvrent dans Trace. Le petit bouton dans le coin vous ramène à vos résultats, ou montre où se trouve votre photo sur la page.</string>
+    <string name="onb_share_body">Partagez une photo, une page ou une vidéo vers Trace depuis n\'importe quelle appli, ou ajoutez la tuile « Rechercher la capture » aux réglages rapides.</string>
+    <string name="whats_new">Nouveautés</string>
+    <string name="whats_new_items">Partagez une page avec une vidéo vers Trace et choisissez l\'image à rechercher\nCaptures d\'écran : Trace entoure l\'image, sans les barres du téléphone\nLes copies exactes incluent maintenant les gros plans</string>
+    <string name="got_it">Compris</string>
+    <string name="tip_copies">Copies exactes : les résultats qui sont la même image que la vôtre.</string>
+    <string name="tip_photo_edge">Votre photo attend sur le bord : faites-la glisser pour la comparer aux résultats.</string>
+    <string name="tip_long_press">Appuyez longuement sur un résultat pour l\'aperçu sans ouvrir le site.</string>
+    <string name="screenshot_circled_tip">Trace a entouré l\'image de votre capture. Touchez Photo entière pour tout rechercher.</string>
 </resources>

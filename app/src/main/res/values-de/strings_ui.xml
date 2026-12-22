@@ -407,4 +407,19 @@
     <string name="finding_the_video">Video wird gesucht …</string>
     <string name="no_video_on_this_page">Kein Video auf dieser Seite</string>
     <string name="open_the_page">Seite öffnen</string>
+    <string name="site_not_found">Diese Website gibt es nicht, oder die Adresse hat einen Tippfehler.</string>
+    <string name="site_refused_trace">Diese Website öffnet sich nicht in Apps. Öffne sie stattdessen im Browser.</string>
+    <string name="page_not_found">Diese Seite gibt es nicht mehr.</string>
+    <string name="onb_copies_title">Finde die exakten Kopien</string>
+    <string name="onb_copies_body">Trace markiert Ergebnisse, die dasselbe Bild sind, auch verkleinert, zugeschnitten oder umgefärbt, damit du siehst, wo es wirklich veröffentlicht wurde.</string>
+    <string name="onb_sites_title">Öffne jedes Ergebnis</string>
+    <string name="onb_sites_body">Websites öffnen sich in Trace. Der kleine Knopf in der Ecke bringt dich zurück zu deinen Ergebnissen oder zeigt, wo dein Foto auf der Seite ist.</string>
+    <string name="onb_share_body">Teile ein Foto, eine Seite oder ein Video aus jeder App mit Trace, oder füge die Kachel „Screenshot suchen“ zu den Schnelleinstellungen hinzu.</string>
+    <string name="whats_new">Neu</string>
+    <string name="whats_new_items">Teile eine Seite mit Video mit Trace und wähle das Bild zum Suchen\nScreenshots: Trace kreist das Bild ein, ohne die Leisten des Handys\nExakte Kopien erkennen jetzt auch Nahaufnahmen</string>
+    <string name="got_it">Verstanden</string>
+    <string name="tip_copies">Exakte Kopien: Ergebnisse, die dasselbe Bild wie deins sind.</string>
+    <string name="tip_photo_edge">Dein Foto wartet am Rand: zieh es herein, um es mit den Ergebnissen zu vergleichen.</string>
+    <string name="tip_long_press">Halte ein Ergebnis gedrückt, um es ohne Öffnen der Website anzusehen.</string>
+    <string name="screenshot_circled_tip">Trace hat das Bild in deinem Screenshot eingekreist. Tippe auf Ganzes Foto, um alles zu suchen.</string>
 </resources>

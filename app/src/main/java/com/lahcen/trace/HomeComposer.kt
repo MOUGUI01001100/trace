@@ -318,6 +318,8 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         ScreenshotAccessCard()
+        // After an update with new features: what's new, once (in the page, so it scrolls with it at large text).
+        WhatsNewCard(Modifier.padding(top = 12.dp))
         if (Store.incognito) {
             // Like Claude's incognito chat: the ghost, "Incognito" and what it means, centred.
             Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -407,7 +409,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             Box {
             Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(item, menu, { menu = false }, ::deleteHistoryWithUndo) }
             Row(
-                Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(14.dp))
                     .combinedClickable(
                         onClickLabel = str(R.string.search_again), onClick = { haptics.tap(); act.openHistory(item) },
                         onLongClick = { haptics.longPress(); menu = true },
@@ -529,7 +531,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
     Row(Modifier.dock().padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box {
             Row(
-                Modifier.height(50.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
+                Modifier.heightIn(min = 50.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
                     .clickable(onClickLabel = str(R.string.choose_engines)) { haptics.tick(); picker = true }
                     .padding(start = 12.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -591,7 +593,7 @@ private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             }
         }
         Row(
-            Modifier.weight(1f).height(50.dp).clip(CircleShape)
+            Modifier.weight(1f).heightIn(min = 50.dp).clip(CircleShape)
                 .background(if (s.ready) cs.onSurface else Cards.button)
                 .clickable(enabled = s.ready, onClickLabel = str(R.string.search)) {
                     haptics.success(); SearchSession.engines = engines.takeIf { off.isNotEmpty() }; act.search()

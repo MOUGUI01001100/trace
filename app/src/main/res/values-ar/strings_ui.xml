@@ -435,4 +435,19 @@
     <string name="finding_the_video">جارٍ البحث عن الفيديو…</string>
     <string name="no_video_on_this_page">لا يوجد فيديو في هذه الصفحة</string>
     <string name="open_the_page">افتح الصفحة</string>
+    <string name="site_not_found">هذا الموقع غير موجود، أو في عنوانه خطأ.</string>
+    <string name="site_refused_trace">هذا الموقع لا يفتح داخل التطبيقات. افتحه في متصفحك بدلًا من ذلك.</string>
+    <string name="page_not_found">هذه الصفحة لم تعد موجودة.</string>
+    <string name="onb_copies_title">اعثر على النسخ المطابقة</string>
+    <string name="onb_copies_body">يضع Trace علامة على النتائج التي هي نفس الصورة، حتى لو غُيّر حجمها أو قُصّت أو عُدّلت ألوانها، لترى أين نُشرت فعلًا.</string>
+    <string name="onb_sites_title">افتح أي نتيجة</string>
+    <string name="onb_sites_body">تُفتح المواقع داخل Trace. الزر الصغير في الزاوية يعيدك إلى نتائجك، أو يريك مكان صورتك في الصفحة.</string>
+    <string name="onb_share_body">شارك صورة أو صفحة أو فيديو مع Trace من أي تطبيق، أو أضف مربع «البحث بلقطة الشاشة» إلى الإعدادات السريعة.</string>
+    <string name="whats_new">الجديد</string>
+    <string name="whats_new_items">شارك صفحة فيها فيديو مع Trace واختر اللقطة للبحث عنها\nلقطات الشاشة: يحدد Trace الصورة دون أشرطة الهاتف\nالنسخ المطابقة تشمل الآن اللقطات المقرّبة</string>
+    <string name="got_it">حسنًا</string>
+    <string name="tip_copies">النسخ المطابقة: نتائج هي نفس صورتك.</string>
+    <string name="tip_photo_edge">صورتك تنتظر عند الحافة: اسحبها لتقارنها بالنتائج.</string>
+    <string name="tip_long_press">اضغط مطولًا على نتيجة لمعاينتها دون فتح الموقع.</string>
+    <string name="screenshot_circled_tip">حدد Trace الصورة داخل لقطة الشاشة. اضغط «الصورة كاملة» للبحث في كل شيء.</string>
 </resources>
