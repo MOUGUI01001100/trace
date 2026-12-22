@@ -409,7 +409,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             Box {
             Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(item, menu, { menu = false }, ::deleteHistoryWithUndo) }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().heightIn(min = Ui.BarHeight).clip(RoundedCornerShape(14.dp))
                     .combinedClickable(
                         onClickLabel = str(R.string.search_again), onClick = { haptics.tap(); act.openHistory(item) },
                         onLongClick = { haptics.longPress(); menu = true },
@@ -504,7 +504,7 @@ private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, s
     }
 }
 
-private val DockShape = RoundedCornerShape(31.dp)
+private val DockShape = Ui.BarShape
 
 @Composable
 private fun Modifier.dock(): Modifier {

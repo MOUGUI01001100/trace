@@ -189,7 +189,7 @@ private fun DrawScope.artCopies(accent: Color, card: Color, line: Color) {
         drawRoundRect(line, Offset(w * 0.46f, w * 0.18f), Size(w * 0.44f, w * 0.6f), CornerRadius(30f), style = Stroke(3f))
         drawCircle(accent.copy(alpha = 0.22f), w * 0.1f, Offset(w * 0.68f, w * 0.42f))
     }
-    drawCircle(Color(0xFFD97757), w * 0.065f, Offset(w * 0.86f, w * 0.2f))
+    drawCircle(Ui.Accent, w * 0.065f, Offset(w * 0.86f, w * 0.2f))
     val tick = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.83f, w * 0.2f); lineTo(w * 0.855f, w * 0.225f); lineTo(w * 0.895f, w * 0.175f) }
     drawPath(tick, Color.White, style = Stroke(w * 0.014f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
 }
@@ -202,6 +202,6 @@ private fun DrawScope.artRail(accent: Color, card: Color, line: Color) {
     for (i in 0..3) drawRoundRect(accent.copy(alpha = 0.10f), Offset(w * 0.2f, w * (0.16f + i * 0.13f)), Size(w * (if (i % 2 == 0) 0.5f else 0.36f), w * 0.06f), CornerRadius(12f))
     drawRoundRect(accent, Offset(w * 0.66f, w * 0.56f), Size(w * 0.16f, w * 0.32f), CornerRadius(w * 0.08f))
     for (r in 0..1) for (c in 0..1) drawRoundRect(card, Offset(w * (0.695f + c * 0.05f), w * (0.6f + r * 0.05f)), Size(w * 0.042f, w * 0.042f), CornerRadius(5f))
-    drawCircle(Color(0xFFD97757), w * 0.05f, Offset(w * 0.74f, w * 0.8f))
+    drawCircle(Ui.Accent, w * 0.05f, Offset(w * 0.74f, w * 0.8f))
     drawCircle(card, w * 0.036f, Offset(w * 0.74f, w * 0.8f))
 }

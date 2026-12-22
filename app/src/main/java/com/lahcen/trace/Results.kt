@@ -634,7 +634,7 @@ private fun ResultsContent(
         val even = labels.size <= 5 && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
         Box(
             // Same size as the top card: 62 dp tall, full width with the same 10 dp side margins, same colours.
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = 62.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = Ui.BarHeight)
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
                 .background(Cards.solid)
                 .border(1.dp, Cards.edge, CircleShape).padding(9.dp),
@@ -764,7 +764,7 @@ private fun ResultsContent(
                 ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } }
                 ?: if (showAll) str(R.string.all_engines) else engine.title
             Row(
-                Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(min = 62.dp)
+                Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(min = Ui.BarHeight)
                     .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
                     .clip(CircleShape).background(cardBg).border(1.dp, edge, CircleShape).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,

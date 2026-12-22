@@ -51,7 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Coral = Color(0xFFD97757)
+private val Coral = Ui.Accent
 private val CoralLight = Color(0xFFE0805F)
 private val CoralDeep = Color(0xFFC9603F)
 private val Tick = Color(0xFF7CC59A)

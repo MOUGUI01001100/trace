@@ -86,11 +86,11 @@ fun TraceDock(
             }
         }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(6.dp),
+            Modifier.fillMaxWidth().heightIn(min = Ui.BarHeight).padding(6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledCircle(LineIcons.Camera, str(R.string.camera), onCamera)
-            WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = 50.dp)
+            WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = Ui.BarButton)
             FilledCircle(LineIcons.Plus, if (open) str(R.string.close) else str(R.string.more_ways_to_search), onMore, rotate = turn)
         }
     }
@@ -111,7 +111,7 @@ private fun DockRow(e: MenuEntry) {
 }
 
 @Composable
-private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 50.dp, rotate: Float = 0f) {
+private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = Ui.BarButton, rotate: Float = 0f) {
     val cs = MaterialTheme.colorScheme
     Box(
         Modifier.springPress(0.9f).size(size).clip(CircleShape).background(Cards.button).clickable(onClickLabel = label, onClick = onClick),

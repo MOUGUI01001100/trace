@@ -536,7 +536,7 @@ private fun SwipeToDelete(modifier: Modifier, onDelete: () -> Unit, content: @Co
 fun Doodle(icon: ImageVector, modifier: Modifier = Modifier) {
     val ink = Muted.copy(alpha = 0.9f)
     val back = ClaudeFill
-    val coral = androidx.compose.ui.graphics.Color(0xFFD97757)
+    val coral = Ui.Accent
     val wiggle = androidx.compose.animation.core.rememberInfiniteTransition(label = "doodle")
     val t by wiggle.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
         androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
