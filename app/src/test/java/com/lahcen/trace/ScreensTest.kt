@@ -1,6 +1,10 @@
 package com.lahcen.trace
 
 import android.content.Context
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.test.core.app.ApplicationProvider
@@ -81,12 +85,10 @@ class ResultsScreensTest {
         val items = (0 until 8).map { i -> NativeItem("https://${sites[i]}/item/$i", pic(i), "Sample result title number ${i + 1} with a longer name", sites[i], if (i % 3 == 0) "$${19 + i}.99" else "") }
         val c = Robolectric.buildActivity(MainActivity::class.java).setup()
         c.get().runOnUiThread {
-            (c.get() as androidx.activity.ComponentActivity).let { a ->
-                androidx.activity.compose.setContent(a) {
-                    androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
-                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSizeCompat()) {
-                            NativeResultsView(Engine.BING, items, "test", onOpenFull = {}, onOpenItem = {})
-                        }
+            c.get().setContent {
+                androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
+                    Box(Modifier.fillMaxSize()) {
+                        NativeResultsView(Engine.BING, items, "test", onOpenFull = {}, onOpenItem = {})
                     }
                 }
             }
@@ -106,4 +108,3 @@ class ResultsScreensTest {
     @Test fun results_en_200() = shot("results_en_200", 2f)
 }
 
-private fun androidx.compose.ui.Modifier.fillMaxSizeCompat() = androidx.compose.foundation.layout.fillMaxSize().let { this.then(it) }
