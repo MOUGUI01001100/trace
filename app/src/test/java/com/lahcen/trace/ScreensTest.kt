@@ -83,7 +83,8 @@ class ResultsScreensTest {
         ctx.getSharedPreferences("trace_prefs", Context.MODE_PRIVATE).edit().putBoolean("onboarded", true).commit()
         val sites = listOf("amazon.com", "pinterest.com", "reddit.com", "etsy.com", "ebay.com", "lu.fr", "walmart.com", "instagram.com")
         val items = (0 until 8).map { i -> NativeItem("https://${sites[i]}/item/$i", pic(i), "Sample result title number ${i + 1} with a longer name", sites[i], if (i % 3 == 0) "$${19 + i}.99" else "") }
-        // A plain activity showing only the results list (Trace's own start-up screen isn't needed here).
+        // Trace's start-up sets up its stores and style; then a plain activity shows only the results list.
+        Robolectric.buildActivity(MainActivity::class.java).setup().also { ShadowLooper.idleMainLooper() }.pause().stop().destroy()
         val c = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup()
         c.get().setContent {
             androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
