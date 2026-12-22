@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -85,7 +86,7 @@ fun TraceDock(
             }
         }
         Row(
-            Modifier.fillMaxWidth().height(62.dp).padding(6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledCircle(LineIcons.Camera, str(R.string.camera), onCamera)
@@ -122,10 +123,10 @@ private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, 
 private fun WhitePill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 56.dp) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.springPress().height(height).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 22.dp),
+        modifier.springPress().heightIn(min = height).clip(CircleShape).background(cs.onSurface).clickable(onClickLabel = text, onClick = onClick).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(LineIcons.Photo, null, tint = cs.surface, modifier = Modifier.size(21.dp))
-        Text(text, color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+        Text(text, color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

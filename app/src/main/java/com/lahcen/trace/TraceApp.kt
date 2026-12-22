@@ -113,7 +113,13 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         val p = query as? Query.Photo ?: return@LaunchedEffect
         // A phone screenshot: circle the picture in it (without the status bar, browser bars…); "Whole photo" undoes it.
         if (highlight == null) withContext(Dispatchers.Default) { runCatching { ScreenshotTrim.pictureBox(ctx, p.bitmap) }.getOrNull() }
-            ?.let { if (query === p && highlight == null) highlight = it }
+            ?.let {
+                if (query === p && highlight == null) {
+                    highlight = it
+                    // The first time only: say why part of the screenshot is circled.
+                    if (!FirstUse.seen(ctx, "screenshotTip")) { FirstUse.mark(ctx, "screenshotTip"); Notice.show(str(R.string.screenshot_circled_tip), true) }
+                }
+            }
         // Only engines that use the Yandex upload (Yandex itself, and Bing through its copy) need it.
         val needsYandex = listOf(Engine.YANDEX, Engine.BING, Engine.TINEYE).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
         if (prefs.instantUpload && needsYandex) Uploads.prefetch(p, browserUserAgent(ctx))
@@ -371,7 +377,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     }
 
     if (onboarding) {
-        OnboardingScreen(onDone = { prefs.onboarded = true; onboarding = false })
+        OnboardingScreen(onDone = { prefs.onboarded = true; FirstUse.skipWhatsNew(ctx); onboarding = false })
         return
     }
 
@@ -516,6 +522,11 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         ) { ClaudeSnackbar(it) }
         RewardOffer(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp))
         // Short messages ("Link copied"…): Claude's small card at the top, not Android's toast.
+        // After an update with new features: a short "What's new" card above the home dock, once.
+        if (stack.lastOrNull() == Screen.Home && query == null) WhatsNewCard(
+            androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding()
+                .padding(bottom = androidx.compose.ui.unit.Dp(92f)),
+        )
         NoticeHost(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopCenter))
     }
 

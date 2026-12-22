@@ -407,4 +407,19 @@
     <string name="finding_the_video">Finding the video…</string>
     <string name="no_video_on_this_page">No video found on this page</string>
     <string name="open_the_page">Open the page</string>
+    <string name="site_not_found">This site doesn\'t exist, or its address has a typo.</string>
+    <string name="site_refused_trace">This site doesn\'t open inside apps. Open it in your browser instead.</string>
+    <string name="page_not_found">This page doesn\'t exist anymore.</string>
+    <string name="onb_copies_title">Spot the exact copies</string>
+    <string name="onb_copies_body">Trace marks results that are the same picture, even resized, cropped or recoloured, so you see where it was really posted.</string>
+    <string name="onb_sites_title">Open any result</string>
+    <string name="onb_sites_body">Sites open inside Trace. The small button in the corner takes you back to your results, or shows where your photo is on the page.</string>
+    <string name="onb_share_body">Share a photo, a page or a video to Trace from any app, or add the \"Search screenshot\" tile to Quick Settings.</string>
+    <string name="whats_new">What\'s new</string>
+    <string name="whats_new_items">Share a page with a video to Trace and pick the frame to search\nScreenshots: Trace circles the picture, without the phone\'s bars\nExact copies now include zoomed-in close-ups</string>
+    <string name="got_it">Got it</string>
+    <string name="tip_copies">Exact copies: results that are the same picture as yours.</string>
+    <string name="tip_photo_edge">Your photo waits at the edge: drag it in to compare it with the results.</string>
+    <string name="tip_long_press">Press and hold a result to preview it without opening the site.</string>
+    <string name="screenshot_circled_tip">Trace circled the picture in your screenshot. Tap Whole photo to search everything.</string>
 </resources>

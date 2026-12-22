@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.DisposableEffect
@@ -257,10 +258,19 @@ private fun SavedPageContent(
                     drawing = true; pull[0]?.isRefreshing = false; readSiteColor(view)
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (request.isForMainFrame) showErrorIfBlank(view, str(R.string.check_your_connection_and_try_again))
+                    // Say what really happened: offline, the site doesn't exist, or the site refused (works in a browser).
+                    if (request.isForMainFrame) showErrorIfBlank(view, when {
+                        !isOnline(view.context) -> str(R.string.check_your_connection_and_try_again)
+                        error.errorCode == ERROR_HOST_LOOKUP -> str(R.string.site_not_found)
+                        else -> str(R.string.site_refused_trace)
+                    })
                 }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
-                    if (request.isForMainFrame && response.statusCode >= 400) showErrorIfBlank(view, str(R.string.the_site_answered_with_an_error, response.statusCode))
+                    if (request.isForMainFrame && response.statusCode >= 400) showErrorIfBlank(view, when (response.statusCode) {
+                        404, 410 -> str(R.string.page_not_found)
+                        401, 403, 429 -> str(R.string.site_refused_trace)
+                        else -> str(R.string.the_site_answered_with_an_error, response.statusCode)
+                    })
                 }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -734,13 +744,15 @@ private fun WebsiteTopBar(
     var menu by remember { mutableStateOf(false) }
     val k = t.coerceIn(0f, 1.2f)
     val g = 1f - k
+    // Pieces slide in from where they sit in the results bar: mirrored when the app is right-to-left (Arabic).
+    val dir = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
     fun Modifier.piece(dx: Float) = graphicsLayer {
-        translationX = with(d) { dx.dp.toPx() } * g
+        translationX = with(d) { dx.dp.toPx() } * g * dir
         val sc = 0.86f + 0.14f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc
         alpha = (k * 1.6f).coerceIn(0f, 1f)
     }
     Row(
-        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().height(62.dp)
+        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().heightIn(min = 62.dp)
             .shadow(if (light) 0.dp else 14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
             .clip(CircleShape).background(cardBg).border(1.dp, edge, CircleShape).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -878,7 +890,7 @@ private fun WebsiteRail(
 private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.padding(horizontal = 6.dp).height(50.dp).clip(CircleShape).springPress().clickable(onClick = onClick)
+        modifier.padding(horizontal = 6.dp).heightIn(min = 50.dp).clip(CircleShape).springPress().clickable(onClick = onClick)
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -407,4 +407,19 @@
     <string name="finding_the_video">Video aranıyor…</string>
     <string name="no_video_on_this_page">Bu sayfada video yok</string>
     <string name="open_the_page">Sayfayı aç</string>
+    <string name="site_not_found">Bu site yok ya da adresinde yazım hatası var.</string>
+    <string name="site_refused_trace">Bu site uygulamaların içinde açılmıyor. Tarayıcında aç.</string>
+    <string name="page_not_found">Bu sayfa artık yok.</string>
+    <string name="onb_copies_title">Birebir kopyaları bul</string>
+    <string name="onb_copies_body">Trace, yeniden boyutlandırılmış, kırpılmış veya renkleri değişmiş olsa bile aynı görsel olan sonuçları işaretler; böylece gerçekte nerede paylaşıldığını görürsün.</string>
+    <string name="onb_sites_title">Herhangi bir sonucu aç</string>
+    <string name="onb_sites_body">Siteler Trace içinde açılır. Köşedeki küçük düğme seni sonuçlarına geri götürür ya da fotoğrafının sayfada nerede olduğunu gösterir.</string>
+    <string name="onb_share_body">Herhangi bir uygulamadan Trace\'e fotoğraf, sayfa ya da video paylaş veya Hızlı Ayarlar\'a \"Ekran görüntüsü ara\" kutucuğunu ekle.</string>
+    <string name="whats_new">Yenilikler</string>
+    <string name="whats_new_items">Videolu bir sayfayı Trace\'e paylaş ve aranacak kareyi seç\nEkran görüntüleri: Trace, telefon çubukları olmadan görseli işaretler\nBirebir kopyalar artık yakın çekimleri de kapsıyor</string>
+    <string name="got_it">Anladım</string>
+    <string name="tip_copies">Birebir kopyalar: seninkiyle aynı görsel olan sonuçlar.</string>
+    <string name="tip_photo_edge">Fotoğrafın kenarda bekliyor: sonuçlarla karşılaştırmak için içeri sürükle.</string>
+    <string name="tip_long_press">Siteyi açmadan önizlemek için bir sonuca basılı tut.</string>
+    <string name="screenshot_circled_tip">Trace ekran görüntündeki görseli işaretledi. Her şeyi aramak için Tüm fotoğraf\'a dokun.</string>
 </resources>

@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,16 +51,20 @@ private val pages = listOf(
         str(R.string.pick_a_photo_take_one_or),
     ) { accent, card, line -> artPhoto(accent, card, line) },
     Page(
-        str(R.string.circle_what_you_want),
-        str(R.string.draw_around_any_part_of_the),
-    ) { accent, card, line -> artDots(accent, card, line) },
+        str(R.string.onb_copies_title),
+        str(R.string.onb_copies_body),
+    ) { accent, card, line -> artCopies(accent, card, line) },
+    Page(
+        str(R.string.onb_sites_title),
+        str(R.string.onb_sites_body),
+    ) { accent, card, line -> artRail(accent, card, line) },
     Page(
         str(R.string.search_from_anywhere),
-        str(R.string.add_the_search_screenshot_tile_to),
+        str(R.string.onb_share_body),
     ) { accent, card, line -> artTiles(accent, card, line) },
 )
 
-/** Three short welcome screens shown on first launch. */
+/** Four short welcome screens shown on first launch: search, exact copies, sites and the rail, sharing. */
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
     val pager = rememberPagerState { pages.size }
@@ -168,4 +173,32 @@ private fun DrawScope.artTiles(accent: Color, card: Color, line: Color) {
     }
     val center = Offset(w * 0.17f + tile / 2, w * 0.17f + tile / 2)
     brackets(card, center.x - tile * 0.22f, center.y - tile * 0.22f, center.x + tile * 0.22f, center.y + tile * 0.22f, tile * 0.12f, tile * 0.06f)
+}
+
+private fun DrawScope.artCopies(accent: Color, card: Color, line: Color) {
+    // Your photo, and a result that is the same picture: bigger, tilted, with the orange "copy" mark.
+    val w = size.width
+    drawRoundRect(card, Offset(w * 0.08f, w * 0.3f), Size(w * 0.34f, w * 0.42f), CornerRadius(26f))
+    drawRoundRect(line, Offset(w * 0.08f, w * 0.3f), Size(w * 0.34f, w * 0.42f), CornerRadius(26f), style = Stroke(3f))
+    drawCircle(accent.copy(alpha = 0.22f), w * 0.07f, Offset(w * 0.25f, w * 0.47f))
+    rotate(8f, Offset(w * 0.68f, w * 0.5f)) {
+        drawRoundRect(card, Offset(w * 0.46f, w * 0.18f), Size(w * 0.44f, w * 0.6f), CornerRadius(30f))
+        drawRoundRect(line, Offset(w * 0.46f, w * 0.18f), Size(w * 0.44f, w * 0.6f), CornerRadius(30f), style = Stroke(3f))
+        drawCircle(accent.copy(alpha = 0.22f), w * 0.1f, Offset(w * 0.68f, w * 0.42f))
+    }
+    drawCircle(Color(0xFFD97757), w * 0.065f, Offset(w * 0.86f, w * 0.2f))
+    val tick = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.83f, w * 0.2f); lineTo(w * 0.855f, w * 0.225f); lineTo(w * 0.895f, w * 0.175f) }
+    drawPath(tick, Color.White, style = Stroke(w * 0.014f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+}
+
+private fun DrawScope.artRail(accent: Color, card: Color, line: Color) {
+    // A website page, and the small rail in its corner: results above, your photo (orange ring) below.
+    val w = size.width
+    drawRoundRect(card, Offset(w * 0.12f, w * 0.06f), Size(w * 0.76f, w * 0.88f), CornerRadius(34f))
+    drawRoundRect(line, Offset(w * 0.12f, w * 0.06f), Size(w * 0.76f, w * 0.88f), CornerRadius(34f), style = Stroke(3f))
+    for (i in 0..3) drawRoundRect(accent.copy(alpha = 0.10f), Offset(w * 0.2f, w * (0.16f + i * 0.13f)), Size(w * (if (i % 2 == 0) 0.5f else 0.36f), w * 0.06f), CornerRadius(12f))
+    drawRoundRect(accent, Offset(w * 0.66f, w * 0.56f), Size(w * 0.16f, w * 0.32f), CornerRadius(w * 0.08f))
+    for (r in 0..1) for (c in 0..1) drawRoundRect(card, Offset(w * (0.695f + c * 0.05f), w * (0.6f + r * 0.05f)), Size(w * 0.042f, w * 0.042f), CornerRadius(5f))
+    drawCircle(Color(0xFFD97757), w * 0.05f, Offset(w * 0.74f, w * 0.8f))
+    drawCircle(card, w * 0.036f, Offset(w * 0.74f, w * 0.8f))
 }

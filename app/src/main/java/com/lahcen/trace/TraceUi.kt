@@ -333,13 +333,15 @@ fun ClaudeSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val haptics = rememberHaptics()
     val x by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 700f), label = "switch")
     val track = androidx.compose.ui.graphics.lerp(if (Palette.dark) Color(0xFF3A3A3A) else Color(0xFFD5D3CC), ClaudeBlue, x)
+    // The knob moves toward the end of the line: left in right-to-left (Arabic).
+    val rtlSign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
     Box(
         Modifier.size(width = 44.dp, height = 26.dp).clip(CircleShape).background(track)
             .clickable(onClickLabel = if (checked) str(R.string.turn_off) else str(R.string.turn_on)) { haptics.tick(); onChange(!checked) }
             .padding(3.dp),
     ) {
         Box(
-            Modifier.graphicsLayer { translationX = x * 18.dp.toPx() }.size(20.dp).clip(CircleShape)
+            Modifier.graphicsLayer { translationX = x * 18.dp.toPx() * rtlSign }.size(20.dp).clip(CircleShape)
                 .background(if (checked) Color.White else if (Palette.dark) Color(0xFFBDBDBD) else Color.White),
         )
     }
