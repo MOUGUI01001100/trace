@@ -255,8 +255,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             onVideo = go(act.video),
             onLink = go(ui.askLink),
             onSeveral = go(act.batch),
-            onScreenshot = go(act.screenshot),
-            title = str(R.string.choose_a_photo),
+            title = null,
         )
     }
 }
@@ -340,6 +339,13 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
         // Home stays short: the greeting, one smart spot (a screenshot you just took or an image you copied) and Recent.
         // Your latest photos and every other way in are under Choose a photo.
         val clip = s.clip
+        // The smart spot's quiet fallback: with no screenshot or copied image to offer, a small row of your latest
+        // photos (tap = search), so home is never just empty space.
+        val ctxS = LocalContext.current
+        if (clip == null && s.query == null && remember(Store.incognito) { showLatestStrip(ctxS) }) {
+            Text(str(R.string.your_latest_photos), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+            PhotoStrip(act.photoSearch, act.photoEdit, Modifier.padding(bottom = 6.dp), width = 64.dp, height = 84.dp)
+        }
         if (clip != null) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainer)

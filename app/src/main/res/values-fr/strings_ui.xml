@@ -429,4 +429,6 @@
     <string name="screenshot_circled_tip">Trace a entouré l\'image de votre capture. Touchez Photo entière pour tout rechercher.</string>
     <string name="report_a_problem">Signaler un problème</string>
     <string name="typical_search_time">Résultats en %1$s</string>
+    <string name="gallery">Galerie</string>
+    <string name="video">Vidéo</string>
 </resources>
