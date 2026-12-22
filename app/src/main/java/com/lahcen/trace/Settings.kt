@@ -444,7 +444,7 @@ private fun ModeTile(m: ThemeMode, on: Boolean, onClick: () -> Unit) {
             }
             val ink = if (m == ThemeMode.LIGHT) dark else light
             drawRoundRect(ink.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.3f), androidx.compose.ui.geometry.Size(size.width * 0.45f, size.height * 0.1f), androidx.compose.ui.geometry.CornerRadius(4f))
-            drawCircle(androidx.compose.ui.graphics.Color(0xFFD97757), size.height * 0.1f, androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.72f))
+            drawCircle(Ui.Accent, size.height * 0.1f, androidx.compose.ui.geometry.Offset(size.width * 0.78f, size.height * 0.72f))
         }
     }
 }

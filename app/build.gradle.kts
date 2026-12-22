@@ -19,6 +19,9 @@ android {
         // Phones only, 64-bit ARM (every phone from the last several years). Leaving out 32-bit and emulator
         // libraries makes the APK several MB smaller. Add "armeabi-v7a" back if an old 32-bit phone needs Trace.
         ndk { abiFilters += listOf("arm64-v8a") }
+        // Device tests (devices.yml) run on x86_64 emulators: built with -Pemulator only, never in the APK people get.
+        if (project.hasProperty("emulator")) ndk { abiFilters += listOf("x86_64") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // The release key lives only in GitHub secrets (TRACE_KEYSTORE_B64, TRACE_KEYSTORE_PASSWORD, TRACE_KEY_ALIAS);
@@ -37,9 +40,10 @@ android {
 
     buildTypes {
         debug {
-            // R8: drop unused code and resources to make the APK smaller.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // R8: drop unused code and resources to make the APK smaller (not for device tests, which need every class).
+            val forTests = project.hasProperty("emulator")
+            isMinifyEnabled = !forTests
+            isShrinkResources = !forTests
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // The APK people install: not debuggable (much faster Compose), shrunk by R8, with a baseline
@@ -110,4 +114,12 @@ dependencies {
     // Starts the real MainActivity in a simulated Android, to catch start-up crashes in CI.
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("androidx.test:core:1.6.1")
+
+    // Device tests (app/src/androidTest): the real app on emulated phones of different sizes (devices.yml).
+    androidTestImplementation(bom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

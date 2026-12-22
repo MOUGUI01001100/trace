@@ -757,7 +757,7 @@ private fun WebsiteTopBar(
         alpha = (k * 1.6f).coerceIn(0f, 1f)
     }
     Row(
-        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().heightIn(min = 62.dp)
+        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().heightIn(min = Ui.BarHeight)
             .shadow(if (light) 0.dp else 14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
             .clip(CircleShape).background(cardBg).border(1.dp, edge, CircleShape).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -830,7 +830,7 @@ private fun WebsiteRail(
     LaunchedEffect(hasFrame) { if (hasFrame) { delay(300); frameWords = true; delay(2_600); frameWords = false } else frameWords = false }
     val frameA by androidx.compose.animation.core.animateFloatAsState(if (frameWords || words) 1f else 0f, tween(220), label = "railFrameA")
     val wordsW by androidx.compose.animation.core.animateDpAsState(
-        if (words || frameWords) 222.dp else 62.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
+        if (words || frameWords) 222.dp else Ui.BarHeight, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
     )
     val wordsA by androidx.compose.animation.core.animateFloatAsState(if (words) 1f else 0f, tween(if (words) 260 else 160, delayMillis = if (words) 120 else 0), label = "railWordsA")
     val pageDp = (conf.screenHeightDp - 110).coerceAtLeast(300)
@@ -843,13 +843,13 @@ private fun WebsiteRail(
     )
     val fullW = (conf.screenWidthDp - 20).dp
     val w = androidx.compose.ui.unit.lerp(fullW, wordsW, k)
-    val h = androidx.compose.ui.unit.lerp(62.dp, railH, k)
+    val h = androidx.compose.ui.unit.lerp(Ui.BarHeight, railH, k)
     val bottom = androidx.compose.ui.unit.lerp(12.dp, lift, k)
-    val corner = RoundedCornerShape(31.dp)
+    val corner = Ui.BarShape
     val thumbs = remember(stack) { stack.mapNotNull { thumbCache.get(it) } }
     Box(
         modifier.padding(end = 10.dp, bottom = bottom).size(w, h)
-            .shadow(14.dp, RoundedCornerShape(31.dp), clip = false)
+            .shadow(14.dp, Ui.BarShape, clip = false)
             .clip(corner).background(webCardBg).border(1.dp, webEdge, corner),
     ) {
         // The bar's look while it is still wide (start of the morph, and on the way back).
@@ -866,7 +866,7 @@ private fun WebsiteRail(
         ) {
             if (onFrame != null) {
                 RailRow(str(R.string.search_this_frame), frameA, Modifier.padding(top = 6.dp), onFrame) {
-                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFD97757)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Ui.Accent), contentAlignment = Alignment.Center) {
                         Icon(LineIcons.Lens, null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -881,7 +881,7 @@ private fun WebsiteRail(
                 Box(Modifier.padding(vertical = 6.dp).padding(end = 16.dp).width(26.dp).height(1.dp).background(webEdge))
                 RailRow(str(R.string.show_my_photo), wordsA, Modifier, { onShowPhoto?.invoke() }) {
                     // Your photo: Trace's orange ring, so it never looks like the results mosaic above it.
-                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFD97757)).padding(2.5.dp)) {
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Ui.Accent).padding(2.5.dp)) {
                         if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                     }
                 }
@@ -895,7 +895,7 @@ private fun WebsiteRail(
 private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.padding(horizontal = 6.dp).heightIn(min = 50.dp).clip(CircleShape).springPress().clickable(onClick = onClick)
+        modifier.padding(horizontal = 6.dp).heightIn(min = Ui.BarButton).clip(CircleShape).springPress().clickable(onClick = onClick)
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -904,7 +904,7 @@ private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: (
             modifier = Modifier.graphicsLayer { alpha = wordsA }.padding(start = 12.dp, end = 10.dp),
         )
         // Not clipped: the results count badge sits on the icon's edge (each icon rounds itself).
-        Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.size(Ui.BarButton), contentAlignment = Alignment.Center) { icon() }
     }
 }
 
@@ -913,7 +913,7 @@ private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: (
 @Composable
 private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, count: Int) {
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(Ui.BarButton), contentAlignment = Alignment.Center) {
         if (thumbs.isEmpty()) Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
         else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             for (r in 0..1) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -926,8 +926,8 @@ private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>,
             }
         }
         if (count > 0) Box(
-            Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).height(15.dp).widthIn(min = 15.dp)
-                .clip(CircleShape).background(Color(0xFFD97757)).border(1.5.dp, webCardBg, CircleShape).padding(horizontal = 3.dp),
+            Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).height(Ui.BadgeHeight).widthIn(min = Ui.BadgeHeight)
+                .clip(CircleShape).background(Ui.Accent).border(1.5.dp, webCardBg, CircleShape).padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center,
         ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
     }

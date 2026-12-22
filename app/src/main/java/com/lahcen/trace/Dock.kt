@@ -56,7 +56,7 @@ import androidx.compose.animation.core.tween
 fun TraceDock(
     onCamera: () -> Unit,
     onPhotos: () -> Unit,
-    onMore: () -> Unit,
+    onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     open: Boolean = false,
     /** "Bar unfolds": these rows appear inside the bar, above the buttons, while open. */
@@ -86,12 +86,13 @@ fun TraceDock(
             }
         }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(6.dp),
+            Modifier.fillMaxWidth().heightIn(min = Ui.BarHeight).padding(6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledCircle(LineIcons.Camera, str(R.string.camera), onCamera)
-            WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = 50.dp)
-            FilledCircle(LineIcons.Plus, if (open) str(R.string.close) else str(R.string.more_ways_to_search), onMore, rotate = turn)
+            WhitePill(str(R.string.choose_a_photo), onPhotos, Modifier.weight(1f), height = Ui.BarButton)
+            // No "+" any more on home: Choose a photo opens a sheet with every other way in.
+            if (onMore != null) FilledCircle(LineIcons.Plus, if (open) str(R.string.close) else str(R.string.more_ways_to_search), onMore, rotate = turn)
         }
     }
 }
@@ -111,7 +112,7 @@ private fun DockRow(e: MenuEntry) {
 }
 
 @Composable
-private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = 50.dp, rotate: Float = 0f) {
+private fun FilledCircle(icon: ImageVector, label: String, onClick: () -> Unit, size: Dp = Ui.BarButton, rotate: Float = 0f) {
     val cs = MaterialTheme.colorScheme
     Box(
         Modifier.springPress(0.9f).size(size).clip(CircleShape).background(Cards.button).clickable(onClickLabel = label, onClick = onClick),

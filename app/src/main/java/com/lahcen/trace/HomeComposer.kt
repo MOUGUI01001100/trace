@@ -164,18 +164,8 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     }
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(false) }
-    // What the "+" menu offers, shared by every style. Each one closes the menu first.
-    val plusEntries = run {
-        val clip = s.clip
-        fun go(a: () -> Unit): () -> Unit = { sheet = false; a() }
-        listOfNotNull(
-            clip?.let { MenuEntry(if (it is ClipOffer.Image) str(R.string.copied_image) else str(R.string.copied_image_link), LineIcons.Photo, onClick = go(act.clipSearch)) },
-            MenuEntry(str(R.string.screenshot), LineIcons.Screenshot, onClick = go(act.screenshot)),
-            MenuEntry(str(R.string.several_photos), LineIcons.Several, onClick = go(act.batch)),
-            MenuEntry(str(R.string.frame_from_a_video), LineIcons.Video, onClick = go(act.video)),
-            MenuEntry(str(R.string.image_link), LineIcons.Link, onClick = go(ui.askLink)),
-        )
-    }
+    // "Choose a photo" opens one sheet with your latest photos and every other way in (no "+" on home any more).
+    var choose by remember { mutableStateOf(false) }
     val active = s.query != null || s.busy
 
     // Claude's layout: the top bar on a darker frame, the page in a rounded card under it. Like Claude, the side
@@ -239,10 +229,8 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                     else if (m == 1) ComposerViewfinder(act)
                     // One home bar for everyone (the picker in Settings was removed).
                     else TraceDock(
-                        onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.success(); act.gallery() },
-                        onMore = { haptics.tap(); Tips.done("plus"); sheet = !sheet },
-                        open = sheet,
-                        unfold = plusEntries, // "+" opens the options inside the bar (Bar unfolds)
+                        onCamera = { haptics.tap(); Finder.camera(act) }, onPhotos = { haptics.tap(); Tips.done("plus"); choose = true },
+                        onMore = null,
                     )
                 }
             }
@@ -256,6 +244,21 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     }
     androidx.activity.compose.BackHandler(enabled = drawer.targetValue == DrawerValue.Open) { scope.launch { closeMenu(drawer) } }
     androidx.activity.compose.BackHandler(enabled = sheet) { sheet = false }
+    if (choose) {
+        fun go(a: () -> Unit): () -> Unit = { choose = false; a() }
+        NewSearchSheet(
+            onDismiss = { choose = false },
+            onPhoto = { uri -> choose = false; act.photoSearch(uri) },
+            onEditPhoto = { uri -> choose = false; act.photoEdit(uri) },
+            onCamera = null,
+            onGallery = go(act.gallery),
+            onVideo = go(act.video),
+            onLink = go(ui.askLink),
+            onSeveral = go(act.batch),
+            onScreenshot = go(act.screenshot),
+            title = str(R.string.choose_a_photo),
+        )
+    }
 }
 
 // Claude's menu timing: quick and decelerating (about a quarter of a second), not a slow even slide.
@@ -334,11 +337,8 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
         Spacer(Modifier.height(18.dp))
         HomeNotices(s, act, showClip = false)
         // Your latest photos: one tap searches (no picker, no Done, no edit screen).
-        val ctxS = LocalContext.current
-        if (s.query == null && remember(Store.incognito) { showLatestStrip(ctxS) }) {
-            Text(str(R.string.your_latest_photos), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
-            PhotoStrip(act.photoSearch, act.photoEdit, Modifier.padding(bottom = 14.dp))
-        }
+        // Home stays short: the greeting, one smart spot (a screenshot you just took or an image you copied) and Recent.
+        // Your latest photos and every other way in are under Choose a photo.
         val clip = s.clip
         if (clip != null) {
             Row(
@@ -380,23 +380,6 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
         }
         // Concept 6: saved collections as chips, then recent searches as a list (like Claude's sidebar).
         val ctx = LocalContext.current
-        val line = Tok.line
-        val collections = Store.collections()
-        if (collections.isNotEmpty()) {
-            Text(str(R.string.saved), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 10.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                collections.forEach { c ->
-                    Row(
-                        Modifier.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape).border(1.dp, line, CircleShape)
-                            .clickable(onClickLabel = str(R.string.open_x, c)) { haptics.tap(); act.favorites() }.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(LineIcons.Bookmark, null, tint = cs.onSurface, modifier = Modifier.size(15.dp))
-                        Text(c, color = cs.onSurface, fontSize = TextSize.Subhead, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
-                    }
-                }
-            }
-        }
         val recent = Store.history.take(6)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(str(R.string.recent), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f))
@@ -409,7 +392,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
             Box {
             Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(item, menu, { menu = false }, ::deleteHistoryWithUndo) }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().heightIn(min = Ui.BarHeight).clip(RoundedCornerShape(14.dp))
                     .combinedClickable(
                         onClickLabel = str(R.string.search_again), onClick = { haptics.tap(); act.openHistory(item) },
                         onLongClick = { haptics.longPress(); menu = true },
@@ -504,7 +487,7 @@ private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, s
     }
 }
 
-private val DockShape = RoundedCornerShape(31.dp)
+private val DockShape = Ui.BarShape
 
 @Composable
 private fun Modifier.dock(): Modifier {

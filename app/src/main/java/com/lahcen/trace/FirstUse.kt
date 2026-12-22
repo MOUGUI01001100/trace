@@ -100,7 +100,7 @@ private fun HelpCard(title: String?, lines: List<String>, modifier: Modifier, on
             modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
         lines.forEach { l ->
             Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.padding(top = 8.dp, end = 10.dp).size(6.dp).clip(CircleShape).background(Color(0xFFD97757)))
+                Box(Modifier.padding(top = 8.dp, end = 10.dp).size(6.dp).clip(CircleShape).background(Ui.Accent))
                 Text(l, color = cs.onSurface, fontSize = TextSize.Subhead)
             }
         }
