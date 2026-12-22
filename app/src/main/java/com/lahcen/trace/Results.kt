@@ -187,6 +187,12 @@ private fun ResultsContent(
 
     // Trace's own results list: what was read from each engine's page, and whether its full page is showing.
     val native = cached.native
+    // Speed: time from this search to each engine's first results (Settings shows the typical time).
+    LaunchedEffect(query) {
+        if (cached.views.isEmpty()) Diagnostics.searchStarted()
+        androidx.compose.runtime.snapshotFlow { native.filterValues { it.isNotEmpty() }.keys.toList() }
+            .collect { es -> es.forEach { Diagnostics.firstResults(ctx, it.title) } }
+    }
     // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
     val fullPage = remember(query) { mutableStateMapOf<Engine, Boolean>() }
     // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
@@ -240,7 +246,8 @@ private fun ResultsContent(
         val minePrep = withContext(Dispatchers.Default) { runCatching { ImageMatch.prepare(photo.bitmap) }.getOrNull() }
         if (mineVec == null && mineHash == null) return@LaunchedEffect
         // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
-        val todo = merged.take(64).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
+        // Low-end phones compare fewer pictures, so the list stays smooth.
+        val todo = merged.take(if (Perf.light(ctx)) 32 else 64).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
         if (todo.isNotEmpty()) {
             comparing = true
             try {
@@ -303,7 +310,7 @@ private fun ResultsContent(
             if (replace) {
                 // Still nothing (slow page): keep "Reading…" a little longer, then say so.
                 delay(6000)
-                if (native[e] == null) native[e] = emptyList()
+                if (native[e] == null) { native[e] = emptyList(); Diagnostics.note(ctx, "${e.title}: no results read") }
                 return@launch
             }
             // Read once the page is up, then again only if the page actually changed since (more pictures loaded in).

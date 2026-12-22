@@ -292,6 +292,10 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                                 cookieMode = modes[i]; prefs.cookieMode = modes[i]
                             }
                             NavRow(LineIcons.Shield, str(R.string.privacy_policy), null) { openPrivacyPolicy(ctx) }
+                            // What went wrong lately and how fast searches are, in a report the user chooses to send.
+                            NavRow(LineIcons.Info, str(R.string.report_a_problem), Diagnostics.speedSummary(ctx)?.let { str(R.string.typical_search_time, it) }) {
+                                CrashReports.send(ctx, Diagnostics.report(ctx))
+                            }
                         }
                         Hint(str(R.string.cookie_banners_hint))
                         Gap()
