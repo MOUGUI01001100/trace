@@ -121,11 +121,14 @@ fun PhotoPanel(
                 Text(tx("chooseSubtitle", str(R.string.or_share_one_to_trace_from)), color = Muted, fontSize = TextSize.Footnote, textAlign = TextAlign.Center)
             }
         }
-        if (s.query != null && !s.busy) {
-            AppIconButton(
-                onClick = { haptics.tap(); act.clear() },
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(Tok.scrim),
-            ) { Icon(LineIcons.Close, str(R.string.remove_photo), tint = Color.White) }
+        // "+ New photo" (was a bare ✕ people missed): opens Choose a photo to search another one.
+        if (s.query != null && !s.busy) Row(
+            Modifier.align(Alignment.TopEnd).padding(10.dp).height(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))
+                .clickable(onClickLabel = str(R.string.new_photo)) { haptics.tap(); NewPhoto.asked = true }.padding(start = 10.dp, end = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LineIcons.Plus, null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Text(str(R.string.new_photo), color = Color.White, fontSize = TextSize.Footnote, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }

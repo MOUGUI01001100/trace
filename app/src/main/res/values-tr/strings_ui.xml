@@ -424,4 +424,5 @@
     <string name="typical_search_time">Sonuçlar %1$s içinde</string>
     <string name="gallery">Galeri</string>
     <string name="video">Video</string>
+    <string name="new_photo">Yeni fotoğraf</string>
 </resources>

@@ -464,10 +464,7 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             // Selected (white) while the whole photo is what will be searched; tap it to drop a circled part.
             ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
         }
-        // A clear way to start over with another photo (the small ✕ on the photo was easy to miss).
-        if (s.photo != null && !s.busy) ComposerTool(LineIcons.Plus, str(R.string.new_search), Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            haptics.tap(); NewPhoto.asked = true
-        }
+
         // The no-ads offer (after a full-screen ad): in the free space under the tools, covering nothing.
         if (s.photo != null && !s.busy) {
             androidx.compose.runtime.DisposableEffect(Unit) { RewardSlot.inline = true; onDispose { RewardSlot.inline = false } }
@@ -862,5 +859,5 @@ private fun ScreenshotAccessCard() {
     }
 }
 
-/** "New search" under the photo tools: opens the Choose a photo sheet (your latest photos and every other way in). */
+/** "+ New photo" on the photo: opens the Choose a photo sheet (your latest photos and every other way in). */
 object NewPhoto { var asked by androidx.compose.runtime.mutableStateOf(false) }
