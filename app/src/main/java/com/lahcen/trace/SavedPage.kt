@@ -848,7 +848,7 @@ private fun WebsiteRail(
     LaunchedEffect(hasFrame) { if (hasFrame) { delay(300); frameWords = true; delay(2_600); frameWords = false } else frameWords = false }
     val frameA by androidx.compose.animation.core.animateFloatAsState(if (frameWords || words) 1f else 0f, tween(220), label = "railFrameA")
     val wordsW by androidx.compose.animation.core.animateDpAsState(
-        if (words || frameWords) 214.dp else 58.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
+        if (words || frameWords) 222.dp else 62.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
     )
     val wordsA by androidx.compose.animation.core.animateFloatAsState(if (words) 1f else 0f, tween(if (words) 260 else 160, delayMillis = if (words) 120 else 0), label = "railWordsA")
     val pageDp = (conf.screenHeightDp - 110).coerceAtLeast(300)
@@ -857,17 +857,17 @@ private fun WebsiteRail(
         spring(dampingRatio = 0.72f, stiffness = 380f), label = "railLift",
     )
     val railH by androidx.compose.animation.core.animateDpAsState(
-        (58 + (if (show) 60 else 0) + (if (hasFrame) 60 else 0)).dp, spring(dampingRatio = 0.7f, stiffness = 360f), label = "railH",
+        (62 + (if (show) 63 else 0) + (if (hasFrame) 63 else 0)).dp, spring(dampingRatio = 0.7f, stiffness = 360f), label = "railH",
     )
     val fullW = (conf.screenWidthDp - 20).dp
     val w = androidx.compose.ui.unit.lerp(fullW, wordsW, k)
     val h = androidx.compose.ui.unit.lerp(62.dp, railH, k)
     val bottom = androidx.compose.ui.unit.lerp(12.dp, lift, k)
-    val corner = RoundedCornerShape(minOf(31f, 29f + 2f * (1f - k)).dp)
+    val corner = RoundedCornerShape(31.dp)
     val thumbs = remember(stack) { stack.mapNotNull { thumbCache.get(it) } }
     Box(
         modifier.padding(end = 10.dp, bottom = bottom).size(w, h)
-            .shadow(14.dp, RoundedCornerShape(29.dp), clip = false)
+            .shadow(14.dp, RoundedCornerShape(31.dp), clip = false)
             .clip(corner).background(webCardBg).border(1.dp, webEdge, corner),
     ) {
         // The bar's look while it is still wide (start of the morph, and on the way back).
@@ -913,7 +913,7 @@ private fun WebsiteRail(
 private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.padding(horizontal = 6.dp).height(46.dp).clip(CircleShape).springPress().clickable(onClick = onClick)
+        modifier.padding(horizontal = 6.dp).height(50.dp).clip(CircleShape).springPress().clickable(onClick = onClick)
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -922,7 +922,7 @@ private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: (
             modifier = Modifier.graphicsLayer { alpha = wordsA }.padding(start = 12.dp, end = 10.dp),
         )
         // Not clipped: the results count badge sits on the icon's edge (each icon rounds itself).
-        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) { icon() }
     }
 }
 
@@ -931,7 +931,7 @@ private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: (
 @Composable
 private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, count: Int) {
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
         if (thumbs.isEmpty()) Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
         else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             for (r in 0..1) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
