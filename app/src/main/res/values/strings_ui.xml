@@ -342,7 +342,7 @@
     <string name="show_latest_photos_hint">Your newest photos as a one-tap row on home and in New. Hidden in incognito.</string>
     <string name="edit_before_searching">Edit before searching</string>
     <string name="edit_before_searching_hint">Open a picked photo to circle or crop first, instead of searching its main object right away.</string>
-    <string name="tap_your_photo_to_change">Trace searched the main object. Tap your photo at the top to change what\'s searched.</string>
+    <string name="tap_your_photo_to_change">Only part of your photo was searched. Tap your photo at the top to change what\'s searched.</string>
     <string name="add_frame">Add frame</string>
     <string name="remove">Remove</string>
     <string name="open_in_app">Open in app</string>

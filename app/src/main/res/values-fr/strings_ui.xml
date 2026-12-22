@@ -346,7 +346,7 @@
     <string name="show_latest_photos_hint">Vos photos les plus récentes, à un toucher, sur l\'accueil et dans Nouveau. Masquées en navigation privée.</string>
     <string name="edit_before_searching">Modifier avant de chercher</string>
     <string name="edit_before_searching_hint">Ouvrir la photo choisie pour l\'entourer ou la recadrer d\'abord, au lieu de chercher tout de suite l\'objet principal.</string>
-    <string name="tap_your_photo_to_change">Trace a cherché l\'objet principal. Touchez votre photo en haut pour changer ce qui est cherché.</string>
+    <string name="tap_your_photo_to_change">Seule une partie de votre photo a été recherchée. Touchez votre photo en haut pour changer ce qui est recherché.</string>
     <string name="add_frame">Ajouter l\'image</string>
     <string name="remove">Retirer</string>
     <string name="open_in_app">Ouvrir dans l\'app</string>

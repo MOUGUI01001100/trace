@@ -358,7 +358,7 @@
     <string name="show_latest_photos_hint">أحدث صورك بلمسة واحدة في الرئيسية وفي «جديد». تُخفى في وضع التصفح الخفي.</string>
     <string name="edit_before_searching">التعديل قبل البحث</string>
     <string name="edit_before_searching_hint">فتح الصورة المختارة لتحديدها أو قصّها أولًا، بدل البحث عن العنصر الرئيسي فورًا.</string>
-    <string name="tap_your_photo_to_change">بحث Trace عن العنصر الرئيسي. المس صورتك في الأعلى لتغيير ما يُبحث عنه.</string>
+    <string name="tap_your_photo_to_change">تم البحث عن جزء من صورتك فقط. اضغط على صورتك في الأعلى لتغيير ما يتم البحث عنه.</string>
     <string name="add_frame">إضافة لقطة</string>
     <string name="remove">إزالة</string>
     <string name="open_in_app">فتح في التطبيق</string>

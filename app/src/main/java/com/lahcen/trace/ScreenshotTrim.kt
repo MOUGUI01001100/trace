@@ -47,9 +47,11 @@ object ScreenshotTrim {
         val y1 = h - edge(rowUi.reversedArray(), maxOf(2, h / 50))
         if (y1 - y0 < h * 0.2f) return null
         val colUi = BooleanArray(w) { x -> var n = 0; for (y in y0 until y1) line[n++] = px[y * w + x]; uiLike(line, n, counts) }
-        val x0 = edge(colUi, maxOf(2, w / 50))
-        val x1 = w - edge(colUi.reversedArray(), maxOf(2, w / 50))
-        if (x1 - x0 < w * 0.2f) return null
+        var x0 = edge(colUi, maxOf(2, w / 50))
+        var x1 = w - edge(colUi.reversedArray(), maxOf(2, w / 50))
+        // Sides are trimmed only when most of the width stays (side panels, black bars). White page margins around
+        // a product made a thin tall strip that cut its name and price: keep the full width then.
+        if (x1 - x0 < w * 0.6f) { x0 = 0; x1 = w }
         // Nothing worth trimming (less than ~7 % of the screenshot): leave it whole.
         if ((x1 - x0).toFloat() * (y1 - y0) > 0.93f * w * h) return null
         return RectF(x0.toFloat() / w, y0.toFloat() / h, x1.toFloat() / w, y1.toFloat() / h)

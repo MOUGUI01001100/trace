@@ -378,7 +378,7 @@ private fun ResultsContent(
             delay(1200)
             wv.evaluateJavascript(NAME_JS) { raw ->
                 val name = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull()?.trim()?.lines()?.firstOrNull()?.trim()
-                if (name != null && name.length in 2..48 && BORING_NAMES.none { name.equals(it, ignoreCase = true) }) { Store.setLabel(id, name); googleNamed = true }
+                if (name != null && goodName(name)) { Store.setLabel(id, name); googleNamed = true }
             }
         }
     }
@@ -401,7 +401,7 @@ private fun ResultsContent(
                     val t = o.optString("title").trim().trim('"', '“', '”', '«', '»', '\'').trim()
                     overview = t to text
                     // A better name in Recent and History than the phone's guess ("Sky", "Product").
-                    if (t.length in 2..48 && BORING_NAMES.none { t.equals(it, true) }) Store.idOf(query)?.let { Store.setLabel(it, t); googleNamed = true }
+                    if (goodName(t)) Store.idOf(query)?.let { Store.setLabel(it, t); googleNamed = true }
                     return@launch
                 }
             }
