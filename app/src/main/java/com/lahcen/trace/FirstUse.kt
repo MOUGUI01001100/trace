@@ -56,7 +56,7 @@ fun WhatsNewCard(modifier: Modifier = Modifier) {
     var show by remember { mutableStateOf(!FirstUse.seen(ctx, key)) }
     // Waits while the photo-access card is asking (one card at a time).
     val asking = ctx.checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
-        !Tips.seen("shotAccess").also { Tips.init(ctx) }
+        run { Tips.init(ctx); !Tips.seen("shotAccess") }
     if (!show || asking) return
     UpWhile(key)
     val lines = tx("whatsNew", str(R.string.whats_new_items)).split('\n').map { it.trim() }.filter { it.isNotEmpty() }

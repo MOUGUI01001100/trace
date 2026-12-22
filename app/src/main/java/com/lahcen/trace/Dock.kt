@@ -127,6 +127,12 @@ private fun WhitePill(text: String, onClick: () -> Unit, modifier: Modifier = Mo
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(LineIcons.Photo, null, tint = cs.surface, modifier = Modifier.size(21.dp))
-        Text(text, color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        // With large text the label gets a little smaller to fit, instead of being cut ("Choose a p…").
+        androidx.compose.foundation.text.BasicText(
+            text, Modifier.padding(start = 9.dp),
+            style = androidx.compose.ui.text.TextStyle(color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = TextSize.Headline),
+        )
     }
 }
