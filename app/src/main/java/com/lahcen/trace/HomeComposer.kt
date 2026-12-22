@@ -166,6 +166,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
     var sheet by remember { mutableStateOf(false) }
     // "Choose a photo" opens one sheet with your latest photos and every other way in (no "+" on home any more).
     var choose by remember { mutableStateOf(false) }
+    if (NewPhoto.asked) { NewPhoto.asked = false; choose = true }
     val active = s.query != null || s.busy
 
     // Claude's layout: the top bar on a darker frame, the page in a rounded card under it. Like Claude, the side
@@ -462,6 +463,10 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
             ComposerTool(TraceIcons.Text, str(R.string.copy_text), Modifier.weight(1f)) { haptics.tap(); act.ocr() }
             // Selected (white) while the whole photo is what will be searched; tap it to drop a circled part.
             ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
+        }
+        // A clear way to start over with another photo (the small ✕ on the photo was easy to miss).
+        if (s.photo != null && !s.busy) ComposerTool(LineIcons.Plus, str(R.string.new_search), Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            haptics.tap(); NewPhoto.asked = true
         }
         // The no-ads offer (after a full-screen ad): in the free space under the tools, covering nothing.
         if (s.photo != null && !s.busy) {
@@ -856,3 +861,6 @@ private fun ScreenshotAccessCard() {
         }
     }
 }
+
+/** "New search" under the photo tools: opens the Choose a photo sheet (your latest photos and every other way in). */
+object NewPhoto { var asked by androidx.compose.runtime.mutableStateOf(false) }
