@@ -419,8 +419,6 @@
     <string name="whats_new_items">Videolu bir sayfayı Trace\'e paylaş ve aranacak kareyi seç\nEkran görüntüleri: Trace, telefon çubukları olmadan görseli işaretler\nBirebir kopyalar artık yakın çekimleri de kapsıyor</string>
     <string name="got_it">Anladım</string>
     <string name="tip_copies">Birebir kopyalar: seninkiyle aynı görsel olan sonuçlar.</string>
-    <string name="tip_photo_edge">Fotoğrafın kenarda bekliyor: sonuçlarla karşılaştırmak için içeri sürükle.</string>
-    <string name="tip_long_press">Siteyi açmadan önizlemek için bir sonuca basılı tut.</string>
     <string name="screenshot_circled_tip">Trace ekran görüntündeki görseli işaretledi. Her şeyi aramak için Tüm fotoğraf\'a dokun.</string>
     <string name="report_a_problem">Sorun bildir</string>
     <string name="typical_search_time">Sonuçlar %1$s içinde</string>

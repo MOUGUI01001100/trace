@@ -419,8 +419,6 @@
     <string name="whats_new_items">Teile eine Seite mit Video mit Trace und wähle das Bild zum Suchen\nScreenshots: Trace kreist das Bild ein, ohne die Leisten des Handys\nExakte Kopien erkennen jetzt auch Nahaufnahmen</string>
     <string name="got_it">Verstanden</string>
     <string name="tip_copies">Exakte Kopien: Ergebnisse, die dasselbe Bild wie deins sind.</string>
-    <string name="tip_photo_edge">Dein Foto wartet am Rand: zieh es herein, um es mit den Ergebnissen zu vergleichen.</string>
-    <string name="tip_long_press">Halte ein Ergebnis gedrückt, um es ohne Öffnen der Website anzusehen.</string>
     <string name="screenshot_circled_tip">Trace hat das Bild in deinem Screenshot eingekreist. Tippe auf Ganzes Foto, um alles zu suchen.</string>
     <string name="report_a_problem">Problem melden</string>
     <string name="typical_search_time">Ergebnisse in %1$s</string>

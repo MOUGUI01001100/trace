@@ -447,8 +447,6 @@
     <string name="whats_new_items">شارك صفحة فيها فيديو مع Trace واختر اللقطة للبحث عنها\nلقطات الشاشة: يحدد Trace الصورة دون أشرطة الهاتف\nالنسخ المطابقة تشمل الآن اللقطات المقرّبة</string>
     <string name="got_it">حسنًا</string>
     <string name="tip_copies">النسخ المطابقة: نتائج هي نفس صورتك.</string>
-    <string name="tip_photo_edge">صورتك تنتظر عند الحافة: اسحبها لتقارنها بالنتائج.</string>
-    <string name="tip_long_press">اضغط مطولًا على نتيجة لمعاينتها دون فتح الموقع.</string>
     <string name="screenshot_circled_tip">حدد Trace الصورة داخل لقطة الشاشة. اضغط «الصورة كاملة» للبحث في كل شيء.</string>
     <string name="report_a_problem">الإبلاغ عن مشكلة</string>
     <string name="typical_search_time">النتائج خلال %1$s</string>

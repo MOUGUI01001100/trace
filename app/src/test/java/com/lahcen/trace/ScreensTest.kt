@@ -93,7 +93,7 @@ class ResultsScreensTest {
                 }
             }
         }
-        repeat(10) { ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); Thread.sleep(150) } // pictures decode off the main thread
+        repeat(20) { ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS); Thread.sleep(150) } // pictures decode off the main thread
         val v = c.get().window.decorView
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))

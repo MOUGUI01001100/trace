@@ -419,8 +419,6 @@
     <string name="whats_new_items">Comparte una página con un vídeo con Trace y elige el fotograma que buscar\nCapturas: Trace rodea la imagen, sin las barras del teléfono\nLas copias exactas ahora incluyen primeros planos</string>
     <string name="got_it">Entendido</string>
     <string name="tip_copies">Copias exactas: resultados que son la misma imagen que la tuya.</string>
-    <string name="tip_photo_edge">Tu foto espera en el borde: arrástrala para compararla con los resultados.</string>
-    <string name="tip_long_press">Mantén pulsado un resultado para verlo sin abrir el sitio.</string>
     <string name="screenshot_circled_tip">Trace ha rodeado la imagen de tu captura. Toca Foto entera para buscarlo todo.</string>
     <string name="report_a_problem">Informar de un problema</string>
     <string name="typical_search_time">Resultados en %1$s</string>

@@ -64,14 +64,15 @@ fun WhatsNewCard(modifier: Modifier = Modifier) {
     HelpCard(str(R.string.whats_new), lines, modifier) { FirstUse.mark(ctx, key); show = false }
 }
 
-/** The first results: what "Exact copies" means, your photo at the edge, press-and-hold. Shown once. */
+/** The first results: what "Exact copies" means. Shown once. */
 @Composable
 fun FirstResultsTips(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var show by remember { mutableStateOf(!FirstUse.seen(ctx, "resultsTips")) }
     if (!show) return
     UpWhile("resultsTips")
-    HelpCard(null, listOf(str(R.string.tip_copies), str(R.string.tip_photo_edge), str(R.string.tip_long_press)), modifier) {
+    // (Press-and-hold already has its own tip in the list.)
+    HelpCard(null, listOf(str(R.string.tip_copies)), modifier) {
         FirstUse.mark(ctx, "resultsTips"); show = false
     }
 }
