@@ -355,7 +355,7 @@ private fun SavedPageContent(
         // The website covers the results completely: a tap anywhere on it (gaps in the top bar included) must never
         // reach the results' bar underneath (that opened "Save to favorites" or your photo).
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final).changes.forEach { it.consume() } } }
+            awaitPointerEventScope { while (true) awaitPointerEvent() } // only catches taps: nothing is consumed, so the page scrolls as usual
         }.navigationBarsPadding()) {
             // The page fades in over the results (and out again) while the bars split and merge.
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(band)) {
@@ -401,6 +401,11 @@ private fun SavedPageContent(
                     val f = CompletableDeferred<Float>()
                     w.evaluateJavascript(BOTTOM_COVER_JS) { r -> f.complete(r?.trim('"')?.toFloatOrNull() ?: 0f) }
                     siteBottom = f.await().coerceIn(0f, 0.6f)
+                    // Pull to refresh only on pages that scroll as a whole. Many pages (video sites above all) scroll
+                    // inside a box instead: there a pull down meant "scroll back up" and got stuck refreshing.
+                    val r = CompletableDeferred<Boolean>()
+                    w.evaluateJavascript(ROOT_SCROLLS_JS) { v -> r.complete(v == "true") }
+                    pull[0]?.isEnabled = r.await()
                 }
             }
             WebsiteRail(
@@ -1087,6 +1092,10 @@ private const val ALLOW_FULLSCREEN_JS = """(function(){try{function fix(f){try{i
 var a=f.getAttribute('allow')||'';if(a.indexOf('fullscreen')<0)f.setAttribute('allow',(a?a+'; ':'')+'fullscreen')}catch(e){}}
 new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(n){if(n.tagName==='IFRAME')fix(n);else if(n.querySelectorAll)n.querySelectorAll('iframe').forEach(fix)})})})
 .observe(document.documentElement||document,{childList:true,subtree:true})}catch(e){}})()"""
+
+private const val ROOT_SCROLLS_JS = """(function(){try{var e=document.scrollingElement||document.documentElement;
+if(!e||e.scrollHeight<=innerHeight+8)return false;var s=getComputedStyle(document.body||e);var h=getComputedStyle(document.documentElement);
+return !(s.overflowY==='hidden'||h.overflowY==='hidden')}catch(x){return true}})()"""
 
 private const val SITE_COLOR_JS = """(function(){try{
   function rgb(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(parseFloat);if(p.length>3&&p[3]<0.9)return null;return p;}
