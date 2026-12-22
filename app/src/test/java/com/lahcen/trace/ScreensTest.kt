@@ -41,6 +41,10 @@ class ScreensTest {
         v.draw(Canvas(b))
         val dir = File("build/screens").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // A small copy for a quick look in the CI log.
+        val small = Bitmap.createScaledBitmap(b, 411, b.height * 411 / b.width, true)
+        File(dir, "small").mkdirs()
+        File(dir, "small/$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 72, it) }
         c.pause().stop().destroy()
     }
 
