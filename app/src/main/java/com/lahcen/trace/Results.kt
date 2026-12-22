@@ -399,6 +399,10 @@ private fun ResultsContent(
                 val code = listOf("function(", "window.", "=>", "{var ", "try{").any { text.contains(it) } || text.count { it == '{' } > 2
                 if (text.isNotBlank() && !code) {
                     val t = o.optString("title").trim().trim('"', '“', '”', '«', '»', '\'').trim()
+                    // Steady top: once a name and overview are showing, a later re-read never swaps them (that made the
+                    // big title vanish and the text change while you were reading). Only a missing name can be filled in.
+                    val had = overview
+                    if (had != null && (had.first.isNotBlank() || t.isBlank())) return@launch
                     overview = t to text
                     // A better name in Recent and History than the phone's guess ("Sky", "Product").
                     if (goodName(t)) Store.idOf(query)?.let { Store.setLabel(it, t); googleNamed = true }
