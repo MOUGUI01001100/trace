@@ -90,8 +90,6 @@ fun SavedPageScreen(
     fromShare: Boolean = false,
 ) = MonoAccent { SavedPageContent(fav, onBack, onSearchAgain, fromResults, photo, pictureUrl, stack, count, fromShare) }
 
-/** Where "Search this frame" sends a picture taken from a website's video (set by the app: a new photo search). */
-object FrameSearch { var go: ((android.graphics.Bitmap) -> Unit)? = null }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -151,11 +149,16 @@ private fun SavedPageContent(
             settings.setSupportMultipleWindows(true)
             if (cookieMode != "leave" && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
                 runCatching { androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, consentFrameJs(cookieMode), setOf("*")) }
+            // Video players inside frames (embedded YouTube, Vimeo, news players) may only go full screen when the frame
+            // allows it: allow it on every frame as it's added, like Chrome does for most embeds.
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
+                runCatching { androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, ALLOW_FULLSCREEN_JS, setOf("*")) }
             settings.javaScriptCanOpenWindowsAutomatically = false
             webChromeClient = object : WebChromeClient() {
                 // Full-screen video: the site hands over its player view; Trace shows it over everything.
                 override fun onShowCustomView(view: android.view.View, callback: CustomViewCallback) {
-                    if (fullView != null) { callback.onCustomViewHidden(); return }
+                    // A new full-screen request replaces any old one (one left behind used to block every next one).
+                    fullDone?.let { runCatching { it.onCustomViewHidden() } }
                     fullView = view; fullDone = callback
                 }
                 override fun onHideCustomView() { fullView = null; fullDone = null }
@@ -352,7 +355,7 @@ private fun SavedPageContent(
         // The website covers the results completely: a tap anywhere on it (gaps in the top bar included) must never
         // reach the results' bar underneath (that opened "Save to favorites" or your photo).
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final).changes.forEach { it.consume() } } }
+            awaitPointerEventScope { while (true) awaitPointerEvent() } // only catches taps: nothing is consumed, so the page scrolls as usual
         }.navigationBarsPadding()) {
             // The page fades in over the results (and out again) while the bars split and merge.
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(band)) {
@@ -373,8 +376,6 @@ private fun SavedPageContent(
                     }
                 }
             }
-            // "Search a frame" in the ⋯ menu too (set below once a video is on screen).
-            var frameAction by remember { mutableStateOf<(() -> Unit)?>(null) }
             Box(Modifier.statusBarsPadding()) {
             WebsiteTopBar(
                 shownUrl, blocked, if (blockAds) blockerOff else null, light = lightSite,
@@ -385,7 +386,6 @@ private fun SavedPageContent(
                 onBrowser = { openInBrowser(ctx, web?.url ?: fav.url) },
                 // Instagram, TikTok… open inside Trace; their own app is one tap away here.
                 onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.let { appPageOf(it) } ?: fav.url); Unit }) else null,
-                onFrame = frameAction,
             )
             }
             // Your photo, tiny, for the "Your photo" tag shown on the page.
@@ -401,65 +401,23 @@ private fun SavedPageContent(
                     val f = CompletableDeferred<Float>()
                     w.evaluateJavascript(BOTTOM_COVER_JS) { r -> f.complete(r?.trim('"')?.toFloatOrNull() ?: 0f) }
                     siteBottom = f.await().coerceIn(0f, 0.6f)
+                    // Pull to refresh only on pages that scroll as a whole. Many pages (video sites above all) scroll
+                    // inside a box instead: there a pull down meant "scroll back up" and got stuck refreshing.
+                    val r = CompletableDeferred<Boolean>()
+                    w.evaluateJavascript(ROOT_SCROLLS_JS) { v -> r.complete(v == "true") }
+                    pull[0]?.isEnabled = r.await()
                 }
             }
-            // "Search this frame": the biggest video on screen. While it plays, a picture of it is kept every second
-            // (the last 6), so a moment that just passed can still be picked. Pictures are taken of the screen
-            // itself, so it works with streamed videos too (protected ones come out black and are refused).
-            val act2 = androidx.activity.compose.LocalActivity.current
-            var video by remember { mutableStateOf<VideoBox?>(null) }
-            val frames = remember { ArrayDeque<android.graphics.Bitmap>() }
-            var picking by remember { mutableStateOf<List<android.graphics.Bitmap>?>(null) }
-            LaunchedEffect(web) {
-                val w = web ?: return@LaunchedEffect
-                if (FrameSearch.go == null) return@LaunchedEffect
-                var tick = 0
-                while (true) {
-                    delay(500)
-                    if (!w.isAttachedToWindow || picking != null) continue
-                    val f = CompletableDeferred<String?>()
-                    w.evaluateJavascript(VIDEO_JS) { f.complete(it) }
-                    val v = VideoBox.parse(f.await())
-                    video = v
-                    if (v == null) { frames.clear(); continue }
-                    if (v.playing && ++tick % 2 == 0) act2?.let { a ->
-                        captureVideo(a, w, v, 720)?.takeUnless { isMostlyBlack(it) }?.let { b ->
-                            frames.addLast(b); while (frames.size > 6) frames.removeFirst()
-                        }
-                    }
-                }
-            }
-            val onFrameTap: () -> Unit = {
-                val w = web; val v = video
-                if (w != null && v != null && act2 != null) scope.launch {
-                    haptics.tap()
-                    w.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})", null)
-                    delay(150)
-                    val now = captureVideo(act2, w, v, 1280)?.takeUnless { isMostlyBlack(it) }
-                    val list = frames.toList() + listOfNotNull(now)
-                    if (list.isEmpty()) Notice.show(str(R.string.this_video_can_t_be_captured)) else picking = list
-                }
-            }
-            androidx.compose.runtime.SideEffect { frameAction = if (video != null) onFrameTap else null }
-            if (picking == null) WebsiteRail(
+            WebsiteRail(
                 photo, Modifier.align(Alignment.BottomEnd),
                 t = split.value,
                 siteBottom = siteBottom,
                 stack = stack, count = count,
                 closeInstead = fromShare,
-                onFrame = if (video != null) onFrameTap else null,
                 onResults = { haptics.tap(); leave() },
                 // Only offered once the photo's exact place on the page is known.
                 onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i, thumbData, str(R.string.your_photo)), null); Unit } },
             )
-            picking?.let { list ->
-                BackHandler { picking = null }
-                FramePicker(
-                    list, Modifier.align(Alignment.BottomCenter),
-                    onClose = { haptics.tap(); picking = null },
-                    onSearch = { b -> haptics.success(); picking = null; FrameSearch.go?.invoke(b) },
-                )
-            }
         }
         return
     }
@@ -759,7 +717,6 @@ private fun WebsiteTopBar(
     onApp: (() -> Unit)? = null,
     t: Float = 1f,
     light: Boolean = false,
-    onFrame: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     // On light sites the address bar is light with dark text; on dark sites it keeps Trace's dark card.
@@ -823,7 +780,6 @@ private fun WebsiteTopBar(
                 )
                 androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.copy_link)) }, leadingIcon = { Icon(LineIcons.Link, null, Modifier.size(18.dp)) }, onClick = { menu = false; onCopy() })
                 if (onApp != null) androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_app)) }, leadingIcon = { Icon(LineIcons.Phone, null, Modifier.size(18.dp)) }, onClick = { menu = false; onApp() })
-                if (onFrame != null) androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.search_this_frame)) }, leadingIcon = { Icon(LineIcons.Lens, null, Modifier.size(18.dp)) }, onClick = { menu = false; onFrame() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_browser)) }, leadingIcon = { Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp)) }, onClick = { menu = false; onBrowser() })
             }
         }
@@ -958,103 +914,6 @@ private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>,
             contentAlignment = Alignment.Center,
         ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
     }
-}
-
-/** "Pick the moment": the pictures of the last seconds of the video (newest last, picked), then search one. */
-@Composable
-private fun FramePicker(frames: List<android.graphics.Bitmap>, modifier: Modifier, onClose: () -> Unit, onSearch: (android.graphics.Bitmap) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    var sel by remember(frames) { mutableStateOf(frames.lastIndex) }
-    val images = remember(frames) { frames.map { it.asImageBitmap() } }
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(frames) { list.scrollToItem(frames.lastIndex.coerceAtLeast(0)) }
-    Column(
-        modifier.padding(horizontal = 10.dp, vertical = 16.dp).fillMaxWidth()
-            .shadow(16.dp, RoundedCornerShape(24.dp), clip = false)
-            .clip(RoundedCornerShape(24.dp)).background(webCardBg).border(1.dp, webEdge, RoundedCornerShape(24.dp))
-            .padding(12.dp),
-    ) {
-        Text(str(R.string.pick_the_moment), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
-        // The picked picture, big enough to check it's the right moment.
-        androidx.compose.foundation.Image(
-            images[sel], null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black),
-        )
-        androidx.compose.foundation.lazy.LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 10.dp)) {
-            items(images.size) { i ->
-                val on = i == sel
-                androidx.compose.foundation.Image(
-                    images[i], null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(64.dp, 44.dp).clip(RoundedCornerShape(8.dp))
-                        .border(if (on) 2.5.dp else 0.dp, if (on) Color(0xFFD97757) else Color.Transparent, RoundedCornerShape(8.dp))
-                        .graphicsLayer { alpha = if (on) 1f else 0.7f }.clickable { sel = i },
-                )
-            }
-        }
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.size(46.dp).clip(CircleShape).border(1.dp, webEdge, CircleShape).springPress().clickable(onClick = onClose)
-                    .semantics { contentDescription = str(R.string.close) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(18.dp)) }
-            Row(
-                Modifier.weight(1f).height(46.dp).clip(CircleShape).background(Color(0xFFD97757)).springPress().clickable { onSearch(frames[sel]) },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(LineIcons.Lens, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Text(str(R.string.search_this_frame), color = Color.White, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-    }
-}
-
-/** The biggest video on screen, in the page's CSS pixels (cssW = the page's width), and whether it's playing. */
-private class VideoBox(val x: Float, val y: Float, val w: Float, val h: Float, val playing: Boolean, val cssW: Float) {
-    companion object {
-        fun parse(r: String?): VideoBox? {
-            val p = r?.trim('"')?.split(',')?.mapNotNull { it.toFloatOrNull() } ?: return null
-            if (p.size < 6 || p[5] <= 0f) return null
-            return VideoBox(p[0], p[1], p[2], p[3], p[4] > 0f, p[5])
-        }
-    }
-}
-
-private const val VIDEO_JS = """(function(){try{var vs=document.querySelectorAll('video'),W=innerWidth,H=innerHeight,best=null,ba=0;
-for(var i=0;i<vs.length;i++){var v=vs[i];if(v.readyState<2)continue;var r=v.getBoundingClientRect();
-var x=Math.max(0,r.left),y=Math.max(0,r.top),x2=Math.min(W,r.right),y2=Math.min(H,r.bottom);if(x2-x<80||y2-y<60)continue;
-var a=(x2-x)*(y2-y);if(a>ba){ba=a;best=[x,y,x2-x,y2-y,(!v.paused&&!v.ended)?1:0]}}
-if(!best||ba<W*H*0.06)return '';return best.join(',')+','+W}catch(e){return ''}})()"""
-
-/** A picture of the video exactly as it shows on screen (the window's pixels), at most maxW wide. */
-private suspend fun captureVideo(a: android.app.Activity, w: WebView, v: VideoBox, maxW: Int): android.graphics.Bitmap? {
-    if (w.width <= 0 || v.cssW <= 0f) return null
-    val loc = IntArray(2); w.getLocationInWindow(loc)
-    val k = w.width / v.cssW
-    val r = android.graphics.Rect(
-        (loc[0] + v.x * k).toInt(), (loc[1] + v.y * k).toInt(),
-        (loc[0] + (v.x + v.w) * k).toInt().coerceAtMost(loc[0] + w.width), (loc[1] + (v.y + v.h) * k).toInt().coerceAtMost(loc[1] + w.height),
-    )
-    if (r.width() < 40 || r.height() < 30) return null
-    val bmp = android.graphics.Bitmap.createBitmap(r.width(), r.height(), android.graphics.Bitmap.Config.ARGB_8888)
-    val ok = kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { c ->
-        runCatching {
-            android.view.PixelCopy.request(a.window, r, bmp, { res -> if (c.isActive) c.resumeWith(Result.success(res == android.view.PixelCopy.SUCCESS)) },
-                android.os.Handler(android.os.Looper.getMainLooper()))
-        }.onFailure { if (c.isActive) c.resumeWith(Result.success(false)) }
-    }
-    if (!ok) { bmp.recycle(); return null }
-    if (bmp.width <= maxW) return bmp
-    val s = android.graphics.Bitmap.createScaledBitmap(bmp, maxW, (bmp.height.toLong() * maxW / bmp.width).toInt().coerceAtLeast(1), true)
-    bmp.recycle(); return s
-}
-
-/** Protected videos come out as a black picture: those can't be searched. */
-private fun isMostlyBlack(b: android.graphics.Bitmap): Boolean {
-    var dark = 0; var n = 0
-    val sx = (b.width / 12).coerceAtLeast(1); val sy = (b.height / 12).coerceAtLeast(1)
-    var y = sy / 2
-    while (y < b.height) { var x = sx / 2; while (x < b.width) { val c = b.getPixel(x, y); if (((c shr 16 and 255) + (c shr 8 and 255) + (c and 255)) < 30) dark++; n++; x += sx }; y += sy }
-    return n > 0 && dark > n * 0.97
 }
 
 /** Deep-link redirectors used by "Open in app" buttons; inside a website view they never finish. */
@@ -1228,6 +1087,15 @@ if(!(e.id&&e.id.indexOf('__trace')===0)){var s=getComputedStyle(e);if((s.positio
 if(r.bottom>=H-24&&r.height<H*0.6&&r.height>6){hit=r;break}}}e=e.parentElement;d++}}
 if(!hit)break;top=Math.min(top,hit.top);y=Math.min(y,hit.top)}}
 return Math.max(0,(H-top)/H)}catch(e){return 0}})()"""
+
+private const val ALLOW_FULLSCREEN_JS = """(function(){try{function fix(f){try{if(!f.hasAttribute('allowfullscreen'))f.setAttribute('allowfullscreen','');
+var a=f.getAttribute('allow')||'';if(a.indexOf('fullscreen')<0)f.setAttribute('allow',(a?a+'; ':'')+'fullscreen')}catch(e){}}
+new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(n){if(n.tagName==='IFRAME')fix(n);else if(n.querySelectorAll)n.querySelectorAll('iframe').forEach(fix)})})})
+.observe(document.documentElement||document,{childList:true,subtree:true})}catch(e){}})()"""
+
+private const val ROOT_SCROLLS_JS = """(function(){try{var e=document.scrollingElement||document.documentElement;
+if(!e||e.scrollHeight<=innerHeight+8)return false;var s=getComputedStyle(document.body||e);var h=getComputedStyle(document.documentElement);
+return !(s.overflowY==='hidden'||h.overflowY==='hidden')}catch(x){return true}})()"""
 
 private const val SITE_COLOR_JS = """(function(){try{
   function rgb(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(parseFloat);if(p.length>3&&p[3]<0.9)return null;return p;}

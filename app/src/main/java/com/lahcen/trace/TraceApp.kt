@@ -243,9 +243,6 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
-    // "Search this frame" from a website's video starts a new photo search (on top, so Back returns to the page).
-    androidx.compose.runtime.SideEffect { FrameSearch.go = { b -> searchBitmap(b, popFirst = false) } }
-
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
         if (url == null) { toast(str(R.string.that_isn_t_an_image_link)); return }
