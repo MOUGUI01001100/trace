@@ -916,7 +916,8 @@ private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: (
             label, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             modifier = Modifier.graphicsLayer { alpha = wordsA }.padding(start = 12.dp, end = 10.dp),
         )
-        Box(Modifier.size(46.dp).clip(CircleShape), contentAlignment = Alignment.Center) { icon() }
+        // Not clipped: the results count badge sits on the icon's edge (each icon rounds itself).
+        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) { icon() }
     }
 }
 
@@ -938,7 +939,7 @@ private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>,
             }
         }
         if (count > 0) Box(
-            Modifier.align(Alignment.TopEnd).offset(x = (-1).dp, y = 2.dp).height(15.dp).widthIn(min = 15.dp)
+            Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).height(15.dp).widthIn(min = 15.dp)
                 .clip(CircleShape).background(Color(0xFFD97757)).border(1.5.dp, webCardBg, CircleShape).padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center,
         ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
