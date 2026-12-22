@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import android.content.Context
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,7 +85,12 @@ fun SavedPageScreen(
     fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Unit)?,
     fromResults: Boolean = false, photo: androidx.compose.ui.graphics.ImageBitmap? = null, pictureUrl: String? = null,
     stack: List<String> = emptyList(), count: Int = 0,
-) = MonoAccent { SavedPageContent(fav, onBack, onSearchAgain, fromResults, photo, pictureUrl, stack, count) }
+    // Opened from a link shared to Trace (no results behind it): the rail's top button closes instead.
+    fromShare: Boolean = false,
+) = MonoAccent { SavedPageContent(fav, onBack, onSearchAgain, fromResults, photo, pictureUrl, stack, count, fromShare) }
+
+/** Where "Search this frame" sends a picture taken from a website's video (set by the app: a new photo search). */
+object FrameSearch { var go: ((android.graphics.Bitmap) -> Unit)? = null }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -94,6 +100,7 @@ private fun SavedPageContent(
     // the grid, where the ads are), "Show my photo" (scrolls to the picture on the page) and the privacy shield.
     fromResults: Boolean = false, photo: androidx.compose.ui.graphics.ImageBitmap? = null, pictureUrl: String? = null,
     stack: List<String> = emptyList(), count: Int = 0,
+    fromShare: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -374,15 +381,62 @@ private fun SavedPageContent(
                     siteBottom = f.await().coerceIn(0f, 0.6f)
                 }
             }
-            WebsiteRail(
+            // "Search this frame": the biggest video on screen. While it plays, a picture of it is kept every second
+            // (the last 6), so a moment that just passed can still be picked. Pictures are taken of the screen
+            // itself, so it works with streamed videos too (protected ones come out black and are refused).
+            val act2 = androidx.activity.compose.LocalActivity.current
+            var video by remember { mutableStateOf<VideoBox?>(null) }
+            val frames = remember { ArrayDeque<android.graphics.Bitmap>() }
+            var picking by remember { mutableStateOf<List<android.graphics.Bitmap>?>(null) }
+            LaunchedEffect(web) {
+                val w = web ?: return@LaunchedEffect
+                if (FrameSearch.go == null) return@LaunchedEffect
+                var tick = 0
+                while (true) {
+                    delay(500)
+                    if (!w.isAttachedToWindow || picking != null) continue
+                    val f = CompletableDeferred<String?>()
+                    w.evaluateJavascript(VIDEO_JS) { f.complete(it) }
+                    val v = VideoBox.parse(f.await())
+                    video = v
+                    if (v == null) { frames.clear(); continue }
+                    if (v.playing && ++tick % 2 == 0) act2?.let { a ->
+                        captureVideo(a, w, v, 720)?.takeUnless { isMostlyBlack(it) }?.let { b ->
+                            frames.addLast(b); while (frames.size > 6) frames.removeFirst()
+                        }
+                    }
+                }
+            }
+            val onFrameTap: () -> Unit = {
+                val w = web; val v = video
+                if (w != null && v != null && act2 != null) scope.launch {
+                    haptics.tap()
+                    w.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})", null)
+                    delay(150)
+                    val now = captureVideo(act2, w, v, 1280)?.takeUnless { isMostlyBlack(it) }
+                    val list = frames.toList() + listOfNotNull(now)
+                    if (list.isEmpty()) Notice.show(str(R.string.this_video_can_t_be_captured)) else picking = list
+                }
+            }
+            if (picking == null) WebsiteRail(
                 photo, Modifier.align(Alignment.BottomEnd),
                 t = split.value,
                 siteBottom = siteBottom,
                 stack = stack, count = count,
+                closeInstead = fromShare,
+                onFrame = if (video != null) onFrameTap else null,
                 onResults = { haptics.tap(); leave() },
                 // Only offered once the photo's exact place on the page is known.
                 onShowPhoto = photoAt?.let { i -> { haptics.tick(); web?.evaluateJavascript(scrollToPictureJs(i, thumbData, str(R.string.your_photo)), null); Unit } },
             )
+            picking?.let { list ->
+                BackHandler { picking = null }
+                FramePicker(
+                    list, Modifier.align(Alignment.BottomCenter),
+                    onClose = { haptics.tap(); picking = null },
+                    onSearch = { b -> haptics.success(); picking = null; FrameSearch.go?.invoke(b) },
+                )
+            }
         }
         return
     }
@@ -762,6 +816,7 @@ private fun WebsiteTopBar(
 private fun WebsiteRail(
     photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float, siteBottom: Float,
     stack: List<String>, count: Int, onResults: () -> Unit, onShowPhoto: (() -> Unit)?,
+    closeInstead: Boolean = false, onFrame: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -771,8 +826,13 @@ private fun WebsiteRail(
     // Each time a website opens, the rail says what its buttons do, then folds back to icons.
     var words by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(650); words = true; delay(3_200); words = false }
+    // When a video shows up, its frame button says what it does for a moment too.
+    var frameWords by remember { mutableStateOf(false) }
+    val hasFrame = onFrame != null
+    LaunchedEffect(hasFrame) { if (hasFrame) { delay(300); frameWords = true; delay(2_600); frameWords = false } else frameWords = false }
+    val frameA by androidx.compose.animation.core.animateFloatAsState(if (frameWords || words) 1f else 0f, tween(220), label = "railFrameA")
     val wordsW by androidx.compose.animation.core.animateDpAsState(
-        if (words) 214.dp else 58.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
+        if (words || frameWords) 214.dp else 58.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
     )
     val wordsA by androidx.compose.animation.core.animateFloatAsState(if (words) 1f else 0f, tween(if (words) 260 else 160, delayMillis = if (words) 120 else 0), label = "railWordsA")
     val pageDp = (conf.screenHeightDp - 110).coerceAtLeast(300)
@@ -781,7 +841,7 @@ private fun WebsiteRail(
         spring(dampingRatio = 0.72f, stiffness = 380f), label = "railLift",
     )
     val railH by androidx.compose.animation.core.animateDpAsState(
-        if (show) 118.dp else 58.dp, spring(dampingRatio = 0.7f, stiffness = 360f), label = "railH",
+        (58 + (if (show) 60 else 0) + (if (hasFrame) 60 else 0)).dp, spring(dampingRatio = 0.7f, stiffness = 360f), label = "railH",
     )
     val fullW = (conf.screenWidthDp - 20).dp
     val w = androidx.compose.ui.unit.lerp(fullW, wordsW, k)
@@ -806,8 +866,18 @@ private fun WebsiteRail(
             Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = ((k - 0.35f) / 0.5f).coerceIn(0f, 1f) },
             horizontalAlignment = Alignment.End,
         ) {
-            RailRow(str(R.string.back_to_results), wordsA, Modifier.padding(top = 6.dp), onResults) {
-                ResultsStack(thumbs, count)
+            if (onFrame != null) {
+                RailRow(str(R.string.search_this_frame), frameA, Modifier.padding(top = 6.dp), onFrame) {
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFFD97757)), contentAlignment = Alignment.Center) {
+                        Icon(LineIcons.Lens, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+                Box(Modifier.padding(vertical = 6.dp).padding(end = 16.dp).width(26.dp).height(1.dp).background(webEdge))
+            }
+            val backLabel = if (closeInstead) str(R.string.close) else str(R.string.back_to_results)
+            RailRow(backLabel, wordsA, if (onFrame != null) Modifier else Modifier.padding(top = 6.dp), onResults) {
+                if (closeInstead) Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
+                else ResultsStack(thumbs, count)
             }
             if (show) {
                 Box(Modifier.padding(vertical = 6.dp).padding(end = 16.dp).width(26.dp).height(1.dp).background(webEdge))
@@ -862,6 +932,103 @@ private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>,
             contentAlignment = Alignment.Center,
         ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
     }
+}
+
+/** "Pick the moment": the pictures of the last seconds of the video (newest last, picked), then search one. */
+@Composable
+private fun FramePicker(frames: List<android.graphics.Bitmap>, modifier: Modifier, onClose: () -> Unit, onSearch: (android.graphics.Bitmap) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var sel by remember(frames) { mutableStateOf(frames.lastIndex) }
+    val images = remember(frames) { frames.map { it.asImageBitmap() } }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(frames) { list.scrollToItem(frames.lastIndex.coerceAtLeast(0)) }
+    Column(
+        modifier.padding(horizontal = 10.dp, vertical = 16.dp).fillMaxWidth()
+            .shadow(16.dp, RoundedCornerShape(24.dp), clip = false)
+            .clip(RoundedCornerShape(24.dp)).background(webCardBg).border(1.dp, webEdge, RoundedCornerShape(24.dp))
+            .padding(12.dp),
+    ) {
+        Text(str(R.string.pick_the_moment), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+        // The picked picture, big enough to check it's the right moment.
+        androidx.compose.foundation.Image(
+            images[sel], null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black),
+        )
+        androidx.compose.foundation.lazy.LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 10.dp)) {
+            items(images.size) { i ->
+                val on = i == sel
+                androidx.compose.foundation.Image(
+                    images[i], null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(64.dp, 44.dp).clip(RoundedCornerShape(8.dp))
+                        .border(if (on) 2.5.dp else 0.dp, if (on) Color(0xFFD97757) else Color.Transparent, RoundedCornerShape(8.dp))
+                        .graphicsLayer { alpha = if (on) 1f else 0.7f }.clickable { sel = i },
+                )
+            }
+        }
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier.size(46.dp).clip(CircleShape).border(1.dp, webEdge, CircleShape).springPress().clickable(onClick = onClose)
+                    .semantics { contentDescription = str(R.string.close) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(18.dp)) }
+            Row(
+                Modifier.weight(1f).height(46.dp).clip(CircleShape).background(Color(0xFFD97757)).springPress().clickable { onSearch(frames[sel]) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(LineIcons.Lens, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Text(str(R.string.search_this_frame), color = Color.White, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+/** The biggest video on screen, in the page's CSS pixels (cssW = the page's width), and whether it's playing. */
+private class VideoBox(val x: Float, val y: Float, val w: Float, val h: Float, val playing: Boolean, val cssW: Float) {
+    companion object {
+        fun parse(r: String?): VideoBox? {
+            val p = r?.trim('"')?.split(',')?.mapNotNull { it.toFloatOrNull() } ?: return null
+            if (p.size < 6 || p[5] <= 0f) return null
+            return VideoBox(p[0], p[1], p[2], p[3], p[4] > 0f, p[5])
+        }
+    }
+}
+
+private const val VIDEO_JS = """(function(){try{var vs=document.querySelectorAll('video'),W=innerWidth,H=innerHeight,best=null,ba=0;
+for(var i=0;i<vs.length;i++){var v=vs[i];if(v.readyState<2)continue;var r=v.getBoundingClientRect();
+var x=Math.max(0,r.left),y=Math.max(0,r.top),x2=Math.min(W,r.right),y2=Math.min(H,r.bottom);if(x2-x<80||y2-y<60)continue;
+var a=(x2-x)*(y2-y);if(a>ba){ba=a;best=[x,y,x2-x,y2-y,(!v.paused&&!v.ended)?1:0]}}
+if(!best||ba<W*H*0.06)return '';return best.join(',')+','+W}catch(e){return ''}})()"""
+
+/** A picture of the video exactly as it shows on screen (the window's pixels), at most maxW wide. */
+private suspend fun captureVideo(a: android.app.Activity, w: WebView, v: VideoBox, maxW: Int): android.graphics.Bitmap? {
+    if (w.width <= 0 || v.cssW <= 0f) return null
+    val loc = IntArray(2); w.getLocationInWindow(loc)
+    val k = w.width / v.cssW
+    val r = android.graphics.Rect(
+        (loc[0] + v.x * k).toInt(), (loc[1] + v.y * k).toInt(),
+        (loc[0] + (v.x + v.w) * k).toInt().coerceAtMost(loc[0] + w.width), (loc[1] + (v.y + v.h) * k).toInt().coerceAtMost(loc[1] + w.height),
+    )
+    if (r.width() < 40 || r.height() < 30) return null
+    val bmp = android.graphics.Bitmap.createBitmap(r.width(), r.height(), android.graphics.Bitmap.Config.ARGB_8888)
+    val ok = kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { c ->
+        runCatching {
+            android.view.PixelCopy.request(a.window, r, bmp, { res -> if (c.isActive) c.resumeWith(Result.success(res == android.view.PixelCopy.SUCCESS)) },
+                android.os.Handler(android.os.Looper.getMainLooper()))
+        }.onFailure { if (c.isActive) c.resumeWith(Result.success(false)) }
+    }
+    if (!ok) { bmp.recycle(); return null }
+    if (bmp.width <= maxW) return bmp
+    val s = android.graphics.Bitmap.createScaledBitmap(bmp, maxW, (bmp.height.toLong() * maxW / bmp.width).toInt().coerceAtLeast(1), true)
+    bmp.recycle(); return s
+}
+
+/** Protected videos come out as a black picture: those can't be searched. */
+private fun isMostlyBlack(b: android.graphics.Bitmap): Boolean {
+    var dark = 0; var n = 0
+    val sx = (b.width / 12).coerceAtLeast(1); val sy = (b.height / 12).coerceAtLeast(1)
+    var y = sy / 2
+    while (y < b.height) { var x = sx / 2; while (x < b.width) { val c = b.getPixel(x, y); if (((c shr 16 and 255) + (c shr 8 and 255) + (c and 255)) < 30) dark++; n++; x += sx }; y += sy }
+    return n > 0 && dark > n * 0.97
 }
 
 /** Deep-link redirectors used by "Open in app" buttons; inside a website view they never finish. */
