@@ -318,6 +318,8 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         ScreenshotAccessCard()
+        // After an update with new features: what's new, once (in the page, so it scrolls with it at large text).
+        WhatsNewCard(Modifier.padding(top = 12.dp))
         if (Store.incognito) {
             // Like Claude's incognito chat: the ghost, "Incognito" and what it means, centred.
             Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {

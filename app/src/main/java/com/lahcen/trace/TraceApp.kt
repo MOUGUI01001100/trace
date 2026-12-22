@@ -522,11 +522,6 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         ) { ClaudeSnackbar(it) }
         RewardOffer(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp))
         // Short messages ("Link copied"…): Claude's small card at the top, not Android's toast.
-        // After an update with new features: a short "What's new" card above the home dock, once.
-        if (stack.lastOrNull() == Screen.Home && query == null) WhatsNewCard(
-            androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding()
-                .padding(bottom = androidx.compose.ui.unit.Dp(92f)),
-        )
         NoticeHost(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopCenter))
     }
 

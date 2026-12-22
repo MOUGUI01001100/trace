@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +46,7 @@ import kotlinx.coroutines.launch
 
 private class Page(val title: String, val body: String, val art: DrawScope.(Color, Color, Color) -> Unit)
 
-private val pages = listOf(
+private fun pages() = listOf(
     Page(
         str(R.string.find_where_any_image_comes_from),
         str(R.string.pick_a_photo_take_one_or),
@@ -67,6 +68,8 @@ private val pages = listOf(
 /** Four short welcome screens shown on first launch: search, exact copies, sites and the rail, sharing. */
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
+    // Built here (not once at start-up) so the pages follow the app's current language.
+    val pages = remember { pages() }
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()

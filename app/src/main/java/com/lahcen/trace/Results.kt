@@ -888,7 +888,7 @@ private fun ResultsContent(
     ) { FloatingEngineSwitch() }
     // First results ever: three short tips (exact copies, your photo at the edge, press and hold), once.
     if (ranked?.first?.isNotEmpty() == true && openItem == null) FirstResultsTips(
-        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 86.dp),
+        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 86.dp),
     )
     // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }

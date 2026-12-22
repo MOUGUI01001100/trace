@@ -75,8 +75,8 @@ private fun HelpCard(title: String?, lines: List<String>, modifier: Modifier, on
     val haptics = rememberHaptics()
     val shape = RoundedCornerShape(24.dp)
     Column(
-        modifier.padding(horizontal = 10.dp).fillMaxWidth()
-            .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
+        modifier.fillMaxWidth()
+            .shadow(if (title == null) 16.dp else 0.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
             .clip(shape).background(Cards.solid).border(1.dp, Cards.edge, shape)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp),
