@@ -422,4 +422,6 @@
     <string name="screenshot_circled_tip">Trace circled the picture in your screenshot. Tap Whole photo to search everything.</string>
     <string name="report_a_problem">Report a problem</string>
     <string name="typical_search_time">Results in %1$s</string>
+    <string name="gallery">Gallery</string>
+    <string name="video">Video</string>
 </resources>

@@ -422,4 +422,6 @@
     <string name="screenshot_circled_tip">Trace hat das Bild in deinem Screenshot eingekreist. Tippe auf Ganzes Foto, um alles zu suchen.</string>
     <string name="report_a_problem">Problem melden</string>
     <string name="typical_search_time">Ergebnisse in %1$s</string>
+    <string name="gallery">Galerie</string>
+    <string name="video">Video</string>
 </resources>

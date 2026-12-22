@@ -255,7 +255,6 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
             onVideo = go(act.video),
             onLink = go(ui.askLink),
             onSeveral = go(act.batch),
-            onScreenshot = go(act.screenshot),
             title = str(R.string.choose_a_photo),
         )
     }
