@@ -237,7 +237,12 @@ private fun SavedPageContent(
                     drawing = false; failed = null
                     if (url != null) { shownUrl = url; val site = AdBlock.siteOf(url); if (site != pageSite.get()) { pageSite.set(site); blocked = 0 }; blockerOff = site in AdBlock.paused }
                 }
-                override fun onPageCommitVisible(view: WebView, url: String?) { drawing = true; pull[0]?.isRefreshing = false; readSiteColor(view) }
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    // Like Chrome: under the page a white canvas, not Trace's dark one. Sites without their own dark
+                    // look were drawn as dark text on Trace's dark background and looked "forced dark".
+                    view.setBackgroundColor(android.graphics.Color.WHITE)
+                    drawing = true; pull[0]?.isRefreshing = false; readSiteColor(view)
+                }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) showErrorIfBlank(view, str(R.string.check_your_connection_and_try_again))
                 }
