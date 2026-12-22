@@ -354,6 +354,8 @@ private fun SavedPageContent(
                     }
                 }
             }
+            // "Search a frame" in the ⋯ menu too (set below once a video is on screen).
+            var frameAction by remember { mutableStateOf<(() -> Unit)?>(null) }
             Box(Modifier.statusBarsPadding()) {
             WebsiteTopBar(
                 shownUrl, blocked, if (blockAds) blockerOff else null, light = lightSite,
@@ -364,6 +366,7 @@ private fun SavedPageContent(
                 onBrowser = { openInBrowser(ctx, web?.url ?: fav.url) },
                 // Instagram, TikTok… open inside Trace; their own app is one tap away here.
                 onApp = if (isAppSite(fav.url)) ({ openInItsApp(ctx, web?.let { appPageOf(it) } ?: fav.url); Unit }) else null,
+                onFrame = frameAction,
             )
             }
             // Your photo, tiny, for the "Your photo" tag shown on the page.
@@ -418,6 +421,7 @@ private fun SavedPageContent(
                     if (list.isEmpty()) Notice.show(str(R.string.this_video_can_t_be_captured)) else picking = list
                 }
             }
+            androidx.compose.runtime.SideEffect { frameAction = if (video != null) onFrameTap else null }
             if (picking == null) WebsiteRail(
                 photo, Modifier.align(Alignment.BottomEnd),
                 t = split.value,
@@ -736,6 +740,7 @@ private fun WebsiteTopBar(
     onApp: (() -> Unit)? = null,
     t: Float = 1f,
     light: Boolean = false,
+    onFrame: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     // On light sites the address bar is light with dark text; on dark sites it keeps Trace's dark card.
@@ -799,6 +804,7 @@ private fun WebsiteTopBar(
                 )
                 androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.copy_link)) }, leadingIcon = { Icon(LineIcons.Link, null, Modifier.size(18.dp)) }, onClick = { menu = false; onCopy() })
                 if (onApp != null) androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_app)) }, leadingIcon = { Icon(LineIcons.Phone, null, Modifier.size(18.dp)) }, onClick = { menu = false; onApp() })
+                if (onFrame != null) androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.search_this_frame)) }, leadingIcon = { Icon(LineIcons.Lens, null, Modifier.size(18.dp)) }, onClick = { menu = false; onFrame() })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_browser)) }, leadingIcon = { Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp)) }, onClick = { menu = false; onBrowser() })
             }
         }
