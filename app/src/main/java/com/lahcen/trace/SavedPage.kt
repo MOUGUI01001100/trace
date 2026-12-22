@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import android.content.Context
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -339,7 +340,11 @@ private fun SavedPageContent(
             ctl?.isAppearanceLightStatusBars = lightSite
             onDispose { if (was != null) ctl.isAppearanceLightStatusBars = was }
         }
-        Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+        // The website covers the results completely: a tap anywhere on it (gaps in the top bar included) must never
+        // reach the results' bar underneath (that opened "Save to favorites" or your photo).
+        Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final).changes.forEach { it.consume() } } }
+        }.navigationBarsPadding()) {
             // The page fades in over the results (and out again) while the bars split and merge.
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(band)) {
                 Spacer(Modifier.statusBarsPadding().height(82.dp))
