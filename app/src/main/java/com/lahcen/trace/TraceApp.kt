@@ -243,6 +243,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
+    // "Search this frame" from a website's video starts a new photo search (on top, so Back returns to the page).
+    androidx.compose.runtime.SideEffect { FrameSearch.go = { b -> searchBitmap(b, popFirst = false) } }
+
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
         if (url == null) { toast(str(R.string.that_isn_t_an_image_link)); return }
@@ -341,7 +344,11 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             // Shared photos open on home to circle (not searched straight away); videos on the frame picker.
             is SharedInput.Image -> usePhoto(s.uri, After.NOTHING)
             is SharedInput.Video -> push(Screen.VideoFrame(s.uri))
-            is SharedInput.Text -> useLink(s.text)
+            // A shared link: a picture's address is searched; any other page opens in Trace's website view
+            // (where a video on it can be searched frame by frame).
+            is SharedInput.Text -> extractUrl(s.text.trim()).let { u ->
+                if (u != null && !looksLikeImageUrl(u)) push(Screen.WebVideo(u)) else useLink(s.text)
+            }
             is SharedInput.History -> Store.history.firstOrNull { it.id == s.id }?.let { openHistoryItem(it) }
                 ?: toast(str(R.string.that_search_is_no_longer_available))
             is SharedInput.Action -> when (s.name) {
@@ -484,6 +491,14 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 screen.fav, onBack = { pop() },
                 onSearchAgain = if (screen.fav.thumbPath != null) ({ searchFavoriteAgain(screen.fav) }) else null,
             )
+            is Screen.WebVideo -> WebVideoScreen(
+                screen.url, onCancel = { pop() }, onDone = { searchBitmap(it) },
+                onOpenPage = { pop(); push(Screen.Web(screen.url)) },
+            )
+            is Screen.Web -> SavedPageScreen(
+                Favorite("", System.currentTimeMillis(), android.net.Uri.parse(screen.url).host?.removePrefix("www.") ?: screen.url, screen.url, "", "", null),
+                onBack = { pop() }, onSearchAgain = null, fromResults = true, fromShare = true,
+            )
             Screen.Settings -> SettingsScreen(onBack = { pop() }, onShowWelcome = { home(); onboarding = true })
         }
     }
@@ -506,6 +521,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         onEditPhoto = { uri -> newSheet = false; home(); usePhoto(uri, After.NOTHING) },
         onCamera = { newSheet = false; push(Screen.Camera) },
         onGallery = { newSheet = false; pickImage() },
+        onVideo = { newSheet = false; video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
     )
 
     // Trace crashed last time: offer to send the report.
@@ -579,3 +595,9 @@ internal fun RewardOffer(modifier: androidx.compose.ui.Modifier, inline: Boolean
 
 /** True while the photo screen shows the no-ads offer in its own free space (under the tools). */
 internal object RewardSlot { var inline by androidx.compose.runtime.mutableStateOf(false) }
+
+/** A link straight to a picture (searched as an image link) rather than a web page. */
+private fun looksLikeImageUrl(u: String): Boolean {
+    val path = android.net.Uri.parse(u).path?.lowercase() ?: return false
+    return Regex("\\.(jpe?g|png|webp|gif|bmp|avif|heic)$").containsMatchIn(path)
+}

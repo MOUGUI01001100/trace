@@ -114,7 +114,7 @@ fun PhotoStrip(onPick: (Uri) -> Unit, onEdit: (Uri) -> Unit, modifier: Modifier 
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewSearchSheet(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit, onEditPhoto: (Uri) -> Unit, onCamera: () -> Unit, onGallery: () -> Unit) {
+fun NewSearchSheet(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit, onEditPhoto: (Uri) -> Unit, onCamera: () -> Unit, onGallery: () -> Unit, onVideo: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -131,6 +131,11 @@ fun NewSearchSheet(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit, onEditPhoto: (
                 ClaudeButton(str(R.string.camera), { haptics.tap(); onCamera() }, Modifier.weight(1f), true, LineIcons.Camera, false)
                 ClaudeButton(str(R.string.all_photos), { haptics.tap(); onGallery() }, Modifier.weight(1f), true, LineIcons.Photo, true)
             }
+            // A frame from a video in your gallery (pick the video, then the moment).
+            if (onVideo != null) ClaudeButton(
+                str(R.string.frame_from_a_video), { haptics.tap(); onVideo() },
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp), true, LineIcons.Video, false,
+            )
         }
     }
 }
