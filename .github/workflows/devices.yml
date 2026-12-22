@@ -5,7 +5,7 @@ name: Device tests
 # Screenshots of each phone are attached to the run ("shots-…"), to check the layout on every size.
 on:
   push:
-    branches: [main]
+    branches: [main, devices-test]
     paths-ignore:
       - "config/**"
       - "docs/**"
