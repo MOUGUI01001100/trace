@@ -41,7 +41,11 @@ def main():
                     if n >= MIN: break
             except Exception as e:
                 err = str(e).splitlines()[0][:160]
-            print(f"{name}: {n} results {('— ' + err) if err else ''}")
+            info = ""
+            if n < MIN:
+                try: info = " | page: " + pg.title()[:60] + " | " + pg.url[:90] + " | " + pg.inner_text("body")[:160].replace("\n", " ")
+                except Exception: pass
+            print(f"{name}: {n} results {('— ' + err) if err else ''}{info}")
             if n < MIN: bad.append(name)
             ctx.close()
         b.close()
