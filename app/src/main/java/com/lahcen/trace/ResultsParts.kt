@@ -137,7 +137,15 @@ internal const val OVERVIEW_JS = """(function(){try{
     }}
   return JSON.stringify({text:'',title:''});
 }catch(e){return JSON.stringify({text:'',title:''})}})()"""
-internal val BORING_NAMES = listOf("Searching", "Searching…", "Searching...", "Loading", "Loading…", "Please wait", "Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search", "AI Overview", "AI Mode", "Overview")
+internal val BORING_NAMES = listOf("Product", "Object", "Thing", "Searching", "Searching…", "Searching...", "Loading", "Loading…", "Please wait", "Visual matches", "Exact matches", "Results", "Search", "Google", "About this image", "Products", "All", "Images", "Search results", "Google Search", "AI Overview", "AI Mode", "Overview")
+
+/** A name worth showing: real words, not just a size or a percentage like "(30 ml)" or "15%". */
+internal fun goodName(t: String): Boolean {
+    val letters = t.count { it.isLetter() }
+    val sizeOnly = Regex("^[\\s(]*\\d+([.,]\\d+)?\\s*(ml|mg|g|kg|cm|mm|m|l|oz|lb|in|%|x)\\b.*", RegexOption.IGNORE_CASE)
+    return t.length in 2..48 && letters >= 3 && !t.trimStart().startsWith("(") &&
+        BORING_NAMES.none { t.equals(it, true) } && !sizeOnly.matches(t)
+}
 
 internal object ResultsCache {
     class Entry {

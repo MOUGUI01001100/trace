@@ -326,7 +326,7 @@
     <string name="show_latest_photos_hint">En yeni fotoğrafların ana ekranda ve Yeni bölümünde tek dokunuşluk bir sırada. Gizli modda gizlenir.</string>
     <string name="edit_before_searching">Aramadan önce düzenle</string>
     <string name="edit_before_searching_hint">Seçilen fotoğrafın ana nesnesini hemen aramak yerine önce daire çizmek veya kırpmak için açar.</string>
-    <string name="tap_your_photo_to_change">Trace ana nesneyi aradı. Aranan şeyi değiştirmek için üstteki fotoğrafına dokun.</string>
+    <string name="tap_your_photo_to_change">Fotoğrafının yalnızca bir kısmı arandı. Neyin aranacağını değiştirmek için üstteki fotoğrafına dokun.</string>
     <string name="add_frame">Kare ekle</string>
     <string name="remove">Kaldır</string>
     <string name="open_in_app">Uygulamada aç</string>

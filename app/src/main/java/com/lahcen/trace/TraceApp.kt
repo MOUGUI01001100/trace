@@ -136,7 +136,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         Ads.searched()
         // Name the photo on the phone ("Cat", "Cup"…) so Recent shows what was searched.
         if (q is Query.Photo) scope.launch {
-            runCatching { labelImage(q.bitmap) }.getOrNull()?.firstOrNull()?.let { name ->
+            // The phone's own name for the photo, only when it says something ("Cat", "Cup"), not "Product".
+            runCatching { labelImage(q.bitmap) }.getOrNull()?.firstOrNull { goodName(it) }?.let { name ->
                 Store.setLabel(id, name.replaceFirstChar { it.uppercase() })
             }
         }

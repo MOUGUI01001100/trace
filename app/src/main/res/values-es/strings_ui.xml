@@ -326,7 +326,7 @@
     <string name="show_latest_photos_hint">Tus fotos más recientes en una fila de un toque en el inicio y en Nueva. Ocultas en incógnito.</string>
     <string name="edit_before_searching">Editar antes de buscar</string>
     <string name="edit_before_searching_hint">Abre la foto elegida para rodear o recortar primero, en lugar de buscar su objeto principal enseguida.</string>
-    <string name="tap_your_photo_to_change">Trace buscó el objeto principal. Toca tu foto arriba para cambiar lo que se busca.</string>
+    <string name="tap_your_photo_to_change">Solo se buscó una parte de tu foto. Toca tu foto arriba para cambiar lo que se busca.</string>
     <string name="add_frame">Añadir fotograma</string>
     <string name="remove">Quitar</string>
     <string name="open_in_app">Abrir en la app</string>

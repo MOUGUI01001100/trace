@@ -199,12 +199,13 @@ private fun isBlackFrame(b: Bitmap): Boolean {
     return n > 0 && dark > n * 0.97
 }
 
-/** Finds the page's biggest video once, puts it alone on a black page (filling the view), muted and playing;
+/** Finds the page's biggest video once, moves it out of the page and hides the page itself (sign-in walls, "open
+ *  the app" sheets and pop-ups go with it), so it plays alone on black, filling the view, muted;
  *  each call returns "time,duration,paused,videoWidth,videoHeight", or "" while there's no video. */
 private const val ISOLATE_VIDEO_JS = """(function(){try{var v=document.getElementById('__tv');
 if(!v){var vs=document.querySelectorAll('video'),b=null,ba=-1;for(var i=0;i<vs.length;i++){var r=vs[i].getBoundingClientRect();var a=r.width*r.height+(vs[i].readyState>=1?1e7:0);if(a>ba){ba=a;b=vs[i]}}
 if(!b)return '';v=b;v.id='__tv';
-var st=document.createElement('style');st.textContent='html,body{overflow:hidden!important;background:#000!important}#__tv{position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;object-fit:contain!important;background:#000!important;z-index:2147483647!important;transform:none!important;margin:0!important;padding:0!important;border:0!important;opacity:1!important;visibility:visible!important;display:block!important}';
+var st=document.createElement('style');st.textContent='html{overflow:hidden!important;background:#000!important}body{display:none!important}#__tv{position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;object-fit:contain!important;background:#000!important;z-index:2147483647!important;transform:none!important;margin:0!important;padding:0!important;border:0!important;opacity:1!important;visibility:visible!important;display:block!important}';
 document.documentElement.appendChild(st);
 var c=document.createElement('div');c.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;background:#000;z-index:2147483646';document.documentElement.appendChild(c);
 document.documentElement.appendChild(v);v.controls=false;v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');try{var p=v.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}

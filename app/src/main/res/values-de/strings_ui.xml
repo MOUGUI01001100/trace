@@ -326,7 +326,7 @@
     <string name="show_latest_photos_hint">Deine neuesten Fotos als Ein-Tipp-Reihe auf der Startseite und unter Neu. Im Inkognito-Modus ausgeblendet.</string>
     <string name="edit_before_searching">Vor dem Suchen bearbeiten</string>
     <string name="edit_before_searching_hint">Öffnet ein gewähltes Foto zum Einkreisen oder Zuschneiden, statt sofort das Hauptobjekt zu suchen.</string>
-    <string name="tap_your_photo_to_change">Trace hat das Hauptobjekt gesucht. Tippe oben auf dein Foto, um zu ändern, was gesucht wird.</string>
+    <string name="tap_your_photo_to_change">Nur ein Teil deines Fotos wurde gesucht. Tippe oben auf dein Foto, um zu ändern, was gesucht wird.</string>
     <string name="add_frame">Bild hinzufügen</string>
     <string name="remove">Entfernen</string>
     <string name="open_in_app">In App öffnen</string>
