@@ -521,6 +521,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         onEditPhoto = { uri -> newSheet = false; home(); usePhoto(uri, After.NOTHING) },
         onCamera = { newSheet = false; push(Screen.Camera) },
         onGallery = { newSheet = false; pickImage() },
+        onVideo = { newSheet = false; video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
     )
 
     // Trace crashed last time: offer to send the report.
