@@ -41,6 +41,9 @@ object FirstUse {
     /** Which "What's new" this build shows (changeable over the air with the text). */
     fun whatsNewId(): String = tx("whatsNewId", "131")
 
+    /** The help card on screen now, if any: other tips wait for it (one card at a time). */
+    var cardUp by androidx.compose.runtime.mutableStateOf<String?>(null)
+
     /** A fresh install has nothing "new": the welcome pages already showed it all. */
     fun skipWhatsNew(ctx: Context) = mark(ctx, "whatsNew_" + whatsNewId())
 }
@@ -51,7 +54,11 @@ fun WhatsNewCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val key = "whatsNew_" + FirstUse.whatsNewId()
     var show by remember { mutableStateOf(!FirstUse.seen(ctx, key)) }
-    if (!show) return
+    // Waits while the photo-access card is asking (one card at a time).
+    val asking = ctx.checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+        !Tips.seen("shotAccess").also { Tips.init(ctx) }
+    if (!show || asking) return
+    UpWhile(key)
     val lines = tx("whatsNew", str(R.string.whats_new_items)).split('\n').map { it.trim() }.filter { it.isNotEmpty() }
     if (lines.isEmpty()) return
     HelpCard(str(R.string.whats_new), lines, modifier) { FirstUse.mark(ctx, key); show = false }
@@ -63,9 +70,16 @@ fun FirstResultsTips(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var show by remember { mutableStateOf(!FirstUse.seen(ctx, "resultsTips")) }
     if (!show) return
+    UpWhile("resultsTips")
     HelpCard(null, listOf(str(R.string.tip_copies), str(R.string.tip_photo_edge), str(R.string.tip_long_press)), modifier) {
         FirstUse.mark(ctx, "resultsTips"); show = false
     }
+}
+
+/** Marks [key] as the card on screen while it's shown. */
+@Composable
+private fun UpWhile(key: String) {
+    androidx.compose.runtime.DisposableEffect(key) { FirstUse.cardUp = key; onDispose { if (FirstUse.cardUp == key) FirstUse.cardUp = null } }
 }
 
 /** A small card of short points with "Got it"; read out by TalkBack when it appears. */

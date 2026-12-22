@@ -414,7 +414,8 @@ fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
     remember { Tips.init(ctx); 0 }
     val cs = MaterialTheme.colorScheme
     androidx.compose.animation.AnimatedVisibility(
-        !Tips.seen(key), modifier,
+        // One card at a time: tips wait while a "What's new" or first-use card is up.
+        !Tips.seen(key) && FirstUse.cardUp == null, modifier,
         enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
         exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
     ) {
