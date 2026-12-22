@@ -421,6 +421,7 @@ fun MergedResultsView(
     ordering: Boolean = false, headerPending: Boolean = false,
     onOpenItem: (NativeItem) -> Unit,
 ) {
+    val shownCopies = remember { intArrayOf(0) }
     val cs = MaterialTheme.colorScheme
     val failed = remember(merged) { mutableStateMapOf<String, Boolean>() }
     // Every result shows at once (best matches first); "Close matches only" narrows it.
@@ -486,7 +487,11 @@ fun MergedResultsView(
                 listOf(str(R.string.all_engines), str(R.string.exact_copies), str(R.string.shops)).forEachIndexed { i, label ->
                     val n = when (i) { 1 -> nCopies; 2 -> nShops; else -> 1 }
                     // The copies count shows once comparing is done, so it doesn't climb (7, 12, 18…) while you read.
-                    if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0 || (i == 1 && comparing)) label else "$label  $n")
+                    // While comparing again (new results came in), keep the last count instead of hiding it (3 → blank → 6).
+                    val lastCopies = shownCopies[0]
+                    if (i == 1 && !comparing) shownCopies[0] = n
+                    val shownN = if (i == 1 && comparing) lastCopies else n
+                    if (i == 0 || n > 0 || (i == 1 && shownN > 0)) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0 || shownN == 0) label else "$label  $shownN")
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
