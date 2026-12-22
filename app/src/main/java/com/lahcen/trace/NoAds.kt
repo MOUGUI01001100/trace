@@ -68,6 +68,14 @@ fun NoAdsButton() {
     val haptics = rememberHaptics()
     val prefs = remember { ctx.getSharedPreferences("ads", android.content.Context.MODE_PRIVATE) }
     var seen by remember { mutableStateOf(prefs.getBoolean("noAdsSeen", false)) }
+    // The dot asks for attention only for a short while: after the app has been opened 3 times it goes too, tapped or not.
+    LaunchedEffect(Unit) {
+        if (!seen) {
+            val n = prefs.getInt("noAdsDotOpens", 0) + 1
+            prefs.edit().putInt("noAdsDotOpens", n).apply()
+            if (n >= 3) { seen = true; prefs.edit().putBoolean("noAdsSeen", true).apply() }
+        }
+    }
     var open by remember { mutableStateOf(false) }
     // The hours left are re-read every minute and right after a reward.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
