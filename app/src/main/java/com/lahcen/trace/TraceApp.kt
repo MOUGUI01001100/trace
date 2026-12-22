@@ -111,15 +111,6 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         found = emptyList()
         highlight = if (Batch.photos.getOrNull(Batch.index) === query) Batch.marks[Batch.index] else null
         val p = query as? Query.Photo ?: return@LaunchedEffect
-        // A phone screenshot: circle the picture in it (without the status bar, browser bars…); "Whole photo" undoes it.
-        if (highlight == null) withContext(Dispatchers.Default) { runCatching { ScreenshotTrim.pictureBox(ctx, p.bitmap) }.getOrNull() }
-            ?.let {
-                if (query === p && highlight == null) {
-                    highlight = it
-                    // The first time only: say why part of the screenshot is circled.
-                    if (!FirstUse.seen(ctx, "screenshotTip")) { FirstUse.mark(ctx, "screenshotTip"); Notice.show(str(R.string.screenshot_circled_tip), true) }
-                }
-            }
         // Only engines that use the Yandex upload (Yandex itself, and Bing through its copy) need it.
         val needsYandex = listOf(Engine.YANDEX, Engine.BING, Engine.TINEYE).any { it !in prefs.hidden && it !in Remote.config.hiddenEngines }
         if (prefs.instantUpload && needsYandex) Uploads.prefetch(p, browserUserAgent(ctx))
@@ -175,9 +166,6 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     fun searchSmart(p: Query.Photo) {
         if (prefs.editFirst) { home(); return }
         scope.launch {
-            // A screenshot: search the picture in it, not the phone's and app's parts around it.
-            withContext(Dispatchers.Default) { runCatching { ScreenshotTrim.pictureBox(ctx, p.bitmap) }.getOrNull() }
-                ?.let { searchRegion(p, it); return@launch }
             val main = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList())
                 .map { it.box }.filter { b -> val a = b.width() * b.height(); a in 0.10f..0.92f }
                 .maxByOrNull { it.width() * it.height() }
@@ -193,8 +181,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
                 val p = loadPhoto(ctx, uri)
                 query = p
                 when (after) {
-                    After.SEARCH -> withContext(Dispatchers.Default) { runCatching { ScreenshotTrim.pictureBox(ctx, p.bitmap) }.getOrNull() }
-                        ?.let { searchRegion(p, it) } ?: openResults(p)
+                    After.SEARCH -> openResults(p)
                     After.CROP -> push(Screen.Crop(p.bitmap, thenSearch = true))
                     After.SMART -> searchSmart(p)
                     After.NOTHING -> Unit
@@ -533,6 +520,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         onCamera = { newSheet = false; push(Screen.Camera) },
         onGallery = { newSheet = false; pickImage() },
         onVideo = { newSheet = false; video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+        onSeveral = { newSheet = false; several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        title = null, // like home's sheet: straight to your photos, two even rows of buttons
     )
 
     // Trace crashed last time: offer to send the report.
