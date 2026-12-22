@@ -205,7 +205,7 @@ private fun SavedPageContent(
                     val tapped = request.hasGesture() || (request.isRedirect && now - lastTap[0] < 4_000)
                     // "Open the app" buttons that go through a deep-link redirector (TikTok's onelink.me, branch app.link…):
                     // these pages stay blank inside a website view. Open the site's own app on the page you were on instead.
-                    if (tapped && request.isForMainFrame && isDeepLinkHop(request.url.host)) {
+                    if (isDeepLinkHop(request.url.host)) {
                         val page = appPageOf(view)
                         if (page != null && openInItsApp(view.context, page)) return true
                     }
@@ -235,6 +235,15 @@ private fun SavedPageContent(
                     }
                 }
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                    // A deep-link page ("Open TikTok" → onelink.me…) that got here anyway (script or redirect): it never
+                    // finishes inside Trace, so stop it, stay on the page you were on, and open the site's app there.
+                    if (isDeepLinkHop(url?.let { android.net.Uri.parse(it).host })) {
+                        val page = appPageOf(view)
+                        view.stopLoading()
+                        if (view.canGoBack()) view.goBack()
+                        if (page != null) openInItsApp(view.context, page)
+                        return
+                    }
                     drawing = false; failed = null
                     if (url != null) { shownUrl = url; val site = AdBlock.siteOf(url); if (site != pageSite.get()) { pageSite.set(site); blocked = 0 }; blockerOff = site in AdBlock.paused }
                 }

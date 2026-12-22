@@ -440,13 +440,44 @@ fun isAppSite(url: String): Boolean {
 
 fun openInItsApp(ctx: Context, url: String): Boolean {
     if (!isAppSite(url)) return false
-    return runCatching {
-        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
-            .addCategory(Intent.CATEGORY_BROWSABLE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
-        ctx.startActivity(i)
-    }.isSuccess // no app installed: false, and it opens inside Trace instead
+    val uri = android.net.Uri.parse(url)
+    // 1. The link straight to an app that handles it (not a browser).
+    val direct = runCatching {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER))
+    }.isSuccess
+    if (direct) return true
+    // 2. The site's own app by name, on the same page (when the app isn't set to open those links by itself,
+    //    step 1 refuses: Android would offer browsers too).
+    val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return false
+    val packages = APP_PACKAGES.entries.firstOrNull { (h, _) -> host == h || host.endsWith(".$h") }?.value ?: return false
+    for (pkg in packages) {
+        val ok = runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (ok) return true
+    }
+    // 3. Just open the app (its home) if the page itself can't be handed over.
+    for (pkg in packages) {
+        val launch = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: continue
+        if (runCatching { ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
+    }
+    return false // no app installed: it opens inside Trace instead
 }
+
+/** The apps behind the sites Trace can hand over to (main package first). */
+private val APP_PACKAGES = mapOf(
+    "tiktok.com" to listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+    "instagram.com" to listOf("com.instagram.android"),
+    "facebook.com" to listOf("com.facebook.katana", "com.facebook.lite"),
+    "fb.watch" to listOf("com.facebook.katana", "com.facebook.lite"),
+    "youtube.com" to listOf("com.google.android.youtube"),
+    "youtu.be" to listOf("com.google.android.youtube"),
+    "pinterest.com" to listOf("com.pinterest"),
+    "pin.it" to listOf("com.pinterest"),
+    "x.com" to listOf("com.twitter.android"),
+    "twitter.com" to listOf("com.twitter.android"),
+)
 
 /**
  * True when the phone has a working internet connection. A network Android hasn't validated yet
