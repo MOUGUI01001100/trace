@@ -133,11 +133,11 @@ fun NewSearchSheet(
             }
             // Every way in, two per row: All photos first (the main one), then the others that were behind "+".
             data class Way(val text: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val go: () -> Unit, val main: Boolean = false)
-            // The gallery is the most used: always on the right of the first row, where the thumb rests.
+            // All photos is the most used: always on the right of the first row, where the thumb rests.
             val ways = listOfNotNull(
                 onCamera?.let { Way(str(R.string.camera), LineIcons.Camera, it) },
                 onVideo?.let { Way(str(R.string.video), LineIcons.Video, it) },
-                Way(str(R.string.gallery), LineIcons.Photo, onGallery, main = true),
+                Way(str(R.string.all_photos), LineIcons.Photo, onGallery, main = true),
                 onLink?.let { Way(str(R.string.image_link), LineIcons.Link, it) },
                 onSeveral?.let { Way(str(R.string.several_photos), LineIcons.Several, it) },
             ).let { w ->
