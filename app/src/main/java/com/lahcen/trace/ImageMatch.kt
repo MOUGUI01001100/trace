@@ -10,7 +10,8 @@ import kotlin.math.roundToInt
  * "Is this the same picture?" — tolerant of what happens to pictures online, strict about different ones.
  *
  * Same picture even when it was resized, re-saved, recoloured (brightness, contrast, warmth, grey), blurred,
- * cropped or only partly overlapping (down to ~55 %), moved, given borders, or mirrored.
+ * cropped or only partly overlapping (down to ~55 %), moved, given borders, or mirrored, and close-ups: your
+ * photo can be a zoomed-in part of the result, up to 4× (past ~2.2× it must match more strictly).
  * Not the same: another photo of the same thing, or a similar product on a white background.
  *
  * How: both pictures become small grey images (colour and blur hardly matter there). Trace tries how one
@@ -93,13 +94,15 @@ object ImageMatch {
     }
 
     /** [coarse]: share that differs at the best fit (8×8 grid); [fine]: the same fit on a 16×16 grid. 0 = identical. */
-    class Match(val coarse: Float, val fine: Float)
+    class Match(val coarse: Float, val fine: Float, val scale: Float = 1f)
 
     fun compare(a: Prepared, b: Prepared): Match {
         val wk = Work(8)
         var best = 1f; var bs = 1f; var btx = 0f; var bty = 0f; var bm = false
-        for (m in booleanArrayOf(false, true)) for (si in 0 until 16) {
-            val s = exp(ln(0.45f) + (ln(2.2f) - ln(0.45f)) * si / 15f)
+        // Sizes from 0.45× to 4× (a close-up of the result), evenly spread on a log scale.
+        for (m in booleanArrayOf(false, true)) for (si in 0 until SCALES) {
+            val s = exp(ln(0.45f) + (ln(MAX_ZOOM) - ln(0.45f)) * si / (SCALES - 1f))
+            val step = if (s > 2.2f) 8f else 6f
             val bArea = s * s * b.w * b.h
             var tx = -s * b.w + 24f
             while (tx < a.w - 24f) {
@@ -111,9 +114,9 @@ object ImageMatch {
                         val d = score(a, b, s, tx, ty, 8, m, wk)
                         if (d < best) { best = d; bs = s; btx = tx; bty = ty; bm = m }
                     }
-                    ty += 6f
+                    ty += step
                 }
-                tx += 6f
+                tx += step
             }
         }
         if (best >= 1f) return Match(1f, 1f)
@@ -125,9 +128,15 @@ object ImageMatch {
             if (d < best) { best = d; rs = s; rx = btx + dx; ry = bty + dy }
         }
         val fine = score(a, b, rs, rx, ry, 16, bm, Work(16))
-        return Match(best, fine)
+        return Match(best, fine, rs)
     }
 
     /** Same picture? Limits can be changed over the air (copyCoarse, copyFine). */
-    fun same(m: Match, coarse: Float = 0.16f, fine: Float = 0.30f): Boolean = m.coarse <= coarse && m.fine <= fine
+    fun same(m: Match, coarse: Float = 0.16f, fine: Float = 0.30f): Boolean =
+        if (m.scale > ZOOM_STRICT) m.coarse <= coarse * 0.75f && m.fine <= fine * 0.8f // big close-ups: less detail left, so stricter
+        else m.coarse <= coarse && m.fine <= fine
+
+    private const val SCALES = 21
+    private const val MAX_ZOOM = 4f
+    private const val ZOOM_STRICT = 2.3f
 }
