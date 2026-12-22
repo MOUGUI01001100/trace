@@ -485,7 +485,8 @@ fun MergedResultsView(
             if (nCopies > 0 || nShops > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(str(R.string.all_engines), str(R.string.exact_copies), str(R.string.shops)).forEachIndexed { i, label ->
                     val n = when (i) { 1 -> nCopies; 2 -> nShops; else -> 1 }
-                    if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0) label else "$label  $n")
+                    // The copies count shows once comparing is done, so it doesn't climb (7, 12, 18…) while you read.
+                    if (i == 0 || n > 0) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0 || (i == 1 && comparing)) label else "$label  $n")
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

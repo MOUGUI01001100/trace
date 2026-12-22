@@ -144,6 +144,8 @@ private fun SavedPageContent(
         withFrameNanos { }
         delay(16)
         web = WebView(webContext(ctx)).apply {
+            // White from the start, like Chrome: no dark empty page while the first site loads.
+            setBackgroundColor(android.graphics.Color.WHITE)
             // Engine pages need their own session; other sites get no third-party (tracking) cookies.
             useBrowserSettings(ctx, surface, thirdPartyCookies = isEngineResultsUrl(fav.url))
             // window.open goes to onCreateWindow (where ad pop-ups are dropped) instead of replacing this page.
@@ -377,7 +379,7 @@ private fun SavedPageContent(
                 BrowserProgress(progress, failed == null)
                 // Full height: the only control at the bottom is the small rail in the right corner, and it lifts
                 // above anything the site pins to the bottom (cookie and ad notices, "OK", checkout bars).
-                Box(Modifier.weight(1f).fillMaxWidth().background(cs.surface)) {
+                Box(Modifier.weight(1f).fillMaxWidth().background(if (failed == null) Color.White else cs.surface)) {
                     web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
                     // Like Chrome: no cover while loading. The current page stays until the next one draws, and the
                     // thin line under the bar shows progress.

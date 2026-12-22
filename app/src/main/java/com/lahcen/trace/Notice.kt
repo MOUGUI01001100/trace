@@ -55,7 +55,8 @@ fun NoticeHost(modifier: Modifier = Modifier) {
         if (Notice.current?.id == it.id) Notice.current = null
     }
     AnimatedVisibility(
-        item != null, modifier = modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp),
+        item != null, // Below the top bars (62 dp + margins), so a message never covers the menu, back or ⋯ buttons.
+        modifier = modifier.statusBarsPadding().padding(start = 14.dp, end = 14.dp, top = 74.dp, bottom = 8.dp),
         enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(200)),
         exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(180)),
     ) {
