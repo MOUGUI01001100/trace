@@ -430,7 +430,6 @@
     <string name="ad_free_left">متبقٍ %1$d س · حتى %2$s</string>
     <string name="great">رائع</string>
     <string name="hours_short">%1$d س</string>
-    <string name="search_this_frame">ابحث عن هذه اللقطة</string>
     <string name="pick_the_moment">اختر اللحظة</string>
     <string name="this_video_can_t_be_captured">لا يمكن التقاط هذا الفيديو</string>
 </resources>

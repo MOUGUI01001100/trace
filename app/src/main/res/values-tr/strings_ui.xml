@@ -402,7 +402,6 @@
     <string name="ad_free_left">%1$d sa kaldı · %2$s saatine kadar</string>
     <string name="great">Harika</string>
     <string name="hours_short">%1$d sa</string>
-    <string name="search_this_frame">Bu kareyi ara</string>
     <string name="pick_the_moment">Anı seç</string>
     <string name="this_video_can_t_be_captured">Bu video yakalanamıyor</string>
 </resources>
