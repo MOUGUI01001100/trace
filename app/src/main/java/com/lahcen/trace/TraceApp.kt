@@ -520,6 +520,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         onCamera = { newSheet = false; push(Screen.Camera) },
         onGallery = { newSheet = false; pickImage() },
         onVideo = { newSheet = false; video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+        onSeveral = { newSheet = false; several.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        title = null, // like home's sheet: straight to your photos, two even rows of buttons
     )
 
     // Trace crashed last time: offer to send the report.
