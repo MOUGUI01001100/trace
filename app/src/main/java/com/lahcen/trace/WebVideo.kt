@@ -97,7 +97,7 @@ fun WebVideoScreen(url: String, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, 
                 if (!dragging) posS = p[0]
             } else if (!found) {
                 waited += 500
-                if (waited >= 15_000) gaveUp = true
+                if (waited >= 15_000 && !gaveUp) { gaveUp = true; Diagnostics.note(ctx, "no video found on a shared page") }
             }
         }
     }
@@ -154,7 +154,7 @@ fun WebVideoScreen(url: String, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, 
                         web.evaluateJavascript("(function(){var v=document.getElementById('__tv');if(v)v.pause()})()", null)
                         delay(150)
                         val b = captureWebVideo(a, web, size.first, size.second)
-                        if (b == null || isBlackFrame(b)) Notice.show(str(R.string.this_video_can_t_be_captured)) else { haptics.success(); onDone(b) }
+                        if (b == null || isBlackFrame(b)) { Notice.show(str(R.string.this_video_can_t_be_captured)); Diagnostics.note(ctx, "video frame couldn't be captured") } else { haptics.success(); onDone(b) }
                     }
                 },
                 enabled = found,

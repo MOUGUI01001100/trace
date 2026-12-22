@@ -234,7 +234,10 @@ private fun SavedPageContent(
                         if (view.url != at) return@launch
                         view.evaluateJavascript(AdBlock.TEXT_JS) { raw ->
                             val n = raw?.trim('"')?.toIntOrNull() ?: 0
-                            if (n < 200 && view.url == at) failed = msg
+                            if (n < 200 && view.url == at) {
+                                failed = msg
+                                Diagnostics.note(view.context, "site didn't open (${android.net.Uri.parse(at ?: "").host}): $msg")
+                            }
                         }
                     }
                 }

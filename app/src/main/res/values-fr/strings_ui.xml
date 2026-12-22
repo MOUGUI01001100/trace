@@ -426,7 +426,7 @@
     <string name="whats_new_items">Partagez une page avec une vidéo vers Trace et choisissez l\'image à rechercher\nCaptures d\'écran : Trace entoure l\'image, sans les barres du téléphone\nLes copies exactes incluent maintenant les gros plans</string>
     <string name="got_it">Compris</string>
     <string name="tip_copies">Copies exactes : les résultats qui sont la même image que la vôtre.</string>
-    <string name="tip_photo_edge">Votre photo attend sur le bord : faites-la glisser pour la comparer aux résultats.</string>
-    <string name="tip_long_press">Appuyez longuement sur un résultat pour l\'aperçu sans ouvrir le site.</string>
     <string name="screenshot_circled_tip">Trace a entouré l\'image de votre capture. Touchez Photo entière pour tout rechercher.</string>
+    <string name="report_a_problem">Signaler un problème</string>
+    <string name="typical_search_time">Résultats en %1$s</string>
 </resources>

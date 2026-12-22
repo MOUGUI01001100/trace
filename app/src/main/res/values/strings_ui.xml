@@ -419,7 +419,7 @@
     <string name="whats_new_items">Share a page with a video to Trace and pick the frame to search\nScreenshots: Trace circles the picture, without the phone\'s bars\nExact copies now include zoomed-in close-ups</string>
     <string name="got_it">Got it</string>
     <string name="tip_copies">Exact copies: results that are the same picture as yours.</string>
-    <string name="tip_photo_edge">Your photo waits at the edge: drag it in to compare it with the results.</string>
-    <string name="tip_long_press">Press and hold a result to preview it without opening the site.</string>
     <string name="screenshot_circled_tip">Trace circled the picture in your screenshot. Tap Whole photo to search everything.</string>
+    <string name="report_a_problem">Report a problem</string>
+    <string name="typical_search_time">Results in %1$s</string>
 </resources>
