@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 SRC = Path(__file__).resolve().parents[1] / "app/src/main/java/com/lahcen/trace/NativeResults.kt"
 JS = re.search(r'private val DEFAULT_JS = """(.*?)"""\.trimIndent\(\)', SRC.read_text(), re.S).group(1)
-IMG = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg/640px-Tour_Eiffel_Wikimedia_Commons.jpg"
+IMG = "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=640&q=80"  # a famous photo every engine knows
 q = urllib.parse.quote(IMG, safe="")
 ENGINES = {
     "Google Lens": f"https://lens.google.com/uploadbyurl?url={q}&hl=en",
@@ -46,7 +46,12 @@ def main():
                 try: info = " | page: " + pg.title()[:60] + " | " + pg.url[:90] + " | " + pg.inner_text("body")[:160].replace("\n", " ")
                 except Exception: pass
             print(f"{name}: {n} results {('— ' + err) if err else ''}{info}")
-            if n < MIN: bad.append(name)
+            # Google often shows its "unusual traffic" check to GitHub's servers: that says nothing about Trace,
+            # so it's reported as skipped instead of failing the check.
+            if n < MIN and "/sorry/" in pg.url:
+                print(f"::warning::{name} couldn't be checked from GitHub's servers (robot check)")
+            elif n < MIN:
+                bad.append(name)
             ctx.close()
         b.close()
     if bad:
