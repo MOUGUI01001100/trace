@@ -347,7 +347,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             // A shared link: a picture's address is searched; any other page opens in Trace's website view
             // (where a video on it can be searched frame by frame).
             is SharedInput.Text -> extractUrl(s.text.trim()).let { u ->
-                if (u != null && !looksLikeImageUrl(u)) push(Screen.Web(u)) else useLink(s.text)
+                if (u != null && !looksLikeImageUrl(u)) push(Screen.WebVideo(u)) else useLink(s.text)
             }
             is SharedInput.History -> Store.history.firstOrNull { it.id == s.id }?.let { openHistoryItem(it) }
                 ?: toast(str(R.string.that_search_is_no_longer_available))
@@ -490,6 +490,10 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             is Screen.Saved -> SavedPageScreen(
                 screen.fav, onBack = { pop() },
                 onSearchAgain = if (screen.fav.thumbPath != null) ({ searchFavoriteAgain(screen.fav) }) else null,
+            )
+            is Screen.WebVideo -> WebVideoScreen(
+                screen.url, onCancel = { pop() }, onDone = { searchBitmap(it) },
+                onOpenPage = { pop(); push(Screen.Web(screen.url)) },
             )
             is Screen.Web -> SavedPageScreen(
                 Favorite("", System.currentTimeMillis(), android.net.Uri.parse(screen.url).host?.removePrefix("www.") ?: screen.url, screen.url, "", "", null),

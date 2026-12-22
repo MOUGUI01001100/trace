@@ -74,6 +74,8 @@ sealed interface Screen {
     class Saved(val fav: Favorite) : Screen
     /** A web page shared to Trace (a link that isn't a picture): opened in the website view. */
     class Web(val url: String) : Screen
+    /** A page shared to Trace: its video alone, to pick a frame. */
+    class WebVideo(val url: String) : Screen
 }
 
 private val IMAGE_LINK = Regex("""\.(jpe?g|png|webp|gif|bmp|heic|avif)(\?.*)?$""", RegexOption.IGNORE_CASE)
