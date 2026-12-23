@@ -424,4 +424,5 @@
     <string name="typical_search_time">Ergebnisse in %1$s</string>
     <string name="gallery">Galerie</string>
     <string name="video">Video</string>
+    <string name="new_photo">Neues Foto</string>
 </resources>

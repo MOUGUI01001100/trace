@@ -166,10 +166,8 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     fun searchSmart(p: Query.Photo) {
         if (prefs.editFirst) { home(); return }
         scope.launch {
-            val main = runCatching { detectObjects(p.bitmap) }.getOrDefault(emptyList())
-                .map { it.box }.filter { b -> val a = b.width() * b.height(); a in 0.10f..0.92f }
-                .maxByOrNull { it.width() * it.height() }
-            if (main != null) searchRegion(p, main) else openResults(p)
+            // The whole photo by default (no part picked for you); circle a part afterwards if you want.
+            openResults(p)
         }
     }
 
@@ -243,6 +241,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             }
         }
     }
+
+    // Translations open inside Trace (its website view), not in another browser app.
+    androidx.compose.runtime.SideEffect { OpenInTrace.go = { u -> push(Screen.Web(u)) } }
 
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
@@ -601,3 +602,6 @@ private fun looksLikeImageUrl(u: String): Boolean {
     val path = android.net.Uri.parse(u).path?.lowercase() ?: return false
     return Regex("\\.(jpe?g|png|webp|gif|bmp|avif|heic)$").containsMatchIn(path)
 }
+
+/** Opens a web page inside Trace's website view (set by the app). */
+object OpenInTrace { var go: ((String) -> Unit)? = null }
