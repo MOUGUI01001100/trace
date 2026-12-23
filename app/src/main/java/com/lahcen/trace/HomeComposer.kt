@@ -128,7 +128,7 @@ val AppStyle.composer: Boolean get() = true
 /** Headings (the phone's own serif). */
 val ComposerSerif: FontFamily = FontFamily.Serif
 
-private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+internal fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
     in 5..11 -> str(R.string.good_morning)
     in 12..17 -> str(R.string.good_afternoon)
     else -> str(R.string.good_evening)
@@ -262,12 +262,12 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
 }
 
 // Claude's menu timing: quick and decelerating (about a quarter of a second), not a slow even slide.
-private val MenuOpen = androidx.compose.animation.core.tween<Float>(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
-private val MenuClose = androidx.compose.animation.core.tween<Float>(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.1f, 1f))
+internal val MenuOpen = androidx.compose.animation.core.tween<Float>(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+internal val MenuClose = androidx.compose.animation.core.tween<Float>(220, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.1f, 1f))
 @Suppress("DEPRECATION")
-private suspend fun openMenu(d: androidx.compose.material3.DrawerState) = d.animateTo(DrawerValue.Open, MenuOpen)
+internal suspend fun openMenu(d: androidx.compose.material3.DrawerState) = d.animateTo(DrawerValue.Open, MenuOpen)
 @Suppress("DEPRECATION")
-private suspend fun closeMenu(d: androidx.compose.material3.DrawerState) = d.animateTo(DrawerValue.Closed, MenuClose)
+internal suspend fun closeMenu(d: androidx.compose.material3.DrawerState) = d.animateTo(DrawerValue.Closed, MenuClose)
 
 /** Concept 3: the camera opens inside the bottom bar instead of full screen (features.inlineCamera = false for the old way). */
 object Finder {
@@ -276,7 +276,7 @@ object Finder {
 }
 
 @Composable
-private fun ComposerViewfinder(act: HomeActions) {
+internal fun ComposerViewfinder(act: HomeActions) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val shooter = remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -316,7 +316,7 @@ private fun ComposerViewfinder(act: HomeActions) {
 
 /** B1: greeting, the copied-image card, and a strip of recent searches. */
 @Composable
-private fun ComposerStart(s: HomeState, act: HomeActions) {
+internal fun ComposerStart(s: HomeState, act: HomeActions) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -420,7 +420,7 @@ private fun ComposerStart(s: HomeState, act: HomeActions) {
 
 /** B5: the photo (circle a part, tap a dot), with Crop / Copy text / Whole photo underneath. */
 @Composable
-private fun ComposerStage(s: HomeState, act: HomeActions) {
+internal fun ComposerStage(s: HomeState, act: HomeActions) {
     val nav = LocalAppNav.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -478,386 +478,3 @@ private fun ComposerStage(s: HomeState, act: HomeActions) {
         Spacer(Modifier.height(12.dp))
     }
 }
-
-@Composable
-private fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, selected: Boolean = false, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    // Claude-style pill: round ends, soft fill, no outline; the chosen one is white like Claude's main button.
-    Row(
-        modifier.springPress().height(44.dp).clip(CircleShape).background(if (selected) cs.onSurface else Cards.button)
-            .clickable(enabled = !selected, onClickLabel = label, onClick = onClick)
-            .semantics { this.selected = selected },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        val c = if (selected) cs.surface else cs.onSurface
-        Icon(icon, null, tint = c, modifier = Modifier.size(18.dp))
-        Text(label, color = c, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
-    }
-}
-
-private val DockShape = Ui.BarShape
-
-@Composable
-private fun Modifier.dock(): Modifier {
-    val cs = MaterialTheme.colorScheme
-    // Same floating card as the results and website bars.
-    return this.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 12.dp).fillMaxWidth()
-        .shadow(14.dp, DockShape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
-        .clip(DockShape).background(Cards.bg)
-        .border(1.dp, Cards.edge, DockShape)
-}
-
-/** The dock once a photo or link is chosen: which engines will run, and one big Search button. */
-@Composable
-private fun ComposerReadyDock(s: HomeState, act: HomeActions) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val ctx = LocalContext.current
-    val all = remember { Prefs(ctx).visibleEngines() }
-    // Tap an engine to leave it out of this search (at least one stays on). Settings sets the defaults.
-    var off by remember(s.query) { mutableStateOf(emptySet<Engine>()) }
-    val engines = all.filter { it !in off }
-    var picker by remember { mutableStateOf(false) }
-    // Concept 2: an engine stack ("G B Y S · 3 of 4 ⌄") that opens the engine picker, and a white Search pill.
-    Row(Modifier.dock().padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box {
-            Row(
-                Modifier.heightIn(min = 50.dp).clip(CircleShape).border(1.dp, cs.outlineVariant, CircleShape)
-                    .clickable(onClickLabel = str(R.string.choose_engines)) { haptics.tick(); picker = true }
-                    .padding(start = 12.dp, end = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Overlapping round badges, each 21dp to the right of the one before; left ones sit on top.
-                Box(Modifier.width((30 + 21 * (all.size - 1)).dp).height(30.dp)) {
-                    all.forEachIndexed { i, e ->
-                        val on = e !in off
-                        Box(
-                            Modifier.offset(x = (21 * i).dp).zIndex((all.size - i).toFloat())
-                                .size(30.dp).clip(CircleShape).background(cs.surfaceContainerHigh).padding(2.dp).clip(CircleShape)
-                                .background(if (on) androidx.compose.ui.graphics.Color.White else cs.surfaceContainerHigh)
-                                .then(if (on) Modifier else Modifier.border(1.dp, cs.outline, CircleShape)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            // The engine's real icon (left out of this search: faded).
-                            Box(Modifier.graphicsLayer { alpha = if (on) 1f else 0.35f }) { SiteDot(UrlParams.host(e.origin) ?: e.title, 18) }
-                        }
-                    }
-                }
-                Text(plural(R.plurals.x_engines, engines.size), color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 10.dp))
-                Icon(LineIcons.ChevronDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp).size(14.dp))
-            }
-            if (picker) {
-                val d = androidx.compose.ui.platform.LocalDensity.current
-                androidx.compose.ui.window.Popup(
-                    alignment = Alignment.BottomStart,
-                    offset = with(d) { androidx.compose.ui.unit.IntOffset(2.dp.roundToPx(), -69.dp.roundToPx()) },
-                    onDismissRequest = { picker = false },
-                    properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-                ) {
-                    // Matches Claude's "+" menu: 220dp card, 28dp corners, #303030 with a #393939 hairline,
-                    // 48dp rows, 20dp icon then 17sp label, no title, no shadow.
-                    val dark = cs.surface.luminance() < 0.5f
-                    val cardBg = Tok.popup
-                    val cardLine = Tok.popupLine
-                    Column(
-                        Modifier.width(220.dp).clip(RoundedCornerShape(28.dp))
-                            .background(cardBg).border(1.dp, cardLine, RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
-                    ) {
-                        all.forEach { e ->
-                            val on = e !in off
-                            Row(
-                                Modifier.fillMaxWidth().height(48.dp)
-                                    .clickable(onClickLabel = if (on) str(R.string.leave_out_x, e.title) else str(R.string.use_x, e.title)) {
-                                        if (on && engines.size == 1) return@clickable // keep at least one
-                                        haptics.tick(); off = if (on) off + e else off - e
-                                    }
-                                    .padding(start = 20.dp, end = 18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                EngineBadge(e, 20.dp)
-                                Text(e.title, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = TextSize.Headline, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                                if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Row(
-            Modifier.weight(1f).heightIn(min = 50.dp).clip(CircleShape)
-                .background(if (s.ready) cs.onSurface else Cards.button)
-                .clickable(enabled = s.ready, onClickLabel = str(R.string.search)) {
-                    haptics.success(); SearchSession.engines = engines.takeIf { off.isNotEmpty() }; act.search()
-                },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-        ) {
-            val c = if (s.ready) cs.surface else cs.onSurfaceVariant
-            if (s.busy) Text(str(R.string.getting_ready), color = c, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            else {
-                Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(if (s.highlight != null) tx("searchPart", str(R.string.search_circled_part)) else str(R.string.search_whole_photo), color = c, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
-            }
-        }
-    }
-}
-
-/** Engines chosen on the home screen for the next search only (null = the usual ones from Settings). */
-object SearchSession {
-    var engines: List<Engine>? = null
-    // With several photos the chosen engines stay for every photo in the set; otherwise they're used once.
-    fun take(): List<Engine>? = engines.also { if (!Batch.active) engines = null }
-}
-
-/** B3: the ☰ drawer: New search, History, saved collections, recent searches, Settings. */
-@Composable
-private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: () -> Unit) {
-    // The search on screen now (its row is marked in the list).
-    val currentId = s.query?.let { Store.idOf(it) }
-    val nav = LocalAppNav.current
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    // Search, like Claude's sidebar: type in the bar at the bottom and the list above filters as you go.
-    var q by rememberSaveable { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    fun stopSearch() { q = ""; searching = false; keyboard?.hide() }
-    val ctx = LocalContext.current
-    val needle = q.trim().lowercase()
-    fun hit(vararg texts: String?) = needle.isEmpty() || texts.any { it?.lowercase()?.contains(needle) == true }
-    var savedOpen by rememberSaveable { mutableStateOf(true) }
-    // Claude's sidebar: 16 dp corners on the right and a thin light edge line along the panel.
-    val sheetShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
-    val dark = Palette.dark
-    val edgeLine = if (dark) Color(0xFF343434) else Color(0xFFDAD7CF)
-    val chipBg = if (dark) Color(0xFF353535) else Color(0xFFE6E3DB)
-    val chipEdge = if (dark) Color(0xFF464646) else Color(0xFFD2CFC6)
-    val fieldBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFECEAE4)
-    val fieldEdge = if (dark) Color(0xFF424242) else Color(0xFFD6D3CB)
-    ModalDrawerSheet(
-        drawerContainerColor = cs.surface, drawerShape = sheetShape,
-        // Only the right side gets the line (with its two rounded corners), like Claude's: not the left/top/bottom.
-        modifier = Modifier.drawWithContent {
-            drawContent()
-            val w = 1.dp.toPx(); val r = 16.dp.toPx(); val x = size.width - w / 2; val h = size.height
-            val p = androidx.compose.ui.graphics.Path().apply {
-                moveTo(x - r, w / 2)
-                arcTo(androidx.compose.ui.geometry.Rect(x - 2 * r, w / 2, x, w / 2 + 2 * r), -90f, 90f, false)
-                lineTo(x, h - r)
-                arcTo(androidx.compose.ui.geometry.Rect(x - 2 * r, h - 2 * r - w / 2, x, h - w / 2), 0f, 90f, false)
-            }
-            drawPath(p, edgeLine, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-        },
-    ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            val favs = Store.favorites.filter { hit(it.title, it.collection, it.url) }
-            val recents = Store.history.filter { hit(itemTitle(it), it.link) }
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                item {
-                    Text(str(R.string.trace), color = cs.onSurface, fontFamily = ComposerSerif, fontWeight = FontWeight.Normal, fontSize = 26.sp, modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 10.dp))
-                }
-                if (needle.isEmpty() && !searching) {
-                    // Library first, then the whole history by day. (Ways to search live under + on home.)
-                    item { DrawerHeader(str(R.string.library)) }
-                    item {
-                        DrawerRow(str(R.string.history), { haptics.tap(); close(); act.history() }, lead = { DrawerIcon(LineIcons.History) })
-                    }
-                    item {
-                        DrawerRow(str(R.string.saved_pages), { haptics.tap(); close(); act.favorites() }, lead = { DrawerIcon(LineIcons.Bookmark) })
-                    }
-                    val day = 24L * 60 * 60 * 1000
-                    val startToday = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
-                    val groups = Store.history.take(60).groupBy { h ->
-                        when {
-                            h.time >= startToday -> str(R.string.today)
-                            h.time >= startToday - day -> str(R.string.yesterday)
-                            h.time >= startToday - 6 * day -> str(R.string.this_week)
-                            else -> str(R.string.earlier)
-                        }
-                    }
-                    listOf(str(R.string.today), str(R.string.yesterday), str(R.string.this_week), str(R.string.earlier)).forEach { g ->
-                        val list = groups[g] ?: return@forEach
-                        item(key = "g_$g") { DrawerHeader(g) }
-                        items(list, key = { "h_" + it.id }) { item ->
-                            Box(Modifier.animateItem()) { DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(28.dp), RoundedCornerShape(8.dp)) }, history = item,
-                                current = currentId == item.id) }
-                        }
-                    }
-                    if (Store.history.size > 60) item {
-                        Text(
-                            str(R.string.show_all), color = cs.onSurfaceVariant, fontSize = TextSize.Body,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { haptics.tap(); close(); act.history() }.padding(horizontal = 10.dp, vertical = 14.dp),
-                        )
-                    }
-                } else {
-                    // Searching your searches: saved pages and past searches that match.
-                    if (favs.isNotEmpty()) {
-                        item { DrawerHeader(str(R.string.saved_pages)) }
-                        items(favs.take(20), key = { "f_" + it.id }) { fav ->
-                            Box(Modifier.animateItem()) { DrawerRow(fav.title, { haptics.tap(); close(); openFavorite(ctx, fav, nav) }, lead = { DrawerIcon(LineIcons.Bookmark) }) }
-                        }
-                    }
-                    if (recents.isNotEmpty()) item { DrawerHeader(str(R.string.searches)) }
-                    items(recents.take(50), key = { it.id }) { item ->
-                        Box(Modifier.animateItem()) { DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) }, history = item) }
-                    }
-                    if (needle.isNotEmpty() && recents.isEmpty() && favs.isEmpty()) item {
-                        Text(str(R.string.no_matches_for_x, q.trim()), color = cs.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))
-                    }
-                }
-                item { Spacer(Modifier.height(12.dp)) }
-            }
-            // Bottom row exactly like Claude's sidebar: a round settings button and a separate search field,
-            // each with its own thin outline, 40 dp tall, 16 dp from the edges. While searching, the field takes the row.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!searching) Box(
-                    Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).background(chipBg).border(1.dp, chipEdge, CircleShape)
-                        .clickable(onClickLabel = str(R.string.settings)) { close(); act.settings() },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(LineIcons.Settings, str(R.string.settings), tint = cs.onSurface, modifier = Modifier.size(21.dp)) }
-                Row(
-                    Modifier.weight(1f).height(40.dp).clip(CircleShape).background(fieldBg).border(1.dp, fieldEdge, CircleShape)
-                        .clickable(enabled = !searching, onClickLabel = str(R.string.search_your_searches)) { haptics.tap(); searching = true }
-                        .padding(start = 20.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (searching) {
-                        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                        BasicTextField(
-                            value = q, onValueChange = { q = it }, singleLine = true,
-                            textStyle = TextStyle(color = cs.onSurface, fontSize = TextSize.Headline), cursorBrush = SolidColor(FocusBlue),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                            modifier = Modifier.weight(1f).focusRequester(focus),
-                            decorationBox = { f -> Box { if (q.isEmpty()) Text(str(R.string.search_history), color = cs.onSurfaceVariant, fontSize = TextSize.Callout); f() } },
-                        )
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_search)) { haptics.tap(); stopSearch() },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(LineIcons.Close, str(R.string.close_search), tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-                    } else Text(str(R.string.search), color = cs.onSurfaceVariant, fontSize = TextSize.Headline)
-                }
-
-            }
-        }
-    }
-}
-
-@Composable
-private fun DrawerHeader(text: String, trail: (@Composable () -> Unit)? = null) {
-    // Claude: "Pinned", "Recents" — 15 sp grey, with air above.
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.weight(1f))
-        trail?.invoke()
-    }
-}
-
-/** A sidebar row: 48dp (56 with a second line), 21dp line icon, 16sp text. */
-@Composable
-private fun DrawerRow(text: String, onClick: () -> Unit, lead: (@Composable () -> Unit)?, sub: String? = null, history: HistoryItem? = null, trail: (@Composable () -> Unit)? = null, current: Boolean = false) {
-    val haptics = rememberHaptics()
-    var menu by remember { mutableStateOf(false) }
-    // Claude marks the open chat (and the one being long-pressed) with a grey rounded box.
-    val mark = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF3A3A3A) else androidx.compose.ui.graphics.Color(0xFFE2DFD7)
-    Box {
-    Row(
-        Modifier.fillMaxWidth().height(if (sub != null) 58.dp else 48.dp).clip(RoundedCornerShape(14.dp))
-            .then(if (current || menu) Modifier.background(mark) else Modifier)
-            .combinedClickable(
-                onClickLabel = text, onClick = onClick,
-                onLongClick = if (history != null) ({ haptics.longPress(); menu = true }) else null,
-            ).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (lead != null) { lead(); Spacer(Modifier.width(16.dp)) }
-        Column(Modifier.weight(1f)) {
-            Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1)
-        }
-        trail?.invoke()
-    }
-    if (history != null) Box(Modifier.align(Alignment.TopEnd)) { HistoryMenu(history, menu, { menu = false }, ::deleteHistoryWithUndo) }
-    }
-}
-
-/** Delete a past search from a menu outside the History screen. */
-@Composable
-private fun DrawerIcon(icon: ImageVector) = Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
-
-/** "2:14 PM" today, "Dec 17" before. (DateUtils needs a real Context here: null crashes.) */
-private fun shortTime(ctx: android.content.Context, t: Long): String =
-    if (DateUtils.isToday(t)) DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_TIME)
-    else DateUtils.formatDateTime(ctx, t, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
-
-/**
- * Incognito (concept 2): the round ghost button stretches sideways into "Incognito · not saved" with a
- * springy grow, and shrinks back when tapped again. Nothing else on the screen moves, and no toast.
- */
-@Composable
-private fun IncognitoPill() {
-    // Claude's incognito button: a round grey ghost; when on it fills (white, dark ghost). No colour, no stretch.
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val on = Store.incognito
-    val bg by androidx.compose.animation.animateColorAsState(if (on) cs.onSurface else ClaudeFill, tween(220), label = "ghostBg")
-    val ink by androidx.compose.animation.animateColorAsState(if (on) cs.surface else cs.onSurface, tween(220), label = "ghostInk")
-    Box(
-        Modifier.padding(end = 8.dp).springPress(0.9f).size(40.dp).clip(CircleShape).background(bg)
-            .clickable(onClickLabel = if (on) str(R.string.turn_off_incognito_searches_go_to) else str(R.string.turn_on_incognito_searches_won_t)) { haptics.tick(); Prefs(ctx).incognito = !on },
-        contentAlignment = Alignment.Center,
-    ) { Icon(LineIcons.Incognito, str(R.string.incognito), tint = ink, modifier = Modifier.size(21.dp)) }
-}
-
-/** Asks once for photo access, so new screenshots can open by themselves. Hidden once allowed or closed. */
-@Composable
-private fun ScreenshotAccessCard() {
-    val ctx = LocalContext.current
-    fun ok(p: String) = ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
-    // Full access sees new screenshots; "Select photos" (partial access) only sees the photos picked back then.
-    fun full() = ok(android.Manifest.permission.READ_MEDIA_IMAGES)
-    fun partial() = !full() && ok(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-    var hasFull by remember { mutableStateOf(full()) }
-    var hasPartial by remember { mutableStateOf(partial()) }
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
-        hasFull = full(); hasPartial = partial()
-    }
-    // Coming back from Android's settings: check again.
-    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { hasFull = full(); hasPartial = partial() } }
-        owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs) }
-    }
-    remember { Tips.init(ctx); 0 }
-    if (hasFull || Tips.seen(if (hasPartial) "shotPartial" else "shotAccess")) return
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClaudeRow).padding(16.dp)) {
-        Text(
-            if (hasPartial) str(R.string.new_screenshots_can_t_show_here) else str(R.string.open_screenshots_by_themselves),
-            color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Callout, fontWeight = FontWeight.Medium,
-        )
-        Text(
-            if (hasPartial) str(R.string.trace_can_only_see_the_photos)
-            else str(R.string.take_a_screenshot_open_trace_and),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = TextSize.Footnote, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ClaudeButton(str(R.string.not_now), { Tips.done(if (hasPartial) "shotPartial" else "shotAccess") }, Modifier.weight(1f), true, null, false)
-            ClaudeButton(if (hasPartial) str(R.string.open_settings) else str(R.string.allow), {
-                if (hasPartial) runCatching {
-                    ctx.startActivity(
-                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }
-                else ask.launch(arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
-            }, Modifier.weight(1f), true, null, true)
-        }
-    }
-}
-
-/** "+ New photo" on the photo: opens the Choose a photo sheet (your latest photos and every other way in). */
-object NewPhoto { var asked by androidx.compose.runtime.mutableStateOf(false) }

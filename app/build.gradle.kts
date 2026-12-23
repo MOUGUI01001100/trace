@@ -126,3 +126,8 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.6.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// Smoother screens: Compose skips redrawing parts whose inputs didn't change (see compose-stability.conf).
+composeCompiler {
+    stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose-stability.conf"))
+}

@@ -2,6 +2,7 @@
 
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.layout.boundsInRoot
@@ -647,7 +648,15 @@ private fun ResultsContent(
     // Opening a site brings the bar back (under the site), so "Back to results" morphs straight into it;
     // it slides away again only when you scroll down.
     LaunchedEffect(openItem) { if (openItem != null) barAway = false }
+    // Wide screens (tablets, unfolded foldables, landscape): a result opens beside the list instead of over it.
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val wide = screenW >= 720
+    val twoPanes = wide && openItem != null
+    val listW by androidx.compose.animation.core.animateDpAsState(
+        if (twoPanes) (screenW * 0.42f).dp else screenW.dp, spring(dampingRatio = 0.9f, stiffness = 400f), label = "listW",
+    )
     Box(Modifier.fillMaxSize().nestedScroll(hideOnScroll)) {
+    Box(Modifier.fillMaxHeight().width(listW)) {
     Column(Modifier.fillMaxSize().background(Bg)) {
         // Full screen: one small pill at the top (back · engine · save · ⋯); engines float at the bottom.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
@@ -813,7 +822,11 @@ private fun ResultsContent(
         if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
         else Notice.show(str(R.string.still_offline))
     })
+    }
     openItem?.let { item ->
+      // A new result replaces the page (on wide screens the list stays tappable beside it).
+      androidx.compose.runtime.key(item.href) {
+      Box(if (wide) Modifier.fillMaxHeight().width((screenW * 0.58f).dp).align(Alignment.CenterEnd) else Modifier.fillMaxSize()) {
         val myPhoto = remember(query) { (query as? Query.Photo)?.bitmap?.let { b -> b.asImageBitmap() } }
         SavedPageScreen(
             Favorite("", System.currentTimeMillis(), item.site.ifBlank { item.title.take(40) }, item.href, engine.title, "", null),
@@ -821,6 +834,8 @@ private fun ResultsContent(
             onBack = { openItem = null; Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
             fromResults = true, photo = myPhoto, pictureUrl = item.img, stack = openStack.first, count = openStack.second,
         )
+      }
+      }
     }
     }
 
