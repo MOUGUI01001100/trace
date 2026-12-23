@@ -1,5 +1,7 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.awaitFirstDown
 
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -362,14 +364,16 @@ private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit):
     val haptics = rememberHaptics()
     val pv = LocalItemPreview.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Where the tile sits on screen: the website grows out of it (and shrinks back into it).
+    val at = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     // As soon as the finger lands (before the tap ends), open the connection to the result's site.
-    return this.springPress(0.97f).pointerInput(item.href) {
+    return this.onGloballyPositioned { at[0] = it.boundsInWindow() }.springPress(0.97f).pointerInput(item.href) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             Warmup.preconnectUrl(ctx, item.href)
         }
     }.combinedClickable(
-        onClickLabel = str(R.string.open_x, item.site), onClick = { haptics.tap(); open(item) },
+        onClickLabel = str(R.string.open_x, item.site), onClick = { haptics.tap(); OpenFrom.set(at[0], item.img); open(item) },
         onLongClickLabel = str(R.string.preview), onLongClick = { haptics.longPress(); Tips.done("preview"); pv(item) },
     )
 }
@@ -396,7 +400,7 @@ private fun ItemPreview(it: NativeItem, ua: String, onDismiss: () -> Unit, open:
                 ClaudeButton(str(R.string.share), { haptics.tap(); shareLink(ctx, it.href); onDismiss() }, Modifier.weight(1f), true, null, false)
             }
             if (onSelect != null) ClaudeButton(str(R.string.select_several), { haptics.tap(); onSelect(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 8.dp), true, LineIcons.Check, false)
-            ClaudeButton(str(R.string.open), { haptics.tap(); onDismiss(); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
+            ClaudeButton(str(R.string.open), { haptics.tap(); onDismiss(); OpenFrom.set(null, it.img); open(it) }, Modifier.fillMaxWidth().padding(top = 8.dp), true, null, true)
         }
     }
 }

@@ -679,8 +679,8 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                         val list = groups[g] ?: return@forEach
                         item(key = "g_$g") { DrawerHeader(g) }
                         items(list, key = { "h_" + it.id }) { item ->
-                            DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(28.dp), RoundedCornerShape(8.dp)) }, history = item,
-                                current = currentId == item.id)
+                            Box(Modifier.animateItem()) { DrawerRow(itemTitle(item), { haptics.tap(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(28.dp), RoundedCornerShape(8.dp)) }, history = item,
+                                current = currentId == item.id) }
                         }
                     }
                     if (Store.history.size > 60) item {
@@ -694,12 +694,12 @@ private fun ComposerDrawer(s: HomeState, act: HomeActions, ui: HomeUi, close: ()
                     if (favs.isNotEmpty()) {
                         item { DrawerHeader(str(R.string.saved_pages)) }
                         items(favs.take(20), key = { "f_" + it.id }) { fav ->
-                            DrawerRow(fav.title, { haptics.tap(); close(); openFavorite(ctx, fav, nav) }, lead = { DrawerIcon(LineIcons.Bookmark) })
+                            Box(Modifier.animateItem()) { DrawerRow(fav.title, { haptics.tap(); close(); openFavorite(ctx, fav, nav) }, lead = { DrawerIcon(LineIcons.Bookmark) }) }
                         }
                     }
                     if (recents.isNotEmpty()) item { DrawerHeader(str(R.string.searches)) }
                     items(recents.take(50), key = { it.id }) { item ->
-                        DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) }, history = item)
+                        Box(Modifier.animateItem()) { DrawerRow(itemTitle(item), { haptics.tap(); stopSearch(); close(); act.openHistory(item) }, lead = { HistoryThumb(item, Modifier.size(32.dp), RoundedCornerShape(9.dp)) }, history = item) }
                     }
                     if (needle.isNotEmpty() && recents.isEmpty() && favs.isEmpty()) item {
                         Text(str(R.string.no_matches_for_x, q.trim()), color = cs.onSurfaceVariant, fontSize = TextSize.Body, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp))

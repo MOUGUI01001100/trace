@@ -333,8 +333,10 @@ internal fun SavedPageContent(
     // Liquid split: the results bars split into the website's bars as it opens (0 → 1), and merge back
     // (1 → 0) before returning to the results. Springs, so it feels fluid rather than timed.
     val split = remember { Animatable(if (fromResults) 0f else 1f) }
+    // The tapped result's place and picture (taken once): the page grows out of it and shrinks back into it.
+    val morphFrom = remember { if (fromResults && !fromShare) OpenFrom.take() else (null to null) }
     var leaving by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 230f)) }
+    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 260f)) }
     val leave: () -> Unit = {
         if (!leaving) {
             leaving = true
@@ -372,8 +374,9 @@ internal fun SavedPageContent(
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope { while (true) awaitPointerEvent() } // only catches taps: nothing is consumed, so the page scrolls as usual
         }.navigationBarsPadding()) {
-            // The page fades in over the results (and out again) while the bars split and merge.
-            Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(band)) {
+            // The page grows out of the tapped result (and shrinks back into it) while the bars split and merge.
+            MorphFrom(morphFrom.first, morphFrom.second, split.value) {
+            Column(Modifier.fillMaxSize().background(band)) {
                 Spacer(Modifier.statusBarsPadding().height(82.dp))
                 // Thin white loading line, like Claude's.
                 BrowserProgress(progress, failed == null)
@@ -390,6 +393,7 @@ internal fun SavedPageContent(
                         }
                     }
                 }
+            }
             }
             Box(Modifier.statusBarsPadding()) {
             WebsiteTopBar(

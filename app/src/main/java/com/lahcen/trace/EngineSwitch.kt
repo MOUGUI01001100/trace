@@ -166,7 +166,7 @@ internal fun EngineSwitch(labels: List<String>, target: Int, onPick: (Int) -> Un
                 val color = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.surface, overlap)
                 Box(
                     // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
-                    (if (even) Modifier.weight(1f) else Modifier).heightIn(min = 44.dp).onSizeChanged { widths[i] = it.width; if (it.height > itemH) itemH = it.height }.clip(CircleShape)
+                    (if (even) Modifier.weight(1f) else Modifier).heightIn(min = 44.dp).onSizeChanged { widths[i] = it.width; if (it.height > itemH) itemH = it.height }.springPress(0.94f).clip(CircleShape)
                         .clickable(onClickLabel = str(R.string.show_x, label)) {
                             haptics.tick()
                             onPick(i)

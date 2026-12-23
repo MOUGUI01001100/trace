@@ -71,6 +71,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -370,7 +371,17 @@ internal fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>
             Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).height(Ui.BadgeHeight).widthIn(min = Ui.BadgeHeight)
                 .clip(CircleShape).background(Ui.Accent).border(1.5.dp, webCardBg, CircleShape).padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
+        ) {
+            // The number rolls up when it changes (new results arrived while you browse).
+            androidx.compose.animation.AnimatedContent(
+                if (count > 99) "99+" else "$count",
+                transitionSpec = {
+                    (androidx.compose.animation.slideInVertically(spring(dampingRatio = 0.8f, stiffness = 600f)) { it } + androidx.compose.animation.fadeIn())
+                        .togetherWith(androidx.compose.animation.slideOutVertically(spring(dampingRatio = 0.8f, stiffness = 600f)) { -it } + androidx.compose.animation.fadeOut())
+                },
+                label = "badge",
+            ) { n -> Text(n, color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
+        }
     }
 }
 

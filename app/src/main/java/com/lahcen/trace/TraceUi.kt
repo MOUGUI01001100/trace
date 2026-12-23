@@ -151,14 +151,14 @@ fun ClaudeDialog(
             if (content != null) Box(Modifier.padding(top = 20.dp)) { content() }
             Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (dismiss != null) Box(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(ButtonGrey)
+                    Modifier.weight(1f).springPress().height(52.dp).clip(CircleShape).background(ButtonGrey)
                         .clickable(onClickLabel = dismiss) { haptics.tap(); onDismissClick() },
                     contentAlignment = Alignment.Center,
                 ) { Text(dismiss, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold) }
                 val bg = when { !confirmEnabled -> ButtonDim; destructive -> Tok.danger; else -> cs.onSurface }
                 val fg = when { !confirmEnabled -> cs.onSurfaceVariant.copy(alpha = 0.7f); destructive -> Color.White; else -> cs.surface }
                 Box(
-                    Modifier.weight(1f).height(52.dp).clip(CircleShape).background(bg)
+                    Modifier.weight(1f).springPress().height(52.dp).clip(CircleShape).background(bg)
                         .clickable(enabled = confirmEnabled, onClickLabel = confirm) { haptics.success(); onConfirm() },
                     contentAlignment = Alignment.Center,
                 ) { Text(confirm, color = fg, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold) }
@@ -451,7 +451,7 @@ fun AppTextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
 
 @Composable
 fun AppIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) =
-    IconButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+    IconButton(onClick = onClick, modifier = modifier.springPress(0.88f), enabled = enabled, content = content)
 
 class MenuEntry(val text: String, val icon: ImageVector? = null, val destructive: Boolean = false, val onClick: () -> Unit)
 
