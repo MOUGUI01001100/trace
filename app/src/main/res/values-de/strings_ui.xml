@@ -425,4 +425,7 @@
     <string name="gallery">Galerie</string>
     <string name="video">Video</string>
     <string name="new_photo">Neues Foto</string>
+    <string name="love_trace">Magst du Trace? 💛</string>
+    <string name="watch_one_more_24h">Sieh dir noch ein Video an für weitere 24 Std. ohne Werbung.</string>
+    <string name="add_24h">+24 Std.</string>
 </resources>
