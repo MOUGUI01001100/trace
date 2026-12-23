@@ -1,7 +1,8 @@
 name: Device tests
 
 # The real app on emulated phones of different sizes and Android versions, after each build (and by hand).
-# Fails if Trace crashes on start, when turned/recreated, or when a photo is shared to it.
+# Fails if Trace crashes on start, when turned/recreated, when a photo is shared to it, or in the hard cases
+# (huge text, bigger display, Arabic, no internet, dark mode, landscape, quick back-and-forth).
 # Screenshots of each phone are attached to the run ("shots-…"), to check the layout on every size.
 on:
   push:
@@ -19,7 +20,7 @@ concurrency:
 jobs:
   phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

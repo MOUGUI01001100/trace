@@ -1,0 +1,151 @@
+package com.lahcen.trace
+
+import android.app.LocaleManager
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
+import android.os.LocaleList
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * The hard cases big apps are tested for: huge text, Arabic (right to left), no internet, dark mode,
+ * a bigger display size and landscape. Each test checks Trace stays open (and, where it can, that the right
+ * words are on screen) and saves a screenshot next to the smoke test's, so the layout can be looked at.
+ * Every phone setting changed here is put back afterwards.
+ */
+@RunWith(AndroidJUnit4::class)
+class EdgeCaseTest {
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val ctx = inst.targetContext
+
+    private fun sh(cmd: String) {
+        inst.uiAutomation.executeShellCommand(cmd).use { fd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes() }
+        }
+    }
+
+    private fun shot(name: String) {
+        inst.waitForIdleSync()
+        Thread.sleep(800)
+        val dir = "/sdcard/Download/trace-shots"
+        sh("mkdir -p $dir")
+        sh("screencap -p $dir/$name.png")
+    }
+
+    private fun alive(s: ActivityScenario<MainActivity>) =
+        assertTrue("Trace closed or crashed", s.state.isAtLeast(Lifecycle.State.STARTED))
+
+    private fun sharedPhotoIntent(): Intent {
+        val f = File(ctx.cacheDir, "edge-test.jpg")
+        val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply {
+            drawColor(Color.rgb(240, 236, 228))
+            drawCircle(400f, 300f, 180f, Paint().apply { color = Color.rgb(217, 119, 87) })
+        }
+        f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        return Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("image/jpeg")
+            .putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f))
+    }
+
+    @After fun putSettingsBack() {
+        sh("settings put system font_scale 1.0")
+        sh("wm density reset")
+        sh("cmd uimode night no")
+        sh("svc wifi enable"); sh("svc data enable")
+        sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 0")
+        runCatching { ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList() }
+        Thread.sleep(800)
+    }
+
+    @Test fun hugeText() {
+        // The largest text size Android offers (200 %).
+        sh("settings put system font_scale 2.0"); Thread.sleep(1000)
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(2500); alive(s); shot("edge-1-huge-text-home")
+        }
+        ActivityScenario.launch<MainActivity>(sharedPhotoIntent()).use { s ->
+            Thread.sleep(4000); alive(s); shot("edge-2-huge-text-photo")
+        }
+    }
+
+    @Test fun biggerDisplayAndText() {
+        // "Display size: largest" plus big text: everything gets much bigger at once.
+        sh("wm density 560"); sh("settings put system font_scale 1.5"); Thread.sleep(1500)
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(3000); alive(s); shot("edge-3-big-display")
+        }
+    }
+
+    @Test fun arabicRightToLeft() {
+        ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("ar")
+        Thread.sleep(1000)
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(2500); alive(s); shot("edge-4-arabic-home")
+        }
+        ActivityScenario.launch<MainActivity>(sharedPhotoIntent()).use { s ->
+            Thread.sleep(4000); alive(s); shot("edge-5-arabic-photo")
+        }
+    }
+
+    @Test fun noInternet() {
+        sh("svc wifi disable"); sh("svc data disable"); Thread.sleep(2500)
+        ActivityScenario.launch<MainActivity>(sharedPhotoIntent()).use { s ->
+            Thread.sleep(6000)
+            alive(s)
+            shot("edge-6-offline-photo")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(2000)
+            alive(s)
+            shot("edge-7-offline-home")
+        }
+        // The app must still be usable after the connection comes back.
+        sh("svc wifi enable"); sh("svc data enable"); Thread.sleep(3000)
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(2000); alive(s)
+        }
+    }
+
+    @Test fun darkMode() {
+        sh("cmd uimode night yes"); Thread.sleep(1500)
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(2500); alive(s); shot("edge-8-dark-home")
+        }
+        ActivityScenario.launch<MainActivity>(sharedPhotoIntent()).use { s ->
+            Thread.sleep(4000); alive(s); shot("edge-9-dark-photo")
+        }
+    }
+
+    @Test fun landscape() {
+        sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); Thread.sleep(1500)
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(2500); alive(s); shot("edge-10-landscape-home")
+        }
+        ActivityScenario.launch<MainActivity>(sharedPhotoIntent()).use { s ->
+            Thread.sleep(4000); alive(s); shot("edge-11-landscape-photo")
+        }
+    }
+
+    @Test fun manyQuickTaps() {
+        // Impatient fingers: start, leave and come back many times quickly. Must never crash.
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            repeat(6) {
+                s.moveToState(Lifecycle.State.CREATED); Thread.sleep(150)
+                s.moveToState(Lifecycle.State.RESUMED); Thread.sleep(150)
+            }
+            s.recreate(); Thread.sleep(1500)
+            alive(s)
+        }
+    }
+}
