@@ -396,7 +396,7 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
             if (p > 0f) {
                 val k = 1f - 0.1f * p; scaleX = k; scaleY = k
                 translationX = (if (backEdge == androidx.activity.BackEventCompat.EDGE_LEFT) 1f else -1f) * 28.dp.toPx() * p
-                shape = RoundedCornerShape(32.dp * p); clip = true
+                shape = RoundedCornerShape(32.dp * p); this.clip = true
             }
         },
         targetState = stack.last() to stack.size,
