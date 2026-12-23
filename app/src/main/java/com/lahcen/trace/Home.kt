@@ -1,5 +1,7 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -154,8 +156,9 @@ fun HomeScreen(query: Query?, busy: Boolean, found: List<Found>, highlight: Rect
     val s = HomeState(query, busy, found, highlight, clip)
     var linkOpen by remember { mutableStateOf(false) }
     val ui = HomeUi(askLink = { linkOpen = true })
-    Box(Modifier.fillMaxSize().background(Bg)) {
-        HomeComposer(s, act, ui)
+    // On wide screens (tablets, foldables, landscape) home stays a comfortable column in the middle.
+    Box(Modifier.fillMaxSize().background(Bg), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxHeight().widthIn(max = 760.dp)) { HomeComposer(s, act, ui) }
     }
     if (linkOpen) LinkDialog(onDismiss = { linkOpen = false }, onSearch = { linkOpen = false; act.link(it) })
 }

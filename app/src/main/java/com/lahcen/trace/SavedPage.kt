@@ -94,7 +94,7 @@ fun SavedPageScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SavedPageContent(
+internal fun SavedPageContent(
     fav: Favorite, onBack: () -> Unit, onSearchAgain: (() -> Unit)?,
     // Opened from the results: clean floating controls, one big "Back to results" (other results are picked in
     // the grid, where the ads are), "Show my photo" (scrolls to the picture on the page) and the privacy shield.
@@ -120,6 +120,8 @@ private fun SavedPageContent(
     var failed by remember { mutableStateOf<String?>(null) }
     // The address actually shown, so a look-alike or a redirect to another site is easy to spot.
     var shownUrl by remember { mutableStateOf(fav.url) }
+    // Whether the page itself has somewhere to go back to (Back goes there first, else back to the results).
+    var canBack by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Where your photo is on the page, once found (null = not found yet, or not on this page).
     var photoAt by remember { mutableStateOf<Int?>(null) }
@@ -277,6 +279,9 @@ private fun SavedPageContent(
                         else -> str(R.string.the_site_answered_with_an_error, response.statusCode)
                     })
                 }
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload); canBack = view.canGoBack()
+                }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
                     readSiteColor(view); view.postDelayed({ runCatching { readSiteColor(view) } }, 1500)
@@ -333,8 +338,10 @@ private fun SavedPageContent(
     // Liquid split: the results bars split into the website's bars as it opens (0 → 1), and merge back
     // (1 → 0) before returning to the results. Springs, so it feels fluid rather than timed.
     val split = remember { Animatable(if (fromResults) 0f else 1f) }
+    // The tapped result's place and picture (taken once): the page grows out of it and shrinks back into it.
+    val morphFrom = remember { if (fromResults && !fromShare) OpenFrom.take() else (null to null) }
     var leaving by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 230f)) }
+    LaunchedEffect(Unit) { if (fromResults) split.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 260f)) }
     val leave: () -> Unit = {
         if (!leaving) {
             leaving = true
@@ -345,6 +352,17 @@ private fun SavedPageContent(
         }
     }
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else if (fromResults) leave() else onBack() }
+    // Back gesture preview (Android 14+): while the finger swipes, the page shrinks towards the result it came
+    // from; letting go finishes it, swiping back out restores the page.
+    androidx.activity.compose.PredictiveBackHandler(enabled = fromResults && !canBack && !leaving) { events ->
+        try {
+            events.collect { e -> split.snapTo(1f - 0.45f * e.progress) }
+            leave()
+        } catch (c: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { split.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 500f)) }
+            throw c
+        }
+    }
     // Back while a video is full screen: leave full screen first (registered last, so it wins).
     BackHandler(enabled = fullView != null) { fullDone?.onCustomViewHidden(); fullView = null; fullDone = null }
     FullScreenVideo(fullView)
@@ -372,8 +390,9 @@ private fun SavedPageContent(
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope { while (true) awaitPointerEvent() } // only catches taps: nothing is consumed, so the page scrolls as usual
         }.navigationBarsPadding()) {
-            // The page fades in over the results (and out again) while the bars split and merge.
-            Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }.background(band)) {
+            // The page grows out of the tapped result (and shrinks back into it) while the bars split and merge.
+            MorphFrom(morphFrom.first, morphFrom.second, split.value) {
+            Column(Modifier.fillMaxSize().background(band)) {
                 Spacer(Modifier.statusBarsPadding().height(82.dp))
                 // Thin white loading line, like Claude's.
                 BrowserProgress(progress, failed == null)
@@ -390,6 +409,7 @@ private fun SavedPageContent(
                         }
                     }
                 }
+            }
             }
             Box(Modifier.statusBarsPadding()) {
             WebsiteTopBar(
@@ -474,657 +494,3 @@ private fun SavedPageContent(
         }
     }
 }
-
-/** The full address under the title: a lock for https, the site name in full colour and the rest dimmed. */
-@Composable
-private fun AddressLine(url: String, blocked: Int = 0, blockerOff: Boolean? = null, onBlocker: () -> Unit = {}) {
-    val cs = MaterialTheme.colorScheme
-    val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
-    val secure = u?.scheme == "https"
-    val host = u?.host.orEmpty().removePrefix("www.")
-    val rest = (u?.encodedPath.orEmpty() + (u?.encodedQuery?.let { "?$it" } ?: "")).take(200)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
-            tint = if (secure) cs.onSurfaceVariant else Tok.warning, modifier = Modifier.size(14.dp),
-        )
-        Text(
-            androidx.compose.ui.text.buildAnnotatedString {
-                if (!secure) append(str(R.string.not_secure_2))
-                pushStyle(androidx.compose.ui.text.SpanStyle(color = cs.onSurface)); append(host); pop()
-                append(rest)
-            },
-            color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
-        )
-        // How many ads and trackers the blocker stopped on this page.
-        val green = if (Palette.dark) androidx.compose.ui.graphics.Color(0xFF6CCB94) else androidx.compose.ui.graphics.Color(0xFF2E7D4F)
-        val note = when {
-            blockerOff == true -> str(R.string.ad_blocker_off_here)
-            blocked > 0 -> plural(R.plurals.ads_blocked, blocked)
-            else -> null
-        }
-        if (note != null) Text(
-            note, color = if (blockerOff == true) cs.onSurfaceVariant else green, fontSize = TextSize.Caption, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-            maxLines = 1, modifier = Modifier.padding(start = 6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                .clickable(onClickLabel = str(R.string.ad_blocker)) { onBlocker() }.padding(horizontal = 6.dp, vertical = 6.dp),
-        )
-    }
-}
-
-/** Concept 2: the shape of a page (title, big picture, lines, two cards) with a soft shimmer moving across. */
-@Composable
-fun PageSkeleton() {
-    val cs = MaterialTheme.colorScheme
-    val dark = Palette.dark
-    val base = Tok.skeleton
-    val shine = Tok.skeletonShine
-    val t = rememberInfiniteTransition(label = "shimmer")
-    val x: Float by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x")
-    @Composable
-    fun Block(m: Modifier) = Box(m.clip(RoundedCornerShape(12.dp)).drawBehind {
-        val w = size.width
-        drawRect(androidx.compose.ui.graphics.Brush.linearGradient(
-            listOf(base, shine, base),
-            start = androidx.compose.ui.geometry.Offset(w * x - w * 0.6f, 0f),
-            end = androidx.compose.ui.geometry.Offset(w * x, size.height),
-        ))
-    })
-    Column(Modifier.fillMaxSize().background(cs.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Block(Modifier.fillMaxWidth(0.6f).height(28.dp))
-        Block(Modifier.fillMaxWidth().height(220.dp))
-        Block(Modifier.fillMaxWidth(0.92f).height(14.dp))
-        Block(Modifier.fillMaxWidth(0.78f).height(14.dp))
-        Block(Modifier.fillMaxWidth(0.5f).height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Block(Modifier.weight(1f).height(110.dp))
-            Block(Modifier.weight(1f).height(110.dp))
-        }
-    }
-}
-
-/** "empty" when a page has almost no pictures and almost no words (an expired search). */
-private const val EMPTY_JS = """(function(){
-  var imgs=[].slice.call(document.images).filter(function(i){return i.naturalWidth>60&&i.naturalHeight>60}).length;
-  var words=(document.body&&document.body.innerText||'').trim().length;
-  return (imgs<3&&words<400)?'empty':'ok';
-})()"""
-
-/**
- * Sites opened from the results: many show a cookie or sign-up wall that stops the page from scrolling.
- * Choose the most private answer when the wall offers one (only buttons inside a cookie / consent box or dialog,
- * by their exact words), and if the page is taller than the screen but its scrolling is switched off,
- * switch it back on. Runs a few times while the page settles.
- */
-/**
- * Cookie banners and "open the app" walls on opened websites. mode (Settings → Cookie banners): "refuse" clicks
- * Reject / Necessary only where the banner offers it and accepts only when there is no way to refuse; "accept"
- * accepts; "leave" never touches cookie banners. "Open in the app" walls are always closed with their own ×.
- */
-internal fun unlockPageJs(mode: String): String = UNLOCK_PAGE_JS.replace("__MODE__", mode.filter { it.isLetter() })
-
-/**
- * Consent banners that live in a frame from another site (Sourcepoint, TrustArc, Quantcast…) can't be reached
- * from the page, so the same answer runs inside those frames, from the moment they start loading.
- */
-internal fun consentFrameJs(mode: String): String =
-    "(function(){if(window.top===window)return;if(!/consent|cmp|privacy|cookie|gdpr|privacy-mgmt|sp-prod|trustarc|quantcast|didomi|usercentrics|onetrust|cookiebot|sourcepoint|choice|truste|evidon/i.test(location.hostname+location.pathname))return;window.__traceFrame=1;})();" +
-        unlockPageJs(mode).replace("if(window.__traceUnlock)return;", "if(window.__traceUnlock||(window.top!==window&&!window.__traceFrame))return;")
-
-private const val UNLOCK_PAGE_JS = """(function(){try{
-  if(window.__traceUnlock)return;window.__traceUnlock=1;
-  var mode='__MODE__';
-  // Cookie banners. Known consent tools are pressed by their own buttons; any other banner is found by its
-  // words (cookie, consent, privacy…) on a floating box, dialog or consent frame, also inside shadow DOM.
-  var known='#onetrust-accept-btn-handler,#accept-recommended-btn-handler,#didomi-notice-agree-button,#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll,#CybotCookiebotDialogBodyButtonAccept,.cky-btn-accept,.cmplz-accept,#cookie_action_close_header,.qc-cmp2-summary-buttons button[mode=primary],button[data-testid=uc-accept-all-button],.fc-cta-consent,#L2AGLb,.sp_choice_type_11,#truste-consent-button,.osano-cm-accept-all,#gdpr-banner-accept,.cc-allow,.cc-accept,.cc-btn.cc-dismiss,#tarteaucitronPersonalize2,#tarteaucitronAllAllowed,#axeptio_btn_acceptAll,.iubenda-cs-accept-btn,.cmpboxbtnyes,#cn-accept-cookie,a[data-cookie-accept-all],.cm-btn-accept-all,[data-tid=banner-accept],#_evidon-accept-button,.moove-gdpr-infobar-allow-all,#shopify-pc__banner__btn-accept,#hs-eu-confirmation-button,button[data-hook=consent-banner-apply-button],#ez-accept-all,.sd-cmp-accept,#cookiescript_accept,.cookie-notice-accept,.js-cookie-accept,#wt-cli-accept-all-btn,.cookieconsent-accept,#accept-cookies,#acceptCookies,.accept-cookies';
-  var knownReject='#onetrust-reject-all-handler,#didomi-notice-disagree-button,#CybotCookiebotDialogBodyButtonDecline,#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll,.cky-btn-reject,.cmplz-deny,button[data-testid=uc-deny-all-button],.fc-cta-do-not-consent,#W0wltc,.sp_choice_type_13,.osano-cm-denyAll,.cc-deny,#truste-consent-required,#tarteaucitronAllDenied2,#tarteaucitronAllDenied,#axeptio_btn_dismiss,.iubenda-cs-reject-btn,.cmpboxbtnno,#cn-refuse-cookie,a[data-cookie-refuse],.cm-btn-decline,[data-tid=banner-decline],#_evidon-decline-button,.moove-gdpr-infobar-reject-btn,#shopify-pc__banner__btn-decline,#hs-eu-decline-button,button[data-hook=consent-banner-decline-button],#ez-reject-all,.sd-cmp-refuse,#cookiescript_reject,#wt-cli-reject-btn,.qc-cmp2-summary-buttons button[mode=secondary],button[name=reject],button.reject-all';
-  var ACC=/^(accept|i accept|agree|i agree|allow( all)?( cookies)?|got it|ok(ay)?|understood|i understand|tout accepter|accepter|j.accepte|oui,? j.accepte|d.accord|alle (akzeptieren|zulassen|erlauben)|akzeptieren|zustimmen|einverstanden|aceptar|acepto|accetta|accetto|aceitar|accepteren|zaakceptuj|kabul et|tamam|قبول|موافق|أوافق|принять|согласен)/i;
-  var REJ=/^(reject|decline|deny|refuse|disagree|do not (accept|agree|consent)|don.t (accept|agree)|tout refuser|refuser|continuer sans|je refuse|alle ablehnen|ablehnen|nicht (zustimmen|einverstanden)|rechazar|no acepto|rifiuta|rifiuto|rejeitar|recusar|weigeren|odrzu|reddet|kabul etme|رفض|отклонить|отказаться)|(necessary|essential|required|functional)( cookies)? only|only (the )?(strictly )?(necessary|essential|required)|use (only )?(necessary|essential)|accept (only )?(necessary|essential|required)|without (accepting|agreeing)|nur (notwendige|erforderliche|essenzielle|technisch)|solo (necesarias|esenciales|necessari)|(uniquement|seulement) (les )?(n[ée]cessaires|essentiels)|yaln[ıi]zca (gerekli|zorunlu)|только необходимые/i;
-  var COOKIE=/cookie|consent|gdpr|rgpd|privacy|interest-based|personali[sz]ed ads|targeted ads|annonces personnalis|datenschutz|privacidad|privacit|confidentialit|donn[ée]es|traceurs|[çc]erez|ki[şs]isel veri|ملفات تعريف|الكوكيز|الارتباط|الخصوصية|куки/i;
-  var box='[id*=cookie i],[class*=cookie i],[id*=consent i],[class*=consent i],[class*=gdpr i],[id*=gdpr i],[id*=didomi],[id*=onetrust],[class*=cmp],[id*=cmp],[id*=tarteaucitron],[id*=axeptio],[class*=iubenda],[class*=privacy i],[id*=privacy i],[role=dialog],[aria-modal=true],[role=alertdialog]';
-  var inFrame=!!window.__traceFrame,clicks=0;
-  function label(b){return ((b.innerText||b.value||b.getAttribute('aria-label')||'')+'').trim().toLowerCase().replace(/[.!\u2713\u2714]/g,'').replace(/\s+/g,' ').trim();}
-  function seen(b){return b.offsetParent!==null||(b.getClientRects&&b.getClientRects().length>0);}
-  // Places to look: the page, open shadow DOM (Usercentrics…) and frames of the same site.
-  var shadowCache=null,shadowAt=0;
-  function roots(){var r=[document];
-    // Shadow DOM hosts are looked up at most every 2 s (walking every element is the slow part).
-    if(!shadowCache||Date.now()-shadowAt>2000){shadowCache=[];shadowAt=Date.now();
-      var all=document.getElementsByTagName('*');for(var i=0;i<all.length&&i<4000;i++)if(all[i].shadowRoot)shadowCache.push(all[i].shadowRoot);}
-    r=r.concat(shadowCache);
-    [].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{if(f.contentDocument)r.push(f.contentDocument);}catch(e){}});
-    return r;}
-  function up(e){return e.parentElement||(e.parentNode&&e.parentNode.host)||null;}
-  // A button belongs to a cookie banner when a floating box or dialog around it talks about cookies.
-  function inBanner(b){if(inFrame)return true;
-    for(var e=up(b),k=0;e&&e!==document.body&&k<16;e=up(e),k++){
-      var st=getComputedStyle(e),floaty=st.position==='fixed'||st.position==='sticky'||(e.matches&&e.matches(box));
-      if(floaty&&COOKIE.test((e.innerText||'').slice(0,2000)))return true;}
-    return false;}
-  function press(sel,re,R){
-    if(clicks>=3)return false;
-    for(var i=0;i<R.length;i++){var k=R[i].querySelectorAll(sel);for(var j=0;j<k.length;j++)if(seen(k[j])){k[j].click();clicks++;return true;}}
-    for(var i2=0;i2<R.length;i2++){var bs=R[i2].querySelectorAll('button,a,[role=button],input[type=button],input[type=submit]');
-      for(var j2=0;j2<bs.length;j2++){var b=bs[j2],t=label(b);
-        if(t&&t.length<50&&re.test(t)&&seen(b)&&inBanner(b)){b.click();clicks++;return true;}}}
-    return false;
-  }
-  // Last resort (after a few seconds): a banner nothing could answer is hidden. Hidden means no consent given.
-  function hideBanners(R){var vw=innerWidth;
-    R.forEach(function(r){[].slice.call(r.querySelectorAll('div,section,aside,dialog,form,footer,[role=dialog]')).forEach(function(e){
-      if(!seen(e))return;var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky'&&e.getAttribute('role')!=='dialog'&&e.getAttribute('aria-modal')!=='true')return;
-      var rc=e.getBoundingClientRect();if(rc.width<vw*0.4||rc.height<30)return;
-      var t=(e.innerText||'');if(t.length>3000||!COOKIE.test(t.slice(0,1500))||!e.querySelector('button,a,[role=button]'))return;
-      e.style.setProperty('display','none','important');});});
-  }
-  // Light on the page: the places to look are found once per pass, the work stops once the banner is answered
-  // (one more pass for two-step banners), and hiding is tried only twice.
-  var cdone=false,after=0;
-  function cookies(n){
-    if(mode==='leave'||cdone)return;
-    var R=roots(),hit=false;
-    if(!(mode==='refuse'&&(hit=press(knownReject,REJ,R)))){
-      // Refuse first when there is a way; accept only when it is the only way to close the banner.
-      if(mode!=='refuse'||n>=3)hit=press(known,ACC,R);
-    }
-    if(hit)after=1;else if(after>0&&++after>2)cdone=true;
-    if(!hit&&(n===5||n===7))hideBanners(R);
-  }
-  // "Open in the app" walls on any site (Instagram, TikTok, Reddit, Pinterest, Quora, news sites…): a floating
-  // sheet, bar or dialog asking you to install or open the app. Trace presses its own "Not now" / "Continue in
-  // browser" when there is one, else hides it, removes the dark backdrop and blur, and lets the page scroll again.
-  var appWord=/open (in )?(the )?app|use (the )?app|get (the )?app|download (the )?app|install (the )?app|continue in (the )?app|see (more|this post|it) (in|on) (the )?(app|instagram|tiktok|reddit|pinterest)|better in the app|log in to (see|continue|view)|sign up to (see|continue|view)|ouvrir (dans )?l.app|télécharger l.app|continuer dans l.app|in der app öffnen|app öffnen|abrir (en )?la app|abrir no app|apri (nell.)?app|افتح التطبيق|حمّل التطبيق|تحميل التطبيق|открыть в приложении|uygulamada aç/i;
-  var notNow=/^(not now|no thanks|no, thanks|maybe later|later|continue (in|on|with) (the )?(browser|web|website|mobile web)|stay (in|on) (the )?(browser|web)|use (the )?(website|web|browser)|go to (the )?website|continue to (the )?site|pas maintenant|non merci|plus tard|continuer (dans|sur) le navigateur|rester sur le web|nicht jetzt|später|ahora no|más tarde|agora não|non ora|ليس الآن|لاحقاً|не сейчас|şimdi değil|close|dismiss|fermer|✕|×)$/i;
-  var storeLink='a[href*="play.google.com"],a[href*="apps.apple.com"],a[href*="itunes.apple.com"],a[href^="intent:"],a[href^="market:"],a[href*="app.link"],a[href*="onelink.me"],a[href*="adj.st"],a[href*="smart.link"]';
-  function appWalls(){
-    var vh=innerHeight,vw=innerWidth,all=document.body?document.body.getElementsByTagName('*'):[],hit=false;
-    for(var i=0;i<all.length&&i<5000;i++){var e=all[i];if(e.offsetParent!==null)continue;
-      var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky'&&e.getAttribute('role')!=='dialog'&&e.getAttribute('aria-modal')!=='true')continue;
-      if(st.display==='none'||st.visibility==='hidden')continue;
-      var r=e.getBoundingClientRect();if(r.width<vw*0.4||r.height<36)continue;
-      var txt=(e.innerText||'').slice(0,600);
-      if(!(appWord.test(txt)||e.querySelector(storeLink)))continue;
-      // The site's own way out first.
-      var out=null;[].slice.call(e.querySelectorAll('button,a,[role=button],div[tabindex],span[tabindex]')).forEach(function(b){
-        if(out)return;var t=((b.innerText||b.getAttribute('aria-label')||'')+'').trim();if(t&&t.length<40&&notNow.test(t))out=b;});
-      if(!out)out=e.querySelector('[aria-label=Close i],[aria-label=Fermer i],[aria-label=Dismiss i],button[aria-label*=close i]');
-      if(out){(out.closest('button,a,[role=button]')||out).click();}
-      else e.style.setProperty('display','none','important');
-      hit=true;
-    }
-    if(hit)window.__traceWall=Date.now();
-    if(window.__traceWall&&Date.now()-window.__traceWall<30000)cleanBackdrops();
-  }
-  // What a removed wall leaves behind (checked on every pass for a while, as sites add it back): a see-through
-  // grey or dark layer over the whole page (often the wall's own container), a blur or dimming on the page,
-  // frozen scrolling, or taps switched off. Anything that covers the screen and shows little of its own goes.
-  function alphaOf(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return 0;var p=m[1].split(',');return p.length>3?parseFloat(p[3]):1;}
-  function cleanBackdrops(){
-    var vh=innerHeight,vw=innerWidth,all=document.body?document.body.getElementsByTagName('*'):[];
-    for(var j=0;j<all.length&&j<5000;j++){var b=all[j];
-      var bs=getComputedStyle(b);
-      if(bs.filter&&/blur|brightness|grayscale/.test(bs.filter))b.style.setProperty('filter','none','important');
-      if(bs.position!=='fixed'&&bs.position!=='absolute')continue;
-      if(bs.display==='none'||bs.visibility==='hidden')continue;
-      var br=b.getBoundingClientRect();if(br.width<vw*0.9||br.height<vh*0.85)continue;
-      if(b.querySelector('video,iframe'))continue; // never a player
-      var a=alphaOf(bs.backgroundColor),see=(a>0.02&&a<0.97)||parseFloat(bs.opacity)<0.97||(bs.backdropFilter&&bs.backdropFilter!=='none');
-      var txt=(b.innerText||'').trim().length;
-      // A screen-wide layer that is see-through, or blocks taps while showing almost nothing.
-      if((see&&txt<200)||(txt<20&&b.children.length<3&&!b.querySelector('img,video,canvas,iframe')))
-        b.style.setProperty('display','none','important');
-    }
-    [document.documentElement,document.body].forEach(function(x){if(!x)return;var xs=getComputedStyle(x);
-      if(xs.overflow==='hidden'||xs.overflowY==='hidden')x.style.setProperty('overflow','auto','important');
-      if(x===document.body&&xs.position==='fixed')x.style.setProperty('position','static','important');
-      if(parseFloat(xs.opacity)<1)x.style.setProperty('opacity','1','important');
-      x.style.setProperty('pointer-events','auto','important');});
-    // The page's main block, if the site switched taps off on it.
-    [].slice.call(document.querySelectorAll('body > div, #root, #__next, main')).forEach(function(x){
-      if(getComputedStyle(x).pointerEvents==='none')x.style.setProperty('pointer-events','auto','important');});
-  }
-  var runs=0;
-  function run(){
-    if(!inFrame&&document.body)appWalls();
-    cookies(runs++);
-    if(mode==='leave'||inFrame)return;
-    var d=document.documentElement,b=document.body;if(!b)return;
-    var H=Math.max(d.scrollHeight,b.scrollHeight);
-    if(H>innerHeight+50)[d,b].forEach(function(e){
-      var s=getComputedStyle(e);
-      if(s.overflowY==='hidden'||s.overflow==='hidden')e.style.setProperty('overflow-y','auto','important');
-      if(e===b&&s.position==='fixed'){e.style.setProperty('position','static','important');}
-      e.style.setProperty('touch-action','auto','important');
-    });
-  }
-  // A few passes spread over ~9 s (not every 450 ms), so the page itself loads and scrolls at full speed.
-  run();[400,900,1600,2500,4000,6000,9000].forEach(function(t){setTimeout(run,t);});
-  // Walls that show up later (after a few seconds, or on scrolling) are caught too, for 30 s.
-  // Cookie banners: watched for the first 30 s. App walls ("Get the app", "More ideas just for you"…): watched for as long
-  // as the page is open, and on scroll, since sites like Pinterest and Instagram bring them back while you browse.
-  var last=0,lastW=0;try{new MutationObserver(function(){var now=Date.now();
-    if(!inFrame&&document.body&&now-lastW>800){lastW=now;appWalls();}
-    if(now-last<1500||now-window.__traceT0>30000)return;last=now;cookies(-1);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();
-    if(!inFrame)addEventListener('scroll',function(){var now=Date.now();if(now-lastW>800&&document.body){lastW=now;appWalls();}},{passive:true,capture:true});}catch(e){}
-}catch(e){}})()"""
-
-/** Glass-like surface for the floating controls over a website. */
-@Composable
-private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifier {
-    val cs = MaterialTheme.colorScheme
-    return this.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.18f))
-        .clip(shape).background(cs.surfaceContainerHigh.copy(alpha = 0.96f)).border(1.dp, cs.outlineVariant.copy(alpha = 0.35f), shape)
-}
-
-/** The results' card colours, so the website's bars are the same cards (Mirror). */
-private val webCardBg: Color get() = Cards.bg
-private val webBtnBg: Color get() = Cards.button
-private val webEdge: Color get() = Cards.edge
-
-@Composable
-private fun Modifier.webCard(): Modifier = this
-    .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
-    .clip(CircleShape).background(webCardBg).border(1.dp, webEdge, CircleShape)
-
-/**
- * Top of a website opened from the results, mirroring the results' floating card:
- * Back · site (icon, name, lock) · shield with the blocked count · More. With [t] (0 → 1) the pieces spring
- * outwards from the middle as the page opens (liquid split) and gather again on the way back.
- */
-@Composable
-private fun WebsiteTopBar(
-    url: String, blocked: Int, blockerOff: Boolean?, onBack: () -> Unit, onToggleBlocker: () -> Unit, onCopy: () -> Unit, onBrowser: () -> Unit,
-    onApp: (() -> Unit)? = null,
-    t: Float = 1f,
-    light: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    // On light sites the address bar is light with dark text; on dark sites it keeps Trace's dark card.
-    val ink = if (light) Color(0xFF1A1A1A) else cs.onSurface
-    val muted = if (light) Color(0xFF6E6C66) else cs.onSurfaceVariant
-    val cardBg = if (light) Color(0xFFF1EFE8) else webCardBg
-    val btnBg = if (light) Color(0xFFE6E3DB) else webBtnBg
-    val edge = if (light) Color(0xFFE0DDD5) else webEdge
-    val haptics = rememberHaptics()
-    val d = androidx.compose.ui.platform.LocalDensity.current
-    val u = remember(url) { runCatching { android.net.Uri.parse(url) }.getOrNull() }
-    val host = u?.host.orEmpty().removePrefix("www.")
-    val secure = u?.scheme == "https"
-    val green = if (Palette.dark && !light) Color(0xFF7FD39B) else Color(0xFF2E7D4F)
-    var menu by remember { mutableStateOf(false) }
-    val k = t.coerceIn(0f, 1.2f)
-    val g = 1f - k
-    // Pieces slide in from where they sit in the results bar: mirrored when the app is right-to-left (Arabic).
-    val dir = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
-    fun Modifier.piece(dx: Float) = graphicsLayer {
-        translationX = with(d) { dx.dp.toPx() } * g * dir
-        val sc = 0.86f + 0.14f * k.coerceAtMost(1f); scaleX = sc; scaleY = sc
-        alpha = (k * 1.6f).coerceIn(0f, 1f)
-    }
-    Row(
-        Modifier.padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().heightIn(min = Ui.BarHeight)
-            .shadow(if (light) 0.dp else 14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
-            .clip(CircleShape).background(cardBg).border(1.dp, edge, CircleShape).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.piece(40f).size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.back)) { haptics.tap(); onBack() },
-            contentAlignment = Alignment.Center,
-        ) { Icon(LineIcons.Back, str(R.string.back), tint = ink, modifier = Modifier.size(21.dp)) }
-        Row(Modifier.piece(14f).weight(1f).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SiteDot(host, 22, plain = true)
-            Text(host, color = ink, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
-            Icon(if (secure) LineIcons.Lock else LineIcons.Info, if (secure) str(R.string.secure_connection) else str(R.string.not_secure),
-                tint = if (secure) muted else Tok.warning, modifier = Modifier.padding(start = 6.dp).size(13.dp))
-        }
-        // The privacy shield: light, like Save on the results card; tap for the ad blocker switch.
-        Row(
-            Modifier.piece(-14f).height(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) muted else green, modifier = Modifier.size(19.dp))
-            if (blockerOff != true && blocked > 0) Text("$blocked", color = green, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
-        }
-        Box(Modifier.piece(-40f).padding(start = 4.dp)) {
-            Box(
-                Modifier.size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.more_options)) { haptics.tap(); menu = true },
-                contentAlignment = Alignment.Center,
-            ) { Icon(LineIcons.MoreH, str(R.string.more_options), tint = ink, modifier = Modifier.size(22.dp)) }
-            androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(18.dp), containerColor = cs.surfaceContainerHigh) {
-                if (blockerOff != null) androidx.compose.material3.DropdownMenuItem(
-                    text = { Column {
-                        Text(str(R.string.ad_blocker_on_this_site), fontSize = TextSize.Body)
-                        Text(if (blockerOff) str(R.string.ad_blocker_off_here) else plural(R.plurals.ads_blocked, blocked), color = cs.onSurfaceVariant, fontSize = TextSize.Caption)
-                    } },
-                    trailingIcon = { androidx.compose.material3.Switch(checked = !blockerOff, onCheckedChange = { menu = false; onToggleBlocker() }) },
-                    onClick = { menu = false; onToggleBlocker() },
-                )
-                androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.copy_link)) }, leadingIcon = { Icon(LineIcons.Link, null, Modifier.size(18.dp)) }, onClick = { menu = false; onCopy() })
-                if (onApp != null) androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_app)) }, leadingIcon = { Icon(LineIcons.Phone, null, Modifier.size(18.dp)) }, onClick = { menu = false; onApp() })
-                androidx.compose.material3.DropdownMenuItem(text = { Text(str(R.string.open_in_browser)) }, leadingIcon = { Icon(LineIcons.ChevronRight, null, Modifier.size(18.dp)) }, onClick = { menu = false; onBrowser() })
-            }
-        }
-    }
-}
-
-/**
- * The website's control, opened from the results: the results bar morphs (t 0 → 1) into a small rail in the
- * bottom-right corner. On it: a tiny stack of your own results with their count (back to the results) and,
- * once your photo is found on the page, your photo. The first few times, it slides out its words ("Back to
- * results", "Show my photo") so new users learn it, then folds back to icons.
- * It springs up above anything the site pins to the bottom (siteBottom = covered fraction of the page).
- */
-@Composable
-private fun WebsiteRail(
-    photo: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, t: Float, siteBottom: Float,
-    stack: List<String>, count: Int, onResults: () -> Unit, onShowPhoto: (() -> Unit)?,
-    closeInstead: Boolean = false, onFrame: (() -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val ctx = LocalContext.current
-    val conf = androidx.compose.ui.platform.LocalConfiguration.current
-    val k = t.coerceIn(0f, 1f)
-    val show = onShowPhoto != null
-    // Each time a website opens, the rail says what its buttons do, then folds back to icons.
-    var words by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(650); words = true; delay(3_200); words = false }
-    // When a video shows up, its frame button says what it does for a moment too.
-    var frameWords by remember { mutableStateOf(false) }
-    val hasFrame = onFrame != null
-    LaunchedEffect(hasFrame) { if (hasFrame) { delay(300); frameWords = true; delay(2_600); frameWords = false } else frameWords = false }
-    val frameA by androidx.compose.animation.core.animateFloatAsState(if (frameWords || words) 1f else 0f, tween(220), label = "railFrameA")
-    val wordsW by androidx.compose.animation.core.animateDpAsState(
-        if (words || frameWords) 222.dp else Ui.BarHeight, spring(dampingRatio = 0.82f, stiffness = 260f), label = "railWords",
-    )
-    val wordsA by androidx.compose.animation.core.animateFloatAsState(if (words) 1f else 0f, tween(if (words) 260 else 160, delayMillis = if (words) 120 else 0), label = "railWordsA")
-    val pageDp = (conf.screenHeightDp - 110).coerceAtLeast(300)
-    val lift by androidx.compose.animation.core.animateDpAsState(
-        if (siteBottom > 0.02f) maxOf(24f, pageDp * siteBottom + 14f).dp else 24.dp,
-        spring(dampingRatio = 0.72f, stiffness = 380f), label = "railLift",
-    )
-    val railH by androidx.compose.animation.core.animateDpAsState(
-        (62 + (if (show) 63 else 0) + (if (hasFrame) 63 else 0)).dp, spring(dampingRatio = 0.7f, stiffness = 360f), label = "railH",
-    )
-    val fullW = (conf.screenWidthDp - 20).dp
-    val w = androidx.compose.ui.unit.lerp(fullW, wordsW, k)
-    val h = androidx.compose.ui.unit.lerp(Ui.BarHeight, railH, k)
-    val bottom = androidx.compose.ui.unit.lerp(12.dp, lift, k)
-    val corner = Ui.BarShape
-    val thumbs = remember(stack) { stack.mapNotNull { thumbCache.get(it) } }
-    Box(
-        modifier.padding(end = 10.dp, bottom = bottom).size(w, h)
-            .shadow(14.dp, Ui.BarShape, clip = false)
-            .clip(corner).background(webCardBg).border(1.dp, webEdge, corner),
-    ) {
-        // The bar's look while it is still wide (start of the morph, and on the way back).
-        if (k < 0.6f) Row(
-            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - k / 0.45f).coerceIn(0f, 1f) }.clickable(onClick = onResults).padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
-            Text(str(R.string.back_to_results), color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
-        }
-        if (k > 0.3f) Column(
-            Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = ((k - 0.35f) / 0.5f).coerceIn(0f, 1f) },
-            horizontalAlignment = Alignment.End,
-        ) {
-            if (onFrame != null) {
-                RailRow(str(R.string.search_this_frame), frameA, Modifier.padding(top = 6.dp), onFrame) {
-                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Ui.Accent), contentAlignment = Alignment.Center) {
-                        Icon(LineIcons.Lens, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    }
-                }
-                Box(Modifier.padding(vertical = 6.dp).padding(end = 16.dp).width(26.dp).height(1.dp).background(webEdge))
-            }
-            val backLabel = if (closeInstead) str(R.string.close) else str(R.string.back_to_results)
-            RailRow(backLabel, wordsA, if (onFrame != null) Modifier else Modifier.padding(top = 6.dp), onResults) {
-                if (closeInstead) Icon(LineIcons.Close, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
-                else ResultsStack(thumbs, count)
-            }
-            if (show) {
-                Box(Modifier.padding(vertical = 6.dp).padding(end = 16.dp).width(26.dp).height(1.dp).background(webEdge))
-                RailRow(str(R.string.show_my_photo), wordsA, Modifier, { onShowPhoto?.invoke() }) {
-                    // Your photo: Trace's orange ring, so it never looks like the results mosaic above it.
-                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Ui.Accent).padding(2.5.dp)) {
-                        if (photo != null) androidx.compose.foundation.Image(photo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** One rail button: its words (while they're shown) to the left of a 46 dp round icon; the whole row taps. */
-@Composable
-private fun RailRow(label: String, wordsA: Float, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier.padding(horizontal = 6.dp).heightIn(min = Ui.BarButton).clip(CircleShape).springPress().clickable(onClick = onClick)
-            .semantics { contentDescription = label },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (wordsA > 0.01f) Text(
-            label, color = cs.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-            modifier = Modifier.graphicsLayer { alpha = wordsA }.padding(start = 12.dp, end = 10.dp),
-        )
-        // Not clipped: the results count badge sits on the icon's edge (each icon rounds itself).
-        Box(Modifier.size(Ui.BarButton), contentAlignment = Alignment.Center) { icon() }
-    }
-}
-
-/** "Your results": a tiny 2×2 mosaic of your own result pictures (reads as "many") with their count; the grid
- *  icon when there are none. Kept inside the round button. */
-@Composable
-private fun ResultsStack(thumbs: List<androidx.compose.ui.graphics.ImageBitmap>, count: Int) {
-    val cs = MaterialTheme.colorScheme
-    Box(Modifier.size(Ui.BarButton), contentAlignment = Alignment.Center) {
-        if (thumbs.isEmpty()) Icon(LineIcons.Several, null, tint = cs.onSurface, modifier = Modifier.size(19.dp))
-        else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (r in 0..1) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (c in 0..1) {
-                    val bmp = thumbs.getOrNull(r * 2 + c)
-                    val m = Modifier.size(13.dp).clip(RoundedCornerShape(4.dp))
-                    if (bmp != null) androidx.compose.foundation.Image(bmp, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = m)
-                    else Box(m.background(webBtnBg))
-                }
-            }
-        }
-        if (count > 0) Box(
-            Modifier.align(Alignment.TopEnd).offset(x = (-4).dp, y = 4.dp).height(Ui.BadgeHeight).widthIn(min = Ui.BadgeHeight)
-                .clip(CircleShape).background(Ui.Accent).border(1.5.dp, webCardBg, CircleShape).padding(horizontal = 3.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(if (count > 99) "99+" else "$count", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 9.sp) }
-    }
-}
-
-/** Deep-link redirectors used by "Open in app" buttons; inside a website view they never finish. */
-private fun isDeepLinkHop(host: String?): Boolean {
-    val h = host?.lowercase() ?: return false
-    return listOf("onelink.me", "app.link", "page.link", "adj.st", "app.adjust.com", "sng.link", "smart.link", "go.link", "applink.tiktok.com")
-        .any { h == it || h.endsWith(".$it") }
-}
-
-/** The last page in this website view that belongs to an app's site (the TikTok video, the post…), newest first. */
-private fun appPageOf(w: WebView): String? {
-    w.url?.takeIf { isAppSite(it) }?.let { return it }
-    val list = runCatching { w.copyBackForwardList() }.getOrNull() ?: return null
-    for (i in list.currentIndex downTo 0) list.getItemAtIndex(i)?.url?.takeIf { isAppSite(it) }?.let { return it }
-    return null
-}
-
-private fun copyLink(ctx: Context, url: String) {
-    runCatching {
-        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("link", url))
-        Notice.show(str(R.string.link_copied))
-    }
-}
-
-
-/** While a site loads: its icon, softly breathing, and its name; calm like Claude's own loading. */
-/** A browser's loading line: glides forward as the page loads, fills up, then fades away. */
-@Composable
-private fun BrowserProgress(progress: Int, show: Boolean) {
-    val cs = MaterialTheme.colorScheme
-    val loading = show && progress in 0..99
-    val p by androidx.compose.animation.core.animateFloatAsState(
-        if (loading) progress.coerceAtLeast(8) / 100f else 1f, tween(if (loading) 300 else 180), label = "loadLine",
-    )
-    val a by androidx.compose.animation.core.animateFloatAsState(if (loading) 1f else 0f, tween(if (loading) 0 else 350, delayMillis = if (loading) 0 else 150), label = "loadFade")
-    Box(Modifier.fillMaxWidth().height(2.dp)) {
-        Box(Modifier.fillMaxWidth(p).height(2.dp).graphicsLayer { alpha = a }.background(cs.onSurface))
-    }
-}
-
-
-
-/** Every picture on the page big enough to matter, tagged so one can be scrolled to afterwards. */
-private const val PAGE_PICTURES_JS = """(function(){try{var out=[];
-  [].slice.call(document.images).forEach(function(im,i){var r=im.getBoundingClientRect();var w=Math.max(r.width,im.naturalWidth||0),h=Math.max(r.height,im.naturalHeight||0);
-    var lazy=im.getAttribute('data-src')||im.getAttribute('data-lazy-src')||im.getAttribute('data-original')||((im.getAttribute('data-srcset')||im.getAttribute('srcset')||'').split(' ')[0]);
-    var src=im.currentSrc||im.src||'';if(!src||src.indexOf('data:')==0)src=lazy||'';
-    if(src&&src.indexOf('//')==0)src=location.protocol+src;else if(src&&src.indexOf('http')!=0){try{src=new URL(src,location.href).href}catch(e){}}
-    if(w<90||h<90||!src||src.indexOf('data:')==0)return;im.setAttribute('data-trace-i',String(i));out.push({i:i,src:src,a:r.width*r.height});});
-  out.sort(function(a,b){return b.a-a.a});return JSON.stringify(out.slice(0,14));}catch(e){return '[]'}})()"""
-
-/** Your photo as a tiny JPEG data address (44 px), for the tag on the page. */
-private fun tagThumb(photo: androidx.compose.ui.graphics.ImageBitmap): String? = runCatching {
-    val b = photo.asAndroidBitmap()
-    val s = 44f / maxOf(b.width, b.height)
-    val small = android.graphics.Bitmap.createScaledBitmap(
-        if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b,
-        (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true,
-    )
-    val out = java.io.ByteArrayOutputStream()
-    small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
-    "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
-}.getOrNull()
-
-/**
- * Show my photo (concept E, small tag): scrolls softly to your photo and puts a small white "Your photo" tag with
- * your thumbnail in its corner. The page itself is left exactly as the site made it; the tag fades after 4 s.
- */
-@Suppress("UNUSED_PARAMETER")
-private fun scrollToPictureJs(i: Int, thumb: String?, label: String) = """(function(){try{
-  // Show my photo: scroll to the picture and draw an orange outline around it (nothing else on top of it).
-  var im=document.querySelector('[data-trace-i="$i"]');if(!im)return;
-  im.scrollIntoView({behavior:'smooth',block:'center'});
-  var old=document.getElementById('__traceTag');if(old)old.remove();
-  setTimeout(function(){
-    var r=im.getBoundingClientRect(),t=document.createElement('div');t.id='__traceTag';
-    var rad=getComputedStyle(im).borderRadius||'0px';
-    t.style.cssText='position:absolute;z-index:2147483647;left:'+(r.left+scrollX-4)+'px;top:'+(r.top+scrollY-4)+'px;width:'+(r.width+8)+'px;height:'+(r.height+8)+'px;'+
-      'box-sizing:border-box;border:3px solid #D97757;border-radius:calc('+rad+' + 4px);pointer-events:none;opacity:0;'+
-      'box-shadow:0 0 0 0 rgba(217,119,87,.55);transition:opacity .3s ease,box-shadow .7s ease';
-    document.body.appendChild(t);
-    requestAnimationFrame(function(){t.style.opacity='1';t.style.boxShadow='0 0 0 10px rgba(217,119,87,0)';});
-    setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},400);},5000);
-  },550);
-}catch(e){}})()"""
-
-/**
- * Finds your photo on the page: each picture is compared with the result's picture (and your photo) the same way
- * "All" is sorted, on the phone. Gives the picture's mark only for a real match (near-identical), else null.
- */
-private suspend fun findPhotoOnPage(wv: WebView, pictureUrl: String, photo: androidx.compose.ui.graphics.ImageBitmap?): Int? {
-    val ctx = wv.context
-    val raw = CompletableDeferred<String?>()
-    wv.evaluateJavascript(PAGE_PICTURES_JS) { raw.complete(it) }
-    val list = runCatching { org.json.JSONArray(org.json.JSONTokener(raw.await()).nextValue() as String) }.getOrNull() ?: return null
-    if (list.length() == 0) return null
-    val ua = browserUserAgent(ctx)
-    val targets = listOfNotNull(loadThumb(pictureUrl, ua)?.asAndroidBitmap(), photo?.asAndroidBitmap())
-    if (targets.isEmpty()) return null
-    val tVec = withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { Similar.embed(ctx, it) } }
-    val tHash = withContext(kotlinx.coroutines.Dispatchers.Default) { targets.map { runCatching { ImageHash.of(it) }.getOrNull() } }
-    var best: Int? = null; var bestScore = 0f
-    for (k in 0 until list.length()) {
-        val o = list.getJSONObject(k)
-        val bmp = loadThumb(o.getString("src"), ua)?.asAndroidBitmap() ?: continue
-        val score = withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val v = Similar.embed(ctx, bmp)
-            val h = runCatching { ImageHash.of(bmp) }.getOrNull()
-            val byVec = tVec.mapNotNull { t -> if (t != null && v != null) Similar.cosine(t, v) else null }.maxOrNull() ?: 0f
-            val near = tHash.any { t -> t != null && h != null && ImageHash.distance(t, h) <= ImageHash.SAME }
-            // Same picture (copy or resize): hash nearly equal, or the picture model is very sure.
-            if (near) 2f + byVec else if (byVec >= 0.86f) byVec else 0f
-        }
-        if (score > bestScore) { bestScore = score; best = o.getInt("i") }
-    }
-    return best
-}
-
-
-/** The page inside a pull-to-refresh: pulling down at the very top of the page reloads it. */
-private fun pullToRefresh(
-    ctx: Context, w: WebView, holder: Array<androidx.swiperefreshlayout.widget.SwipeRefreshLayout?>,
-): android.view.View {
-    (w.parent as? android.view.ViewGroup)?.removeView(w)
-    return androidx.swiperefreshlayout.widget.SwipeRefreshLayout(ctx).apply {
-        addView(w, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
-        setColorSchemeColors(if (Palette.dark) 0xFFF5F4EF.toInt() else 0xFF1F1E1D.toInt())
-        setProgressBackgroundColorSchemeColor(if (Palette.dark) 0xFF353431.toInt() else 0xFFE4E1D8.toInt())
-        // Only when the page itself is at the top (not while scrolling up inside it).
-        setOnChildScrollUpCallback { _, _ -> w.scrollY > 0 || w.canScrollVertically(-1) }
-        setOnRefreshListener { w.reload() }
-        holder[0] = this
-    }
-}
-
-/** A full-screen video from a website: over the whole screen, system bars hidden; turning the phone works. */
-@Composable
-private fun FullScreenVideo(view: android.view.View?) {
-    val activity = androidx.activity.compose.LocalActivity.current ?: return
-    DisposableEffect(view) {
-        if (view == null) return@DisposableEffect onDispose { }
-        val decor = activity.window.decorView as android.view.ViewGroup
-        val frame = android.widget.FrameLayout(activity).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            (view.parent as? android.view.ViewGroup)?.removeView(view)
-            addView(view, android.widget.FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER))
-        }
-        decor.addView(frame, android.view.ViewGroup.LayoutParams(-1, -1))
-        val bars = androidx.core.view.WindowCompat.getInsetsController(activity.window, decor)
-        bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-        val before = activity.requestedOrientation
-        activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-        onDispose {
-            bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            activity.requestedOrientation = before
-            frame.removeAllViews(); decor.removeView(frame)
-        }
-    }
-}
-
-
-/** The site's colour: its theme colour if it sets one, else the colour at the top of the page, else the page's. "r,g,b". */
-// Fraction of the page height that the site covers at the bottom-right corner with something pinned there
-// (fixed or sticky: cookie and ad notices, checkout bars, chat buttons). Looks at a few points only.
-private const val BOTTOM_COVER_JS = """(function(){try{var H=innerHeight,W=innerWidth,top=H;
-var xs=[W-12,W-40,W-70];for(var a=0;a<xs.length;a++){for(var y=H-4;y>H*0.4;y-=24){var st=document.elementsFromPoint(xs[a],y),hit=null;
-for(var i=0;i<st.length&&!hit;i++){var e=st[i],d=0;while(e&&e!==document.body&&e!==document.documentElement&&d<8){
-if(!(e.id&&e.id.indexOf('__trace')===0)){var s=getComputedStyle(e);if((s.position==='fixed'||s.position==='sticky')&&s.visibility!=='hidden'&&+s.opacity>0.05){var r=e.getBoundingClientRect();
-if(r.bottom>=H-24&&r.height<H*0.6&&r.height>6){hit=r;break}}}e=e.parentElement;d++}}
-if(!hit)break;top=Math.min(top,hit.top);y=Math.min(y,hit.top)}}
-return Math.max(0,(H-top)/H)}catch(e){return 0}})()"""
-
-private const val ALLOW_FULLSCREEN_JS = """(function(){try{function fix(f){try{if(!f.hasAttribute('allowfullscreen'))f.setAttribute('allowfullscreen','');
-var a=f.getAttribute('allow')||'';if(a.indexOf('fullscreen')<0)f.setAttribute('allow',(a?a+'; ':'')+'fullscreen')}catch(e){}}
-new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(n){if(n.tagName==='IFRAME')fix(n);else if(n.querySelectorAll)n.querySelectorAll('iframe').forEach(fix)})})})
-.observe(document.documentElement||document,{childList:true,subtree:true})}catch(e){}})()"""
-
-private const val ROOT_SCROLLS_JS = """(function(){try{var e=document.scrollingElement||document.documentElement;
-if(!e||e.scrollHeight<=innerHeight+8)return false;var s=getComputedStyle(document.body||e);var h=getComputedStyle(document.documentElement);
-return !(s.overflowY==='hidden'||h.overflowY==='hidden')}catch(x){return true}})()"""
-
-private const val SITE_COLOR_JS = """(function(){try{
-  function rgb(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(parseFloat);if(p.length>3&&p[3]<0.9)return null;return p;}
-  var c=null,m=document.querySelector('meta[name="theme-color"]:not([media]),meta[name="theme-color"]');
-  if(m&&m.content&&document.body){var d=document.createElement('div');d.style.color=m.content;document.body.appendChild(d);c=rgb(getComputedStyle(d).color);d.remove();}
-  if(!c){var e=document.elementFromPoint(innerWidth/2,4);while(e&&!c){c=rgb(getComputedStyle(e).backgroundColor);e=e.parentElement;}}
-  if(!c&&document.body)c=rgb(getComputedStyle(document.body).backgroundColor);
-  if(!c)c=rgb(getComputedStyle(document.documentElement).backgroundColor)||[255,255,255];
-  return c.slice(0,3).map(Math.round).join(',');
-}catch(e){return '';}})()"""

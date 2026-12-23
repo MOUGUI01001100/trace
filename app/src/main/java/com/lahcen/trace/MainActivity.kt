@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
@@ -86,6 +87,16 @@ class MainActivity : ComponentActivity() {
     private var lastClipStamp = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The splash icon grows a little and fades while home fades in under it (instead of a hard cut).
+        installSplashScreen().setOnExitAnimationListener { sp ->
+            // The icon isn't always there (reopening, some launchers): then only the background fades.
+            runCatching {
+                val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                runCatching { sp.iconView }.getOrNull()?.animate()?.scaleX(1.35f)?.scaleY(1.35f)?.alpha(0f)?.setDuration(320)?.setInterpolator(ease)?.start()
+                sp.view.animate().alpha(0f).setStartDelay(80).setDuration(300).setInterpolator(ease)
+                    .withEndAction { runCatching { sp.remove() } }.start()
+            }.onFailure { runCatching { sp.remove() } }
+        }
         super.onCreate(savedInstanceState)
         CrashReports.install(this)
         publishShareShortcut(this)
@@ -155,7 +166,7 @@ class MainActivity : ComponentActivity() {
     private var leftAt = 0L
     private var asking = false
 
-    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis(); wentAway = true }
+    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis(); wentAway = true; Thread { publishRecentShortcuts(applicationContext) }.start() }
 
     /** Short on memory: free the result pages no screen is showing (kept searches you flipped away from), so
      *  Android doesn't close Trace in the background. The search on screen is never touched. */
@@ -320,5 +331,40 @@ fun publishShareShortcut(ctx: Context) {
             .setIntent(Intent(Intent.ACTION_VIEW).setClass(ctx, MainActivity::class.java))
             .build()
         sm.pushDynamicShortcut(info)
+    }
+}
+
+/**
+ * Your last searches on the app icon's long-press menu (like Chrome's recent tabs): their photo as the icon,
+ * their name as the label. Updated when you leave Trace. Nothing with App lock or Private mode on.
+ */
+fun publishRecentShortcuts(ctx: Context) {
+    runCatching {
+        val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+        val old = sm.dynamicShortcuts.filter { it.id.startsWith("recent_") }.map { it.id }
+        if (Prefs(ctx).appLock || Store.incognito) { sm.removeDynamicShortcuts(old); return }
+        // Room left beside the fixed shortcuts (launchers show about 4 in all).
+        val room = (4 - sm.manifestShortcuts.size).coerceIn(0, 2)
+        val items = Store.history.toList().take(room)
+        val infos = items.mapIndexed { rank, item ->
+            val icon = item.photoPath?.let { path ->
+                runCatching {
+                    val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+                    val b = android.graphics.BitmapFactory.decodeFile(path, o) ?: return@runCatching null
+                    val side = minOf(b.width, b.height)
+                    val sq = android.graphics.Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
+                    android.graphics.drawable.Icon.createWithAdaptiveBitmap(android.graphics.Bitmap.createScaledBitmap(sq, 216, 216, true))
+                }.getOrNull()
+            } ?: android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_sc_history)
+            val title = itemTitle(item).take(24).ifBlank { str(R.string.search_with_trace) }
+            android.content.pm.ShortcutInfo.Builder(ctx, "recent_" + item.id)
+                .setShortLabel(title).setLongLabel(title).setIcon(icon).setRank(rank)
+                .setIntent(Intent(ACTION_OPEN_HISTORY).setClass(ctx, MainActivity::class.java).putExtra(EXTRA_HISTORY_ID, item.id))
+                .build()
+        }
+        val keep = infos.map { it.id }.toSet()
+        sm.removeDynamicShortcuts(old.filter { it !in keep })
+        if (infos.isNotEmpty()) sm.addDynamicShortcuts(infos.filter { i -> sm.dynamicShortcuts.none { it.id == i.id } })
+        infos.filter { i -> sm.dynamicShortcuts.any { it.id == i.id } }.let { if (it.isNotEmpty()) sm.updateShortcuts(it) }
     }
 }

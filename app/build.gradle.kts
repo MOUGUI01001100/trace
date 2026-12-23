@@ -75,6 +75,9 @@ dependencies {
     val bom = platform("androidx.compose:compose-bom:2025.05.00")
     implementation(bom)
     implementation("androidx.activity:activity-compose:1.10.1")
+    // Splash that glides into home, and the start-up profile installed even on APKs from GitHub (not only Play).
+    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
@@ -122,4 +125,9 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Smoother screens: Compose skips redrawing parts whose inputs didn't change (see compose-stability.conf).
+composeCompiler {
+    stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose-stability.conf"))
 }

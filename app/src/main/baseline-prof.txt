@@ -1,4 +1,5 @@
-# Baseline profile: Trace's own code is compiled ahead of time at install, so start-up, home,
-# the circle screen and results don't wait for the JIT. Compose and AndroidX bring their own profiles.
+# Start-up profile: Android compiles these ahead of time when Trace is installed (ProfileInstaller does it for
+# APKs from GitHub too), so starting, the first scrolls and opening results don't wait for the JIT.
+# Compose, Material and the other libraries ship their own profiles; these lines cover Trace's own code.
 HSPLcom/lahcen/trace/**->**(**)**
 Lcom/lahcen/trace/**;

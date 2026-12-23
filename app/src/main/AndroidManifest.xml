@@ -43,6 +43,7 @@
             android:value="ocr,ica,subject_segment" />
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.Trace.Splash"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
