@@ -111,7 +111,7 @@ fun OcrScreen(photo: Query.Photo, onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ClaudeButton(str(R.string.copy), { haptics.success(); copyText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, true)
-            ClaudeButton(str(R.string.translate), { haptics.tap(); openInBrowser(ctx, translateTextUrl(text.orEmpty(), prefs.translateLang)) }, Modifier.weight(1f), ready, null, false)
+            ClaudeButton(str(R.string.translate), { haptics.tap(); translateTextUrl(text.orEmpty(), prefs.translateLang).let { u -> OpenInTrace.go?.invoke(u) ?: openInBrowser(ctx, u) } }, Modifier.weight(1f), ready, null, false)
             ClaudeButton(str(R.string.share), { haptics.tap(); shareText(ctx, text.orEmpty()) }, Modifier.weight(1f), ready, null, false)
         }
     }

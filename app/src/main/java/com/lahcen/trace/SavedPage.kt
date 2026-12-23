@@ -700,7 +700,12 @@ private const val UNLOCK_PAGE_JS = """(function(){try{
   // A few passes spread over ~9 s (not every 450 ms), so the page itself loads and scrolls at full speed.
   run();[400,900,1600,2500,4000,6000,9000].forEach(function(t){setTimeout(run,t);});
   // Walls that show up later (after a few seconds, or on scrolling) are caught too, for 30 s.
-  var last=0;try{new MutationObserver(function(){var now=Date.now();if(now-last<1500||now-window.__traceT0>30000)return;last=now;if(!inFrame&&document.body)appWalls();cookies(-1);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();}catch(e){}
+  // Cookie banners: watched for the first 30 s. App walls ("Get the app", "More ideas just for you"…): watched for as long
+  // as the page is open, and on scroll, since sites like Pinterest and Instagram bring them back while you browse.
+  var last=0,lastW=0;try{new MutationObserver(function(){var now=Date.now();
+    if(!inFrame&&document.body&&now-lastW>800){lastW=now;appWalls();}
+    if(now-last<1500||now-window.__traceT0>30000)return;last=now;cookies(-1);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();
+    if(!inFrame)addEventListener('scroll',function(){var now=Date.now();if(now-lastW>800&&document.body){lastW=now;appWalls();}},{passive:true,capture:true});}catch(e){}
 }catch(e){}})()"""
 
 /** Glass-like surface for the floating controls over a website. */

@@ -591,7 +591,7 @@ private fun ResultsContent(
                 } else {
                     add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withPage { openInBrowser(ctx, it) } })
                     add(MenuEntry(str(R.string.share_link), LineIcons.Share) { withPage { shareLink(ctx, it) } })
-                    add(MenuEntry(str(R.string.translate_page_x, prefs.translateLang.label), TraceIcons.Translate) { withPage { openInBrowser(ctx, translatePageUrl(it, prefs.translateLang)) } })
+                    add(MenuEntry(str(R.string.translate_page_x, prefs.translateLang.label), TraceIcons.Translate) { withPage { translatePageUrl(it, prefs.translateLang).let { u -> OpenInTrace.go?.invoke(u) ?: openInBrowser(ctx, u) } } })
                 }
                 if (photoQ != null) add(MenuEntry(str(R.string.find_the_original), LineIcons.Search) { findOriginal() })
                 if (photoQ != null) add(MenuEntry(str(R.string.copy_text_from_photo), TraceIcons.Text) { onOcr(photoQ) })

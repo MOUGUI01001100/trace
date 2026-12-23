@@ -242,6 +242,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         }
     }
 
+    // Translations open inside Trace (its website view), not in another browser app.
+    androidx.compose.runtime.SideEffect { OpenInTrace.go = { u -> push(Screen.Web(u)) } }
+
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
         if (url == null) { toast(str(R.string.that_isn_t_an_image_link)); return }
@@ -599,3 +602,6 @@ private fun looksLikeImageUrl(u: String): Boolean {
     val path = android.net.Uri.parse(u).path?.lowercase() ?: return false
     return Regex("\\.(jpe?g|png|webp|gif|bmp|avif|heic)$").containsMatchIn(path)
 }
+
+/** Opens a web page inside Trace's website view (set by the app). */
+object OpenInTrace { var go: ((String) -> Unit)? = null }
