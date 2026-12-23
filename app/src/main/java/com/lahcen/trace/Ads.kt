@@ -78,11 +78,15 @@ object Ads {
     /** When the ad-free reward ends (0 = none). */
     fun freeUntil(ctx: Context): Long = ctx.getSharedPreferences("ads", Context.MODE_PRIVATE).getLong("freeUntil", 0L)
 
-    /** Whole hours of the ad-free reward left (rounded up), or 0. */
+    /** Hours of the ad-free reward left (nearest hour, at least 1 while it runs), or 0. */
     fun freeHoursLeft(ctx: Context): Int {
         val left = ctx.getSharedPreferences("ads", Context.MODE_PRIVATE).getLong("freeUntil", 0L) - System.currentTimeMillis()
-        return if (left <= 0) 0 else ((left + 3_599_999L) / 3_600_000L).toInt()
+        return hoursOf(left)
     }
+    fun hoursOf(leftMs: Long): Int = if (leftMs <= 0) 0 else ((leftMs + 1_800_000L) / 3_600_000L).toInt().coerceAtLeast(1)
+
+    /** Ad-free time can be stacked by watching again, up to this much. */
+    const val MAX_FREE_HOURS = 72
 
     /** No ads at all right now (24 h ad-free reward, or switched off). */
     fun adFree(ctx: Context): Boolean =
@@ -198,8 +202,11 @@ object Ads {
                     }
                     ad.show(activity) {
                         earned = true
-                        activity.getSharedPreferences("ads", Context.MODE_PRIVATE).edit()
-                            .putLong("freeUntil", System.currentTimeMillis() + 24 * 3600_000L).apply()
+                        // 24 h more, on top of any time left (up to 72 h in all).
+                        val sp = activity.getSharedPreferences("ads", Context.MODE_PRIVATE)
+                        val now = System.currentTimeMillis()
+                        val base = maxOf(now, sp.getLong("freeUntil", 0L))
+                        sp.edit().putLong("freeUntil", minOf(base + 24 * 3600_000L, now + MAX_FREE_HOURS * 3600_000L)).apply()
                         natives.forEach { it.destroy() }; natives.clear()
                         rewardTick++
                     }

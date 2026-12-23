@@ -42,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -82,7 +84,7 @@ fun NoAdsButton() {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); now = System.currentTimeMillis() } }
     val tick = Ads.rewardTick
     val until = remember(now, tick) { Ads.freeUntil(ctx) }
-    val left = if (until > now) ((until - now + 3_599_999L) / 3_600_000L).toInt() else 0
+    val left = if (until > now) Ads.hoursOf(until - now) else 0
     val active = left > 0
     val cs = MaterialTheme.colorScheme
     val width by animateDpAsState(if (active) 74.dp else 40.dp, spring(dampingRatio = 0.75f, stiffness = 420f), label = "noAdsW")
@@ -163,7 +165,27 @@ private fun NoAdsSheet(active: Boolean, left: Int, until: Long, close: () -> Uni
                         Text(str(R.string.ad_free_left, left, time), color = cs.onSurfaceVariant, fontSize = TextSize.Subhead, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
-                Spacer(Modifier.height(24.dp))
+                // A friendly, fair way to support Trace: one more video = 24 h more ad-free (a real reward, as AdMob wants).
+                if (left <= Ads.MAX_FREE_HOURS - 24) {
+                    Row(
+                        Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Coral.copy(alpha = 0.10f)).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CuteFace(Modifier.size(52.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(str(R.string.love_trace), color = cs.onSurface, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold)
+                            Text(str(R.string.watch_one_more_24h), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, lineHeight = 17.sp)
+                        }
+                        Box(
+                            Modifier.height(40.dp).clip(CircleShape).background(Coral).clickable {
+                                haptics.tap(); close()
+                                (ctx as? Activity)?.let { act -> Ads.watchForAdFree(act) { ok -> Notice.show(str(if (ok) R.string.ads_thanks else R.string.ads_unavailable)) } }
+                            }.padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(str(R.string.add_24h), color = Color.White, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
                 SheetButton(str(R.string.great), primary = true) { haptics.tap(); close() }
             }
         }
@@ -182,5 +204,27 @@ private fun SheetButton(text: String, primary: Boolean, icon: Boolean = false, o
         if (icon) Icon(LineIcons.Play, null, tint = cs.surface, modifier = Modifier.size(16.dp).padding(end = 0.dp))
         if (icon) Spacer(Modifier.width(8.dp))
         Text(text, color = if (primary) cs.surface else cs.onSurfaceVariant, fontSize = TextSize.Callout, fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}
+
+/** A little happy face (round, coral) that bobs and winks now and then. */
+@Composable
+private fun CuteFace(modifier: Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "face")
+    val bob by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "bob")
+    val wink by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3200)), label = "wink")
+    Canvas(modifier.graphicsLayer { translationY = -3.dp.toPx() * bob; rotationZ = (bob - 0.5f) * 6f }) {
+        val r = size.minDimension / 2
+        val c = Offset(size.width / 2, size.height / 2)
+        drawCircle(Brush.linearGradient(listOf(CoralLight, CoralDeep), Offset(0f, 0f), Offset(size.width, size.height)), r, c)
+        val eyeY = c.y - r * 0.15f
+        val ink = Color(0xFF2A1A14)
+        drawCircle(ink, r * 0.11f, Offset(c.x - r * 0.33f, eyeY))
+        // Right eye winks for a moment every few seconds.
+        if (wink in 0.9f..0.96f) drawLine(ink, Offset(c.x + r * 0.22f, eyeY), Offset(c.x + r * 0.44f, eyeY), strokeWidth = r * 0.09f, cap = StrokeCap.Round)
+        else drawCircle(ink, r * 0.11f, Offset(c.x + r * 0.33f, eyeY))
+        drawArc(ink, 20f, 140f, false, Offset(c.x - r * 0.38f, c.y - r * 0.12f), Size(r * 0.76f, r * 0.62f), style = Stroke(r * 0.09f, cap = StrokeCap.Round))
+        drawCircle(Color.White.copy(alpha = 0.35f), r * 0.1f, Offset(c.x - r * 0.55f, c.y + r * 0.2f))
+        drawCircle(Color.White.copy(alpha = 0.35f), r * 0.1f, Offset(c.x + r * 0.55f, c.y + r * 0.2f))
     }
 }

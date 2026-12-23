@@ -425,4 +425,7 @@
     <string name="gallery">Galeri</string>
     <string name="video">Video</string>
     <string name="new_photo">Yeni fotoğraf</string>
+    <string name="love_trace">Trace\'i sevdin mi? 💛</string>
+    <string name="watch_one_more_24h">24 saat daha reklamsız için bir video daha izle.</string>
+    <string name="add_24h">+24 sa</string>
 </resources>
