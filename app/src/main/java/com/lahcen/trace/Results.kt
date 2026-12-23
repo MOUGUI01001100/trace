@@ -238,48 +238,7 @@ private fun ResultsContent(
         if (merged.isEmpty()) return@LaunchedEffect
         val ua = browserUserAgent(ctx)
         val threshold = Remote.config.text("closeMatch", "0.62").toFloatOrNull() ?: 0.62f
-        val mineVec = withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
-        val mineHash = withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
-        // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
-        // the engines' thumbnails don't have, and engines crop their thumbnails too.
-        val mineMid = withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
-        val minePrep = withContext(Dispatchers.Default) { runCatching { ImageMatch.prepare(photo.bitmap) }.getOrNull() }
-        if (mineVec == null && mineHash == null) return@LaunchedEffect
-        // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
-        // Low-end phones compare fewer pictures, so the list stays smooth.
-        val todo = merged.take(if (Perf.light(ctx)) 32 else 64).map { it.item.img }.distinct().filter { it !in likeness && it !in copies }
-        if (todo.isNotEmpty()) {
-            comparing = true
-            try {
-                // A few pictures at a time (they're downloading anyway for the grid).
-                todo.chunked(8).forEach { chunk ->
-                    chunk.map { img ->
-                        async {
-                            val bmp = loadThumb(img, ua)?.asAndroidBitmap() ?: return@async
-                            withContext(Dispatchers.Default) {
-                                val v = mineVec?.let { Similar.embed(ctx, bmp) }
-                                val cos = if (v != null && mineVec != null) Similar.cosine(mineVec, v) else null
-                                if (cos != null) likeness[img] = cos
-                                // The same picture, even resized, re-coloured, blurred, cropped, moved or mirrored
-                                // (ImageMatch finds where one sits inside the other). The picture model only vetoes
-                                // when it says the two are clearly unrelated.
-                                val coarseMax = Remote.config.text("copyCoarse", "0.16").toFloatOrNull() ?: 0.16f
-                                val fineMax = Remote.config.text("copyFine", "0.30").toFloatOrNull() ?: 0.30f
-                                val veto = Remote.config.text("copyVeto", "0.5").toFloatOrNull() ?: 0.5f
-                                // Clearly unrelated by the picture model: skip the (slower) exact check.
-                                val m = if (minePrep != null && (cos == null || cos >= veto)) runCatching { ImageMatch.compare(minePrep, ImageMatch.prepare(bmp)) }.getOrNull() else null
-                                val same = m != null && ImageMatch.same(m, coarseMax, fineMax)
-                                if (same) copies += img
-                            }
-                        }
-                    }.forEach { it.await() }
-                }
-            } finally { comparing = false }
-        }
-        // Each picture's best place in its own engine's list (0 = that engine's first result).
-        val engineTop = HashMap<String, Int>()
-        engines.forEach { e -> native[e]?.take(3)?.forEachIndexed { i, it -> engineTop[it.img] = minOf(engineTop[it.img] ?: 9, i) } }
-        ranked = Merge.rank(merged, likeness.toMap(), copies.toSet(), threshold, engineTop = engineTop)
+        rankAll(ctx, photo, merged, engines, native, likeness, copies, threshold) { comparing = it }?.let { ranked = it }
     }
     // Where the photo thumbnail sits in the top pill (the photo flies into it).
     var thumbBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
@@ -609,67 +568,11 @@ private fun ResultsContent(
         }
     }
     @Composable fun FloatingEngineSwitch() {
-        // A white highlight slides under the chosen engine with a spring (and follows a swipe between pages).
-        // With the merged list on, the first pill is "All".
-        val cs = MaterialTheme.colorScheme
-        val widths = remember { mutableStateMapOf<Int, Int>() }
         val lead = if (mergedOn) 1 else 0
-        val target = if (showAll) 0 else pager.currentPage + lead
-        val x by animateIntAsState(
-            (0 until target).sumOf { widths[it] ?: 0 },
-            spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlX",
-        )
-        val w by animateIntAsState(
-            widths[target] ?: 0, spring(dampingRatio = 0.78f, stiffness = 520f), label = "hlW",
-        )
-        val d = androidx.compose.ui.platform.LocalDensity.current
-        // Refined glass: a see-through pill with a soft shadow. With many engines (TinEye added) it scrolls
-        // sideways and keeps the chosen one in view.
-        val scroll = rememberScrollState()
-        // Tallest engine label (large text makes them taller): the white highlight matches it.
-        var itemH by remember { mutableStateOf(0) }
-        LaunchedEffect(target, x) { scroll.animateScrollTo((x - with(d) { 40.dp.roundToPx() }).coerceAtLeast(0)) }
         val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) str(R.string.engine_lens_short) else it.title }
-        // Up to 5 engines share the bar evenly; more than that, or with large text (so no name is cut), it scrolls sideways.
-        val even = labels.size <= 5 && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
-        Box(
-            // Same size as the top card: 62 dp tall, full width with the same 10 dp side margins, same colours.
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp).heightIn(min = Ui.BarHeight)
-                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f)).clip(CircleShape)
-                .background(Cards.solid)
-                .border(1.dp, Cards.edge, CircleShape).padding(9.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-          Box(if (even) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll)) {
-            if (w > 0) Box(
-                Modifier.offset { androidx.compose.ui.unit.IntOffset(x, 0) }.width(with(d) { w.toDp() }).height(with(d) { maxOf(itemH, with(d) { 44.dp.roundToPx() }).toDp() })
-                    .clip(CircleShape).background(cs.onSurface),
-            )
-            Row(if (even) Modifier.fillMaxWidth() else Modifier) {
-                labels.forEachIndexed { i, label ->
-                    val on = i == target
-                    // The text turns dark only as far as the white highlight actually sits under it, so a name is
-                    // never dark-on-dark while the highlight is still sliding towards it.
-                    val start = (0 until i).sumOf { widths[it] ?: 0 }
-                    val mine = widths[i] ?: 0
-                    val overlap = if (mine == 0) (if (on) 1f else 0f)
-                        else ((minOf(x + w, start + mine) - maxOf(x, start)).coerceAtLeast(0) / mine.toFloat()).coerceIn(0f, 1f)
-                    val color = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.surface, overlap)
-                    Box(
-                        // 44 dp pill inside 4 dp of padding: a 48 dp touch target.
-                        (if (even) Modifier.weight(1f) else Modifier).heightIn(min = 44.dp).onSizeChanged { widths[i] = it.width; if (it.height > itemH) itemH = it.height }.clip(CircleShape)
-                            .clickable(onClickLabel = str(R.string.show_x, label)) {
-                                haptics.tick()
-                                if (i < lead) showAll = true
-                                else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
-                            }
-                            .semantics { selected = on }
-                            .padding(horizontal = if (even) 6.dp else 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(label, color = color, fontSize = TextSize.Subhead, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
-                }
-            }
-          }
+        EngineSwitch(labels, if (showAll) 0 else pager.currentPage + lead) { i ->
+            if (i < lead) showAll = true
+            else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
         }
     }
     @Composable fun ProgressLine() {
@@ -718,18 +621,11 @@ private fun ResultsContent(
         }
         // An engine that failed shows Trace's own card (over its plain error page) with Try again.
         val err = views[e]?.let { pageErrors[it] }
-        if (err != null) Column(
-            Modifier.fillMaxSize().background(Bg).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            EmptyState(err, if (engines.size > 1) str(R.string.try_again_or_look_at_another) else str(R.string.check_your_connection_and_try_again), LineIcons.Refresh, fill = false)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (engines.size > 1) ClaudeButton(str(R.string.other_engine), {
-                    haptics.tap(); uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) }
-                }, Modifier.weight(1f), true, null, false)
-                ClaudeButton(str(R.string.try_again), { haptics.tap(); restart(e) }, Modifier.weight(1f), true, LineIcons.Refresh, true)
-            }
-        }
+        if (err != null) EngineErrorCard(
+            err, engines.size > 1,
+            onOther = { uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) } },
+            onRetry = { restart(e) },
+        )
         }
     }
 
@@ -905,30 +801,7 @@ private fun ResultsContent(
         fly.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 260f))
         flown = true
     }
-    if (!flown) (query as? Query.Photo)?.let { p ->
-        var boxAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxAt = it.positionInWindow() }) {
-            val d = androidx.compose.ui.platform.LocalDensity.current
-            val boxW = constraints.maxWidth.toFloat(); val boxH = constraints.maxHeight.toFloat()
-            val ratio = p.preview.width.toFloat() / p.preview.height.coerceAtLeast(1)
-            // Start exactly where the photo was on the photo screen (else from the middle of the screen).
-            val from = PhotoFlight.from?.takeIf { it.width > 10f && it.height > 10f }
-            var sw = from?.width ?: (boxW * 0.82f); var sh = from?.height ?: (sw / ratio)
-            if (from == null && sh > boxH * 0.6f) { sh = boxH * 0.6f; sw = sh * ratio }
-            val startL = from?.let { it.left - boxAt.x } ?: ((boxW - sw) / 2); val startT = from?.let { it.top - boxAt.y } ?: ((boxH - sh) / 2)
-            val end = thumbBounds ?: with(d) { androidx.compose.ui.geometry.Rect(boxW / 2 - 14.dp.toPx(), 60.dp.toPx(), boxW / 2 + 14.dp.toPx(), 88.dp.toPx()) }
-            val t = fly.value
-            fun mix(a: Float, b: Float) = a + (b - a) * t
-            val w = mix(sw, end.width); val h = mix(sh, end.height)
-            androidx.compose.foundation.Image(
-                p.preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier
-                    .absoluteOffset { androidx.compose.ui.unit.IntOffset(mix(startL, end.left).toInt(), mix(startT, end.top).toInt()) }
-                    .size(with(d) { w.toDp() }, with(d) { h.toDp() })
-                    .clip(RoundedCornerShape(mix(20f, 8f).dp)),
-            )
-        }
-    }
+    if (!flown) (query as? Query.Photo)?.let { p -> PhotoFlyIn(p, fly.value, thumbBounds) }
     // Offline: the search starts by itself as soon as the connection is back (checked every 2 s, nothing else runs).
     LaunchedEffect(offline) {
         while (offline) {
@@ -936,20 +809,10 @@ private fun ResultsContent(
             if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
         }
     }
-    if (offline) Column(
-        Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        EmptyState(str(R.string.you_re_offline), str(R.string.trace_needs_the_internet_to_search), LineIcons.Link, fill = false)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ClaudeButton(str(R.string.back), { haptics.tap(); onClose() }, Modifier.weight(1f), true, null, false)
-            ClaudeButton(str(R.string.try_again), {
-                haptics.tap()
-                if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
-                else Notice.show(str(R.string.still_offline))
-            }, Modifier.weight(1f), true, LineIcons.Refresh, true)
-        }
-    }
+    if (offline) OfflineCard(onBack = onClose, onRetry = {
+        if (isOnline(ctx)) { offline = false; engines.forEach { restart(it) } }
+        else Notice.show(str(R.string.still_offline))
+    })
     openItem?.let { item ->
         val myPhoto = remember(query) { (query as? Query.Photo)?.bitmap?.let { b -> b.asImageBitmap() } }
         SavedPageScreen(
@@ -961,47 +824,23 @@ private fun ResultsContent(
     }
     }
 
-    if (saveDialog) {
-        // Empty with "Saved" as the hint (typing used to land in front of a pre-filled "Saved").
-        var name by remember { mutableStateOf(Store.collections().firstOrNull() ?: "") }
-        val existing = remember { Store.collections() }
-        AppDialog(
-            onDismiss = { saveDialog = false },
-            title = str(R.string.save_to_favorites),
-            confirm = str(R.string.save),
-            onConfirm = {
-                val wv = views[engine]
-                val url = currentUrl(wv)
-                if (url != null) {
-                    Store.addFavorite(
-                        // "Two miners digging · Yandex" reads better than the engine's own "Yandex Images: search for…".
-                        title = (overview?.first?.takeIf { it.isNotBlank() }
-                            ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } })
-                            ?.let { "$it · ${engine.title}" }
-                            ?: wv?.title?.takeIf { it.isNotBlank() } ?: engine.title,
-                        url = url,
-                        engine = engine,
-                        collection = name.trim().ifEmpty { "Saved" },
-                        photo = query as? Query.Photo,
-                    )
-                    haptics.success()
-                    Notice.show(str(R.string.saved))
-                }
-                saveDialog = false
-            },
-        ) {
-            Column {
-                if (existing.isNotEmpty()) {
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        existing.forEach { c -> AppChip(c == name, { name = c }, c) }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                AppTextField(name, { name = it }, placeholder = str(R.string.saved), label = str(R.string.collection))
-            }
+    if (saveDialog) SaveToFavoritesDialog(onDismiss = { saveDialog = false }) { name ->
+        val wv = views[engine]
+        val url = currentUrl(wv)
+        if (url != null) {
+            Store.addFavorite(
+                // "Two miners digging · Yandex" reads better than the engine's own "Yandex Images: search for…".
+                title = (overview?.first?.takeIf { it.isNotBlank() }
+                    ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } })
+                    ?.let { "$it · ${engine.title}" }
+                    ?: wv?.title?.takeIf { it.isNotBlank() } ?: engine.title,
+                url = url,
+                engine = engine,
+                collection = name,
+                photo = query as? Query.Photo,
+            )
+            haptics.success()
+            Notice.show(str(R.string.saved))
         }
     }
 }

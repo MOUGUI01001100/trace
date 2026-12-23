@@ -263,10 +263,6 @@ private fun PageTitle(it: NativeItem, ua: String) {
     )
 }
 
-private fun copyLink(ctx: android.content.Context, url: String) {
-    ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(str(R.string.link), url))
-    Notice.show(str(R.string.link_copied))
-}
 
 // ---- 1 · Masonry ----
 @Composable
