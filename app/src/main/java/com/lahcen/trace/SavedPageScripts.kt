@@ -148,7 +148,8 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
       if(!seen(e))return;var st=getComputedStyle(e);if(st.position!=='fixed'&&st.position!=='sticky'&&e.getAttribute('role')!=='dialog'&&e.getAttribute('aria-modal')!=='true')return;
       var rc=e.getBoundingClientRect();if(rc.width<vw*0.4||rc.height<30)return;
       var t=(e.innerText||'');if(t.length>3000||!COOKIE.test(t.slice(0,1500))||!e.querySelector('button,a,[role=button]'))return;
-      e.style.setProperty('display','none','important');});});
+      e.style.setProperty('display','none','important');window.__traceWall=Date.now();});});
+    if(window.__traceWall)cleanBackdrops();
   }
   // Light on the page: the places to look are found once per pass, the work stops once the banner is answered
   // (one more pass for two-step banners), and hiding is tried only twice.
@@ -166,7 +167,7 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
   // "Open in the app" walls on any site (Instagram, TikTok, Reddit, Pinterest, Quora, news sites…): a floating
   // sheet, bar or dialog asking you to install or open the app. Trace presses its own "Not now" / "Continue in
   // browser" when there is one, else hides it, removes the dark backdrop and blur, and lets the page scroll again.
-  var appWord=/open (in )?(the )?app|use (the )?app|get (the )?app|download (the )?app|install (the )?app|continue in (the )?app|see (more|this post|it) (in|on) (the )?(app|instagram|tiktok|reddit|pinterest)|better in the app|log in to (see|continue|view)|sign up to (see|continue|view)|ouvrir (dans )?l.app|télécharger l.app|continuer dans l.app|in der app öffnen|app öffnen|abrir (en )?la app|abrir no app|apri (nell.)?app|افتح التطبيق|حمّل التطبيق|تحميل التطبيق|открыть в приложении|uygulamada aç/i;
+  var appWord=/open (in )?(the )?app|use (the )?app|get (the )?app|download (the )?app|install (the )?app|continue in (the )?app|see (more|this post|it) (in|on) (the )?(app|instagram|tiktok|reddit|pinterest)|better in the app|log in to (see|continue|view)|sign up to (see|continue|view|save)|welcome to pinterest|log in to pinterest|join pinterest|continue with google|ouvrir (dans )?l.app|télécharger l.app|continuer dans l.app|in der app öffnen|app öffnen|abrir (en )?la app|abrir no app|apri (nell.)?app|افتح التطبيق|حمّل التطبيق|تحميل التطبيق|открыть в приложении|uygulamada aç/i;
   var notNow=/^(not now|no thanks|no, thanks|maybe later|later|continue (in|on|with) (the )?(browser|web|website|mobile web)|stay (in|on) (the )?(browser|web)|use (the )?(website|web|browser)|go to (the )?website|continue to (the )?site|pas maintenant|non merci|plus tard|continuer (dans|sur) le navigateur|rester sur le web|nicht jetzt|später|ahora no|más tarde|agora não|non ora|ليس الآن|لاحقاً|не сейчас|şimdi değil|close|dismiss|fermer|✕|×)$/i;
   var storeLink='a[href*="play.google.com"],a[href*="apps.apple.com"],a[href*="itunes.apple.com"],a[href^="intent:"],a[href^="market:"],a[href*="app.link"],a[href*="onelink.me"],a[href*="adj.st"],a[href*="smart.link"]';
   function appWalls(){
@@ -207,6 +208,17 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
       if((see&&txt<200)||(txt<20&&b.children.length<3&&!b.querySelector('img,video,canvas,iframe')))
         b.style.setProperty('display','none','important');
     }
+    // What really sits on top of the screen, at a few points: a see-through layer there (with no dialog left in
+    // it) is the dark veil. Found this way even on very big pages.
+    [[0.5,0.5],[0.25,0.3],[0.75,0.7],[0.5,0.85]].forEach(function(p){
+      var st=document.elementsFromPoint?document.elementsFromPoint(vw*p[0],vh*p[1]):[];
+      for(var q=0;q<st.length&&q<8;q++){var v=st[q];if(v===document.body||v===document.documentElement)break;
+        var vs=getComputedStyle(v);if(vs.position!=='fixed'&&vs.position!=='absolute')continue;
+        var vr=v.getBoundingClientRect();if(vr.width<vw*0.9||vr.height<vh*0.85)continue;
+        if(v.querySelector('video,iframe,img,canvas'))continue;
+        var va=alphaOf(vs.backgroundColor),vsee=(va>0.02&&va<0.97)||parseFloat(vs.opacity)<0.97||(vs.backdropFilter&&vs.backdropFilter!=='none');
+        if(vsee&&(v.innerText||'').trim().length<200)v.style.setProperty('display','none','important');}
+    });
     [document.documentElement,document.body].forEach(function(x){if(!x)return;var xs=getComputedStyle(x);
       if(xs.overflow==='hidden'||xs.overflowY==='hidden')x.style.setProperty('overflow','auto','important');
       if(x===document.body&&xs.position==='fixed')x.style.setProperty('position','static','important');

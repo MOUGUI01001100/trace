@@ -400,6 +400,21 @@ internal fun SavedPageContent(
                 // above anything the site pins to the bottom (cookie and ad notices, "OK", checkout bars).
                 Box(Modifier.weight(1f).fillMaxWidth().background(if (failed == null) Color.White else cs.surface)) {
                     web?.let { w -> AndroidView(factory = { c -> pullToRefresh(c, w, pull) }, modifier = Modifier.fillMaxSize()) }
+                    // While the site is still blank (Pinterest and other heavy sites draw late), the result's picture
+                    // waits in the middle instead of an empty white page; it fades once the page is mostly loaded.
+                    val waitPic = remember(pictureUrl) { pictureUrl?.let { thumbCache.get(it) } }
+                    val waitA by androidx.compose.animation.core.animateFloatAsState(
+                        if (waitPic != null && failed == null && !(drawing && progress >= 80)) 1f else 0f, tween(260), label = "waitPic",
+                    )
+                    if (waitPic != null && waitA > 0.01f) Box(
+                        Modifier.fillMaxSize().graphicsLayer { alpha = waitA }.background(Color.White).padding(40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.Image(
+                            waitPic, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),
+                        )
+                    }
                     // Like Chrome: no cover while loading. The current page stays until the next one draws, and the
                     // thin line under the bar shows progress.
                     failed?.let { why ->
