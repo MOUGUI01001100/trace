@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
@@ -86,6 +87,14 @@ class MainActivity : ComponentActivity() {
     private var lastClipStamp = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The splash icon grows a little and fades while home fades in under it (instead of a hard cut).
+        installSplashScreen().setOnExitAnimationListener { sp ->
+            val icon = sp.iconView
+            val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            icon.animate().scaleX(1.35f).scaleY(1.35f).alpha(0f).setDuration(320).setInterpolator(ease).start()
+            sp.view.animate().alpha(0f).setStartDelay(80).setDuration(300).setInterpolator(ease)
+                .withEndAction { sp.remove() }.start()
+        }
         super.onCreate(savedInstanceState)
         CrashReports.install(this)
         publishShareShortcut(this)

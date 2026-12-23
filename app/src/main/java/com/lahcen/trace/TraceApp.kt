@@ -1,5 +1,8 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
@@ -370,11 +373,32 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
         return
     }
 
-    BackHandler(enabled = stack.size > 1) { pop() }
+    // Back gesture preview (Android 14+): the screen shrinks a little, rounds its corners and follows the finger;
+    // letting go goes back, swiping back out restores it. Screens with their own Back (sheets, pages) still win.
+    val backP = remember { androidx.compose.animation.core.Animatable(0f) }
+    var backEdge by remember { mutableStateOf(androidx.activity.BackEventCompat.EDGE_LEFT) }
+    androidx.activity.compose.PredictiveBackHandler(enabled = stack.size > 1) { events ->
+        try {
+            events.collect { e -> backEdge = e.swipeEdge; backP.snapTo(e.progress) }
+            pop()
+            scope.launch { backP.animateTo(0f, androidx.compose.animation.core.tween(220)) }
+        } catch (c: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { backP.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 500f)) }
+            throw c
+        }
+    }
 
     // Screens slide in from the right going forward, and back out to the right going back.
     CompositionLocalProvider(LocalAppNav provides nav) {
     AnimatedContent(
+        modifier = Modifier.graphicsLayer {
+            val p = backP.value
+            if (p > 0f) {
+                val k = 1f - 0.1f * p; scaleX = k; scaleY = k
+                translationX = (if (backEdge == androidx.activity.BackEventCompat.EDGE_LEFT) 1f else -1f) * 28.dp.toPx() * p
+                shape = RoundedCornerShape(32.dp * p); clip = true
+            }
+        },
         targetState = stack.last() to stack.size,
         transitionSpec = {
             val forward = targetState.second >= initialState.second

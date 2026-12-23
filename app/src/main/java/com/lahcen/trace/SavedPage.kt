@@ -120,6 +120,8 @@ internal fun SavedPageContent(
     var failed by remember { mutableStateOf<String?>(null) }
     // The address actually shown, so a look-alike or a redirect to another site is easy to spot.
     var shownUrl by remember { mutableStateOf(fav.url) }
+    // Whether the page itself has somewhere to go back to (Back goes there first, else back to the results).
+    var canBack by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Where your photo is on the page, once found (null = not found yet, or not on this page).
     var photoAt by remember { mutableStateOf<Int?>(null) }
@@ -277,6 +279,9 @@ internal fun SavedPageContent(
                         else -> str(R.string.the_site_answered_with_an_error, response.statusCode)
                     })
                 }
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload); canBack = view.canGoBack()
+                }
                 // Engines forget old searches: if the page came back (almost) empty, offer to search again.
                 override fun onPageFinished(view: WebView, url: String?) {
                     readSiteColor(view); view.postDelayed({ runCatching { readSiteColor(view) } }, 1500)
@@ -347,6 +352,17 @@ internal fun SavedPageContent(
         }
     }
     BackHandler { val w = web; if (w != null && w.canGoBack()) w.goBack() else if (fromResults) leave() else onBack() }
+    // Back gesture preview (Android 14+): while the finger swipes, the page shrinks towards the result it came
+    // from; letting go finishes it, swiping back out restores the page.
+    androidx.activity.compose.PredictiveBackHandler(enabled = fromResults && !canBack && !leaving) { events ->
+        try {
+            events.collect { e -> split.snapTo(1f - 0.45f * e.progress) }
+            leave()
+        } catch (c: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { split.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 500f)) }
+            throw c
+        }
+    }
     // Back while a video is full screen: leave full screen first (registered last, so it wins).
     BackHandler(enabled = fullView != null) { fullDone?.onCustomViewHidden(); fullView = null; fullDone = null }
     FullScreenVideo(fullView)
