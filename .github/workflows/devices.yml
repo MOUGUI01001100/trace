@@ -64,7 +64,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            gradle connectedDebugAndroidTest -Pemulator --no-daemon || (adb pull /sdcard/Download/trace-shots shots || true; exit 1)
+            gradle connectedDebugAndroidTest -Pemulator --no-daemon || (adb logcat -d -s TraceTest:I TraceShot:I || true; adb pull /sdcard/Download/trace-shots shots || true; exit 1)
+            adb logcat -d -s TraceTest:I TraceShot:I || true
             adb pull /sdcard/Download/trace-shots shots || true
       - name: Screenshots
         if: always()
