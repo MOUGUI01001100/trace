@@ -582,7 +582,6 @@ private fun ResultsContent(
                         }
                     }
                     add(MenuEntry(str(R.string.open_in_browser), LineIcons.Link) { withBrowserLink { openInBrowser(ctx, it) } })
-                    add(MenuEntry(str(R.string.share_link), LineIcons.Share) { withBrowserLink { shareLink(ctx, it) } })
                     add(MenuEntry(str(R.string.share_results), LineIcons.Share) {
                         val items = native[engine].orEmpty()
                         withBrowserLink { link -> shareResults(ctx, photoQ.preview, items, link, engine.title) }
@@ -593,9 +592,6 @@ private fun ResultsContent(
                     add(MenuEntry(str(R.string.share_link), LineIcons.Share) { withPage { shareLink(ctx, it) } })
                     add(MenuEntry(str(R.string.translate_page_x, prefs.translateLang.label), TraceIcons.Translate) { withPage { translatePageUrl(it, prefs.translateLang).let { u -> OpenInTrace.go?.invoke(u) ?: openInBrowser(ctx, u) } } })
                 }
-                if (photoQ != null) add(MenuEntry(str(R.string.find_the_original), LineIcons.Search) { findOriginal() })
-                if (photoQ != null) add(MenuEntry(str(R.string.copy_text_from_photo), TraceIcons.Text) { onOcr(photoQ) })
-                add(MenuEntry(str(R.string.search_again), LineIcons.Refresh) { restart(engine) })
                 // (The 24 h ad-free video lives on home now: the button beside incognito.)
     }
     @Composable fun MoreButton() {
