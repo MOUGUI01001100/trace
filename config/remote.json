@@ -36,7 +36,7 @@
     "text": "",
     "url": ""
   },
-  "latestBuild": 144,
+  "latestBuild": 145,
   "updateUrl": "https://github.com/MOUGUI01001100/trace/releases/latest",
   "_help_features": "Every switch and its default is listed in app/src/main/java/com/lahcen/trace/Flags.kt.",
   "version": 1
