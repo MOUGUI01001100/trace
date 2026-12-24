@@ -91,7 +91,7 @@ class MainPathTest {
             log("RESULTS tiles=${tiles.size} found=$found")
             shot("e2e-1-results")
             assertTrue("Trace closed during the search", s.state.isAtLeast(Lifecycle.State.STARTED))
-            if (tiles.isEmpty()) { log("RESULT no results for the test phone (engines may block it); stopping here"); return }
+            if (tiles.isEmpty()) { log("PROBLEMS " + ctx.getSharedPreferences("diagnostics", android.content.Context.MODE_PRIVATE).getString("problems", "[]")); log("RESULT no results for the test phone (engines may block it); stopping here"); return }
 
             // 2. Tap a result: its website opens.
             val tile = tiles.first()
@@ -115,6 +115,9 @@ class MainPathTest {
             log("BACK results=${resultTiles().size} ok=$back")
             assertTrue("Back didn't return to the results", back)
             assertTrue("Trace closed on Back", s.state.isAtLeast(Lifecycle.State.STARTED))
+            // What went wrong quietly during the search (Settings → Report a problem), for investigation.
+            val problems = ctx.getSharedPreferences("diagnostics", android.content.Context.MODE_PRIVATE).getString("problems", "[]")
+            log("PROBLEMS $problems")
         }
     }
 }
