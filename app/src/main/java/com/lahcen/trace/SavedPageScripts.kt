@@ -374,3 +374,10 @@ internal const val SITE_COLOR_JS = """(function(){try{
   if(!c)c=rgb(getComputedStyle(document.documentElement).backgroundColor)||[255,255,255];
   return c.slice(0,3).map(Math.round).join(',');
 }catch(e){return '';}})()"""
+
+/** Whether the page shows something yet: some text, or a picture that has loaded and is on screen. */
+internal const val PAGE_HAS_CONTENT_JS = """(function(){try{var b=document.body;if(!b)return false;
+  if((b.innerText||'').replace(/\s+/g,'').length>80)return true;
+  var im=document.images,h=innerHeight;for(var i=0;i<im.length&&i<60;i++){var r=im[i].getBoundingClientRect();
+    if(im[i].complete&&im[i].naturalWidth>40&&r.width>60&&r.bottom>0&&r.top<h)return true;}
+  return !!document.querySelector('video,canvas');}catch(e){return true;}})()"""

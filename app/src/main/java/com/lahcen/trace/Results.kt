@@ -231,8 +231,17 @@ private fun ResultsContent(
     var waitedEnough by remember(query) { mutableStateOf(false) }
     val anyResults = native.values.any { it.isNotEmpty() }
     LaunchedEffect(query, anyResults) { if (anyResults) { delay(Remote.config.text("allWaitMs", "3000").toLongOrNull() ?: 3000L); waitedEnough = true } }
-    LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }) {
-        val photo = query as? Query.Photo
+    // A search by image link has no photo to compare the results with: Trace fetches the picture once, so "All"
+    // is ordered by likeness (exact copies first) for links too, not just in the engines' mixed-up order.
+    var linkPhoto by remember(query) { mutableStateOf<Query.Photo?>(null) }
+    var linkFailed by remember(query) { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        val link = query as? Query.Link ?: return@LaunchedEffect
+        linkPhoto = fetchLinkPhoto(link.url, browserUserAgent(ctx))
+        if (linkPhoto == null) linkFailed = true
+    }
+    LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }, linkPhoto) {
+        val photo = (query as? Query.Photo) ?: linkPhoto
         if (!mergedOn || photo == null || Remote.config.text("rankAll", "on") != "on") return@LaunchedEffect
         delay(250) // let a burst of engine reads settle
         val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
@@ -740,7 +749,7 @@ private fun ResultsContent(
             val ua = remember { browserUserAgent(ctx) }
             val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
             // Sorted by likeness when that's done: the ranked list, plus anything that arrived since at the end.
-            val canRank = query is Query.Photo && Remote.config.text("rankAll", "on") == "on"
+            val canRank = (query is Query.Photo || (query is Query.Link && !linkFailed)) && Remote.config.text("rankAll", "on") == "on"
             val base = ranked?.let { (order, _) ->
                 val keys = order.map { Merge.key(it.item.href) }.toHashSet()
                 order + merged.filter { Merge.key(it.item.href) !in keys }

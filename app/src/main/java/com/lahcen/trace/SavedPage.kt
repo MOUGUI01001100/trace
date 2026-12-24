@@ -403,8 +403,21 @@ internal fun SavedPageContent(
                     // While the site is still blank (Pinterest and other heavy sites draw late), the result's picture
                     // waits in the middle instead of an empty white page; it fades once the page is mostly loaded.
                     val waitPic = remember(pictureUrl) { pictureUrl?.let { thumbCache.get(it) } }
+                    // "Loaded" isn't enough: sites like Pinterest finish loading and then draw for seconds more. The
+                    // picture stays until the page shows real content (text or pictures), or 12 s at the most.
+                    var hasContent by remember { mutableStateOf(false) }
+                    LaunchedEffect(drawing, progress >= 80, web) {
+                        val w = web
+                        if (!drawing || progress < 80 || w == null || hasContent || waitPic == null) return@LaunchedEffect
+                        val end = System.currentTimeMillis() + 12_000
+                        while (!hasContent && System.currentTimeMillis() < end) {
+                            w.evaluateJavascript(PAGE_HAS_CONTENT_JS) { r -> if (r == "true") hasContent = true }
+                            delay(600)
+                        }
+                        hasContent = true
+                    }
                     val waitA by androidx.compose.animation.core.animateFloatAsState(
-                        if (waitPic != null && failed == null && !(drawing && progress >= 80)) 1f else 0f, tween(260), label = "waitPic",
+                        if (waitPic != null && failed == null && !(drawing && progress >= 80 && hasContent)) 1f else 0f, tween(260), label = "waitPic",
                     )
                     if (waitPic != null && waitA > 0.01f) Box(
                         Modifier.fillMaxSize().graphicsLayer { alpha = waitA }.background(Color.White).padding(40.dp),
