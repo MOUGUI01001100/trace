@@ -67,6 +67,36 @@ class EdgeCaseTest {
     // Past the welcome screens, so the screenshots show Trace itself.
     @org.junit.Before fun skipWelcome() { Prefs(ctx).onboarded = true; FirstUse.skipWhatsNew(ctx) }
 
+    @get:org.junit.Rule val name = org.junit.rules.TestName()
+
+    companion object {
+        /** Every Trace screen (activity) made during these tests, weakly held: a closed one still here after a
+         *  clean-up is a leak. */
+        val made = java.util.Collections.synchronizedList(mutableListOf<java.lang.ref.WeakReference<android.app.Activity>>())
+        @Volatile var watching = false
+    }
+
+    @org.junit.Before fun watchActivities() {
+        if (watching) return; watching = true
+        (ctx.applicationContext as android.app.Application).registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) { made += java.lang.ref.WeakReference(a) }
+            override fun onActivityStarted(a: android.app.Activity) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+    }
+
+    /** Memory still in use after each test (after a clean-up): if it keeps growing, something is kept that shouldn't be. */
+    @After fun memory() {
+        val r = Runtime.getRuntime()
+        repeat(3) { r.gc(); System.runFinalization(); Thread.sleep(300) }
+        val kept = made.mapNotNull { it.get() }.filter { it.isDestroyed }
+        android.util.Log.i("TraceTest", "HEAP ${android.os.Build.VERSION.SDK_INT} after ${name.methodName}: ${(r.totalMemory() - r.freeMemory()) / 1_048_576} MB used of ${r.maxMemory() / 1_048_576} MB; closed screens still in memory: ${kept.size} of ${made.size}")
+    }
+
     @After fun putSettingsBack() {
         sh("settings put system font_scale 1.0")
         sh("wm density reset")
