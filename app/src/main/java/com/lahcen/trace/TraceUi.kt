@@ -293,7 +293,7 @@ fun ClaudeButton(text: String, onClick: () -> Unit, modifier: Modifier, enabled:
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = fg, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = fg, fontSize = TextSize.Callout.barCapped(), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

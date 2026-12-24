@@ -25,3 +25,14 @@ object Ui {
     /** Small count badges (results count on the rail and similar). */
     val BadgeHeight = 15.dp
 }
+
+/**
+ * Text inside fixed-height bars, pills and buttons grows with the phone's text size only up to [max] (1.3×),
+ * like Google's own apps: any bigger and the words are cut off ("Searc…"). Body text elsewhere is not capped.
+ */
+@androidx.compose.runtime.Composable
+fun androidx.compose.ui.unit.TextUnit.barCapped(max: Float = 1.3f): androidx.compose.ui.unit.TextUnit {
+    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return if (fs <= max || this == androidx.compose.ui.unit.TextUnit.Unspecified) this
+    else androidx.compose.ui.unit.TextUnit(this.value * max / fs, this.type)
+}
