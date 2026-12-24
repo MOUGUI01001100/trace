@@ -52,12 +52,20 @@ class MainPathTest {
     /** Result tiles: buttons whose tap is labelled "Open <site>". */
     private fun resultTiles(): List<AccessibilityNodeInfo> {
         val prefix = ctx.getString(R.string.open_x, "").trim()
+        val notTiles = setOf(ctx.getString(R.string.open_full_page))
         return nodes().filter { n ->
-            n.actionList.any { a -> a.id == AccessibilityNodeInfo.ACTION_CLICK && (a.label?.toString()?.startsWith("$prefix ") == true) }
+            n.actionList.any { a ->
+                val l = a.label?.toString()
+                a.id == AccessibilityNodeInfo.ACTION_CLICK && l != null && l.startsWith("$prefix ") && l !in notTiles
+            }
         }
     }
 
-    private fun hasWebView() = nodes().any { it.className?.toString()?.contains("WebView") == true }
+    /** The website view is open: its rail's "Back to results" button is on screen. */
+    private fun siteOpen(): Boolean {
+        val back = ctx.getString(R.string.back_to_results)
+        return nodes().any { it.contentDescription?.toString() == back }
+    }
 
     private fun waitFor(ms: Long, test: () -> Boolean): Boolean {
         val end = System.currentTimeMillis() + ms
@@ -67,7 +75,14 @@ class MainPathTest {
 
     @Test fun imageLinkToResultsToSiteAndBack() {
         if (Build.VERSION.SDK_INT != 34) return
-        val link = "https://upload.wikimedia.org/wikipedia/commons/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg"
+        // A real, well-known photo: its address is looked up on Wikipedia at test time (never a guessed file name).
+        val link = runCatching {
+            val c = java.net.URL("https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower").openConnection() as java.net.HttpURLConnection
+            c.setRequestProperty("User-Agent", "TraceTest/1.0 (github.com/MOUGUI01001100/trace)")
+            org.json.JSONObject(c.inputStream.bufferedReader().readText()).getJSONObject("thumbnail").getString("source")
+        }.getOrNull()
+        log("PHOTO $link")
+        if (link == null) { log("RESULT couldn't get a test photo address; stopping"); return }
         val share = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
         ActivityScenario.launch<MainActivity>(share).use { s ->
             // 1. Results arrive.
@@ -83,7 +98,7 @@ class MainPathTest {
             val label = tile.actionList.first { it.id == AccessibilityNodeInfo.ACTION_CLICK }.label
             log("TAP $label")
             tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            val opened = waitFor(20_000) { hasWebView() && resultTiles().isEmpty() || hasWebView() }
+            val opened = waitFor(20_000) { siteOpen() }
             Thread.sleep(8000)
             shot("e2e-2-site")
             log("SITE opened=$opened")
@@ -93,8 +108,9 @@ class MainPathTest {
             // 3. Back: the results are there again.
             inst.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             // The website may have its own page to go back to first.
-            var back = waitFor(6_000) { resultTiles().isNotEmpty() }
-            if (!back) { inst.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); back = waitFor(8_000) { resultTiles().isNotEmpty() } }
+            // (If the website went to another page first, Back goes there; then once more to the results.)
+            var back = waitFor(8_000) { !siteOpen() && resultTiles().isNotEmpty() }
+            if (!back && siteOpen()) { inst.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); back = waitFor(8_000) { !siteOpen() && resultTiles().isNotEmpty() } }
             shot("e2e-3-back")
             log("BACK results=${resultTiles().size} ok=$back")
             assertTrue("Back didn't return to the results", back)
