@@ -42,7 +42,7 @@ Trace shows ads from Google AdMob. AdMob may use your device's advertising ID an
 - Settings that change without an app update are read from Trace's GitHub repository. GitHub sees your IP address, like any website.
 - Site icons in results are loaded through Google's icon service, which sees the names of the sites in your results.
 - About once a week, on Wi-Fi, Trace downloads public ad-blocking lists from easylist.to and filters.adtidy.org (AdGuard). Those sites see your IP address; nothing about your searches is sent.
-- When you search an image link, Trace also downloads that picture once to put the results in order of likeness. The site hosting it sees your IP address, like any download.
+- When you search an image link, Trace downloads that picture and searches it like a photo (it goes to the engines as described above). The site hosting it sees your IP address, like any download.
 - Text and object recognition (copy text, object dots) run on your phone with Google ML Kit; the photo is not uploaded for that.
 
 ## Crash reports
