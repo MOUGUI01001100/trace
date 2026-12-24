@@ -274,7 +274,7 @@ private fun ResultsContent(
             if (replace) for (wait in listOf(1800L, 1500L, 2000L)) {
                 delay(wait)
                 val wv = views[e] ?: return@launch
-                if (isFull(e) || !isEngineResultsUrl(currentUrl(wv))) return@launch
+                if (isFull(e) || !isEngineResultsForPhoto(currentUrl(wv))) return@launch
                 extractNative(wv) { list -> if (list.isNotEmpty() && !isFull(e)) native[e] = list }
             }
             if (replace) {
@@ -296,7 +296,7 @@ private fun ResultsContent(
                 if (isFull(e)) return@launch
                 // Only read the engine's own results page — never a site opened from it (that replaced the
                 // results with the site's products and scrolled the site up and down).
-                if (!isEngineResultsUrl(currentUrl(wv))) return@launch
+                if (!isEngineResultsForPhoto(currentUrl(wv))) return@launch
                 val last = i == waits.lastIndex
                 val sig = CompletableDeferred<String?>()
                 wv.evaluateJavascript(PAGE_SIG_JS) { sig.complete(it) }
@@ -306,7 +306,7 @@ private fun ResultsContent(
                 lastSig[e] = now
                 // Never show "Couldn't read" while reads are still coming: an empty read only counts on the last try.
                 extractNative(wv) { list ->
-                    if (isFull(e) || !isEngineResultsUrl(currentUrl(wv))) return@extractNative
+                    if (isFull(e) || !isEngineResultsForPhoto(currentUrl(wv))) return@extractNative
                     val old = native[e]
                     // A first read that caught only a few results (the page still loading) isn't shown: the list
                     // stays "Reading…" until there's a real batch, two reads agree (a small list that's complete),

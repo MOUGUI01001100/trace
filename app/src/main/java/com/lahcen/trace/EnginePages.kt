@@ -115,6 +115,9 @@ internal fun friendly(e: Engine, msg: String): String = when {
 /** Engines whose page failed, with the friendly reason; the results screen shows its own card for them. */
 internal val pageErrors = androidx.compose.runtime.mutableStateMapOf<WebView, String>()
 
+/** A robot check in the page itself (reCAPTCHA, Yandex SmartCaptcha, Google's "unusual traffic" page). */
+internal const val ROBOT_CHECK_JS = "(function(){try{return !!document.querySelector('#captcha-form,form[action*=captcha],iframe[src*=recaptcha],.CheckboxCaptcha,.SmartCaptcha')||/unusual traffic from your computer/i.test((document.body&&document.body.innerText||'').slice(0,3000));}catch(e){return false}})()"
+
 /** Engine pages that show a robot check ("I'm not a robot") instead of results. */
 internal val pageChecks = androidx.compose.runtime.mutableStateMapOf<WebView, Boolean>()
 
@@ -375,7 +378,11 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(we
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
-            if (isRobotCheck(url)) pageChecks[view] = true else pageChecks.remove(view)
+            if (isRobotCheck(url)) pageChecks[view] = true else {
+                pageChecks.remove(view)
+                // Google shows its robot check at the search's own address: look for it in the page.
+                view.evaluateJavascript(ROBOT_CHECK_JS) { r -> if (r == "true") pageChecks[view] = true }
+            }
             if (url != null && url.contains(Engine.ERROR_PATH)) { events.onReady(); return }
             finished = true
             // Lens's first results (only the part it picked) while the whole-photo results are on their way: don't read them.
