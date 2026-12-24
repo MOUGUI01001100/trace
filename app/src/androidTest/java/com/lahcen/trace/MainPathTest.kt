@@ -46,6 +46,20 @@ class MainPathTest {
         return out
     }
 
+    /** See every window (the app's too while a system dialog is on top), and close "isn't responding"
+     *  dialogs about other apps (the emulator's launcher is slow): they're not Trace's. */
+    private fun setUp() {
+        val ua = inst.uiAutomation
+        ua.serviceInfo = ua.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+    }
+    private fun closeOtherAppsDialogs() {
+        val wait = inst.uiAutomation.windows.flatMap { all(it.root) }.firstOrNull { n ->
+            n.text?.toString() == "Wait" && n.packageName?.toString() == "android"
+        }
+        var c = wait; while (c != null && !c.isClickable) c = c.parent
+        c?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
     private fun nodes(): List<AccessibilityNodeInfo> =
         inst.uiAutomation.windows.flatMap { all(it.root) }.ifEmpty { all(inst.uiAutomation.rootInActiveWindow) }
 
@@ -69,12 +83,13 @@ class MainPathTest {
 
     private fun waitFor(ms: Long, test: () -> Boolean): Boolean {
         val end = System.currentTimeMillis() + ms
-        while (System.currentTimeMillis() < end) { if (runCatching(test).getOrDefault(false)) return true; Thread.sleep(1000) }
+        while (System.currentTimeMillis() < end) { runCatching { closeOtherAppsDialogs() }; if (runCatching(test).getOrDefault(false)) return true; Thread.sleep(1000) }
         return false
     }
 
     @Test fun imageLinkToResultsToSiteAndBack() {
         if (Build.VERSION.SDK_INT != 34) return
+        setUp()
         // A real, well-known photo: its address is looked up on Wikipedia at test time (never a guessed file name).
         val link = runCatching {
             val c = java.net.URL("https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower").openConnection() as java.net.HttpURLConnection
