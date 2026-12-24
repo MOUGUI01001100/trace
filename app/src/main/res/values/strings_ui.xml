@@ -52,7 +52,7 @@
     <string name="circle_what_to_search">Circle what to search</string>
     <string name="trace">Trace</string>
     <string name="new_search">New search</string>
-    <string name="tap_to_search_a_screenshot_a">Tap + to search a screenshot, a video frame or an image link</string>
+    <string name="tap_to_search_a_screenshot_a">“Choose a photo” also searches a screenshot, a video frame or an image link</string>
     <string name="close_camera">Close camera</string>
     <string name="take_photo">Take photo</string>
     <string name="photos">Photos</string>

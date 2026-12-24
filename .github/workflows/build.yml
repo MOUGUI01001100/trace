@@ -57,19 +57,26 @@ jobs:
         env:
           TRACE_KEYSTORE_PASSWORD: ${{ secrets.TRACE_KEYSTORE_PASSWORD }}
           TRACE_KEY_ALIAS: ${{ secrets.TRACE_KEY_ALIAS }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        # The APK to install from GitHub, and the app bundle (.aab) that Google Play asks for.
+        run: gradle assembleRelease bundleRelease --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk Trace.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Trace.apk
+          cp app/build/outputs/bundle/release/app-release.aab Trace-play.aab
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Trace-apk
-          path: Trace.apk
+          path: |
+            Trace.apk
+            Trace-play.aab
 
       - name: Publish release (download straight from your phone)
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Trace build ${{ github.run_number }}
-          files: Trace.apk
+          files: |
+            Trace.apk
+            Trace-play.aab

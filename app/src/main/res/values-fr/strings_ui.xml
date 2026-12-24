@@ -52,7 +52,7 @@
     <string name="circle_what_to_search">Entourez ce que vous cherchez</string>
     <string name="trace">Trace</string>
     <string name="new_search">Nouvelle recherche</string>
-    <string name="tap_to_search_a_screenshot_a">Touchez + pour rechercher une capture d\'écran, une image de vidéo ou un lien d\'image</string>
+    <string name="tap_to_search_a_screenshot_a">« Choisir une photo » recherche aussi une capture d\'écran, une image de vidéo ou un lien d\'image</string>
     <string name="close_camera">Fermer l\'appareil photo</string>
     <string name="take_photo">Prendre une photo</string>
     <string name="photos">Photos</string>

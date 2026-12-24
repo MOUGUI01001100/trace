@@ -157,12 +157,12 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
   function cookies(n){
     if(mode==='leave'||cdone)return;
     var R=roots(),hit=false;
-    if(!(mode==='refuse'&&(hit=press(knownReject,REJ,R)))){
-      // Refuse first when there is a way; accept only when it is the only way to close the banner.
-      if(mode!=='refuse'||n>=3)hit=press(known,ACC,R);
-    }
+    // Trace never gives consent for you: "Refuse" presses a refuse button, and a banner with none is only
+    // hidden (hidden is no consent). Only if you chose "Accept" in Settings does Trace press accept.
+    if(mode==='refuse')hit=press(knownReject,REJ,R);
+    else if(mode==='accept')hit=press(known,ACC,R);
     if(hit)after=1;else if(after>0&&++after>2)cdone=true;
-    if(!hit&&(n===5||n===7))hideBanners(R);
+    if(!hit&&(n===3||n===5||n===7))hideBanners(R);
   }
   // "Open in the app" walls on any site (Instagram, TikTok, Reddit, Pinterest, Quora, news sites…): a floating
   // sheet, bar or dialog asking you to install or open the app. Trace presses its own "Not now" / "Continue in

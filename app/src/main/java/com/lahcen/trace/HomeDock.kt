@@ -135,7 +135,7 @@ internal fun ComposerTool(icon: ImageVector, label: String, modifier: Modifier, 
     ) {
         val c = if (selected) cs.surface else cs.onSurface
         Icon(icon, null, tint = c, modifier = Modifier.size(18.dp))
-        Text(label, color = c, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+        Text(label, color = c, fontSize = TextSize.Subhead.barCapped(), modifier = Modifier.padding(start = 8.dp), maxLines = 1)
     }
 }
 
@@ -187,7 +187,7 @@ internal fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                         }
                     }
                 }
-                Text(plural(R.plurals.x_engines, engines.size), color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.padding(start = 10.dp))
+                Text(plural(R.plurals.x_engines, engines.size), color = cs.onSurface, fontSize = TextSize.Subhead.barCapped(), modifier = Modifier.padding(start = 10.dp))
                 Icon(LineIcons.ChevronDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp).size(14.dp))
             }
             if (picker) {
@@ -219,7 +219,7 @@ internal fun ComposerReadyDock(s: HomeState, act: HomeActions) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 EngineBadge(e, 20.dp)
-                                Text(e.title, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = TextSize.Headline, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                                Text(e.title, color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = TextSize.Headline.barCapped(), maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
                                 if (on) Icon(LineIcons.Check, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -236,10 +236,10 @@ internal fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
             val c = if (s.ready) cs.surface else cs.onSurfaceVariant
-            if (s.busy) Text(str(R.string.getting_ready), color = c, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (s.busy) Text(str(R.string.getting_ready), color = c, fontSize = TextSize.Callout.barCapped(), fontWeight = FontWeight.SemiBold, maxLines = 1)
             else {
                 Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(if (s.highlight != null) tx("searchPart", str(R.string.search_circled_part)) else str(R.string.search_whole_photo), color = c, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+                Text(if (s.highlight != null) tx("searchPart", str(R.string.search_circled_part)) else str(R.string.search_whole_photo), color = c, fontSize = TextSize.Headline.barCapped(), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
             }
         }
     }

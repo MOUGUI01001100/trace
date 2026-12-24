@@ -98,26 +98,33 @@ class MainActivity : ComponentActivity() {
             }.onFailure { runCatching { sp.remove() } }
         }
         super.onCreate(savedInstanceState)
-        CrashReports.install(this)
-        publishShareShortcut(this)
-        Store.init(this)
+        // Debug builds log how long each start-up step takes on the main thread (tag TraceStart), so slow ones show.
+        val debug = isDebugBuild(this)
+        var t0 = android.os.SystemClock.elapsedRealtime()
+        fun step(name: String) { if (debug) { val now = android.os.SystemClock.elapsedRealtime(); android.util.Log.i("TraceStart", "$name ${now - t0} ms"); t0 = now } }
+        CrashReports.install(this); step("crashReports")
+        publishShareShortcut(this); step("shareShortcut")
+        Store.init(this); step("store")
         Strings.res = resources
-        Remote.load(this)
+        Remote.load(this); step("remote")
         // After the saved config is loaded (before, features.webDebug always read as its default, off), and again
         // after each fetch below, so turning the switch on over the air works without restarting twice.
-        runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this)) }
+        // Only when it's on: calling it at all loads the whole WebView engine on the main thread (~0.1 s at start).
+        if (Flags.webDebug && isDebugBuild(this)) runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(true) }
         Prefs(this).applyNewDefaults()
         Store.incognito = Prefs(this).incognito
         HapticsPref.on = Prefs(this).haptics
         locked.value = Prefs(this).appLock
         // With App lock on, Recent apps shows a blank card instead of the last screen.
         setRecentsScreenshotEnabled(!Prefs(this).appLock)
-        Palette.load(Prefs(this))
-        Palette.refresh(this)
+        step("prefs")
+        Palette.load(Prefs(this)); step("paletteLoad")
+        Palette.refresh(this); step("paletteRefresh")
         enableEdgeToEdge()
-        handle(intent)
-        Ads.start(this)
+        handle(intent); step("intent")
+        Ads.start(this); step("ads")
         setContent {
+            LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; step("firstFrame") }
             val dark = Palette.dark
             LaunchedEffect(dark) {
                 val transparent = android.graphics.Color.TRANSPARENT
@@ -207,7 +214,7 @@ class MainActivity : ComponentActivity() {
         if (locked.value) window.decorView.post { unlock() }
         lifecycleScope.launch {
             Remote.refresh(this@MainActivity)
-            runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this@MainActivity)) }
+            if (Flags.webDebug && isDebugBuild(this@MainActivity)) runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(true) }
             // The public ad lists: loaded from the phone, refreshed in the background about once a week.
             launch { runCatching { FilterLists.start(applicationContext) } }
             // Get the engines ready on the first idle moment, so the first search starts faster.

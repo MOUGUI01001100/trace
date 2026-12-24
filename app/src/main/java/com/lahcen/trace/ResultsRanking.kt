@@ -127,11 +127,11 @@ internal suspend fun rankAll(
 ): Pair<List<Merged>, Set<String>>? = coroutineScope {
     val ua = browserUserAgent(ctx)
     val mineVec = withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
-    val mineHash = withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
+    val mineHash = withContext(Dispatchers.Default) { Diagnostics.guard("comparing photos (hash)") { ImageHash.of(photo.bitmap) }.getOrNull() }
     // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
     // the engines' thumbnails don't have, and engines crop their thumbnails too.
     val mineMid = withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
-    val minePrep = withContext(Dispatchers.Default) { runCatching { ImageMatch.prepare(photo.bitmap) }.getOrNull() }
+    val minePrep = withContext(Dispatchers.Default) { Diagnostics.guard("comparing photos (match)") { ImageMatch.prepare(photo.bitmap) }.getOrNull() }
     if (mineVec == null && mineHash == null) return@coroutineScope null
     // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
     // Low-end phones compare fewer pictures, so the list stays smooth.
@@ -168,4 +168,31 @@ internal suspend fun rankAll(
     val engineTop = HashMap<String, Int>()
     engines.forEach { e -> native[e]?.take(3)?.forEachIndexed { i, it -> engineTop[it.img] = minOf(engineTop[it.img] ?: 9, i) } }
     Merge.rank(merged, likeness.toMap(), copies.toSet(), threshold, engineTop = engineTop)
+}
+
+/**
+ * The picture behind an image link, for comparing results with it: at most 10 MB, scaled to 1280 px, and any
+ * see-through parts (logos, PNGs) put on white, as engines and sites show them. Null if it can't be fetched.
+ */
+internal suspend fun fetchLinkPhoto(url: String, userAgent: String): Query.Photo? = withContext(Dispatchers.IO) {
+    Diagnostics.guard("fetching the linked picture") {
+        val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 8000; readTimeout = 12000; instanceFollowRedirects = true
+            setRequestProperty("User-Agent", userAgent)
+        }
+        val bytes = c.inputStream.use { inp ->
+            val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16 * 1024); var total = 0
+            while (true) { val n = inp.read(buf); if (n < 0) break; total += n; if (total > 10_000_000) error("too big"); out.write(buf, 0, n) }
+            out.toByteArray()
+        }
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var sample = 1; while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= 1280) sample *= 2
+        val raw = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: error("not a picture")
+        val flat = android.graphics.Bitmap.createBitmap(raw.width, raw.height, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(flat).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(raw, 0f, 0f, null) }
+        val jpeg = java.io.ByteArrayOutputStream().also { flat.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        Query.Photo(jpeg, flat.asImageBitmap())
+    }.getOrNull()
 }

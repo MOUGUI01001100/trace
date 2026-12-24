@@ -46,6 +46,7 @@ object Ads {
     private fun unit(key: String, test: String) = Remote.config.text(key, test)
 
     private var ready = false
+    private var consentAsked = false
     // The application context (never an Activity), so keeping it here leaks nothing.
     @android.annotation.SuppressLint("StaticFieldLeak")
     private lateinit var app: Context
@@ -97,21 +98,34 @@ object Ads {
         if (ready || robolectric || !Flags.ads) return
         app = activity.applicationContext
         runCatching {
-            val consent = UserMessagingPlatform.getConsentInformation(activity)
-            consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { _ -> if (consent.canRequestAds()) init() }
-            }, { _ -> if (consent.canRequestAds()) init() })
+            val consent = UserMessagingPlatform.getConsentInformation(app)
             if (consent.canRequestAds()) init()
+            // Asked once per app run, and the screen is only held weakly: the consent request waits on the
+            // network, and holding each screen until it answered kept closed screens (and their pictures) in
+            // memory, which ran a phone out of memory in the tests.
+            if (consentAsked) return
+            consentAsked = true
+            val ref = java.lang.ref.WeakReference(activity)
+            consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
+                val a = ref.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+                if (a != null) UserMessagingPlatform.loadAndShowConsentFormIfRequired(a) { _ -> if (consent.canRequestAds()) init() }
+                else if (consent.canRequestAds()) init()
+            }, { _ -> if (consent.canRequestAds()) init() })
         }
     }
 
     private fun init() {
         if (ready) return
         ready = true
-        runCatching {
-            MobileAds.initialize(app) {}
-            fillNatives(); loadInterstitial()
-        }
+        // Google's own advice: start the ads SDK off the main thread (it took up to 0.3 s of the app's start).
+        // Ads are only loaded a moment later, so the first screen gets drawn first.
+        Thread {
+            runCatching {
+                MobileAds.initialize(app) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { fillNatives(); loadInterstitial() } }, 1500)
+                }
+            }
+        }.start()
     }
 
     /** Incognito asks for non-personalised ads only. */
@@ -246,9 +260,7 @@ object Ads {
         col.addView(headline)
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(px(2), px(4), px(2), 0) }
         val tag = TextView(ctx).apply {
-            text = ctx.getString(R.string.ad_label); textSize = 11f; setTextColor(muted)
-            setPadding(px(6), px(1), px(6), px(1))
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 6 * d; setColor(chip) }
+            adBadge(this, ctx, d)
         }
         row.addView(tag)
         val advertiser = TextView(ctx).apply { setTextColor(muted); textSize = 12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(px(6), 0, 0, 0) }
@@ -260,6 +272,7 @@ object Ads {
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 99 * d; setColor(chip) }
         }
         col.addView(cta, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
+        adFrame(col, d, muted, 16f, px(6))
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.mediaView = media
         root.headlineView = headline
@@ -300,8 +313,7 @@ object Ads {
         col.addView(headline)
         val sub = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, px(3), 0, 0) }
         val tag = TextView(ctx).apply {
-            text = ctx.getString(R.string.ad_label); textSize = 11f; setTextColor(muted); setPadding(px(6), px(1), px(6), px(1))
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 6 * d; setColor(chip) }
+            adBadge(this, ctx, d)
         }
         sub.addView(tag)
         val advertiser = TextView(ctx).apply {
@@ -317,12 +329,33 @@ object Ads {
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 99 * d; setColor(chip) }
         }
         row.addView(cta)
-        root.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        adFrame(row, d, muted, 14f, null)
+        root.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins((8 * d).toInt(), (2 * d).toInt(), (8 * d).toInt(), (2 * d).toInt()) })
         if (pic is MediaView) root.mediaView = pic else root.iconView = pic
         root.headlineView = headline
         root.advertiserView = advertiser
         root.callToActionView = cta
         root.setNativeAd(ad)
         return root
+    }
+
+    /**
+     * The "Ad" badge: Trace's accent with white bold text, so an ad never passes for a result (AdMob asks that
+     * native ads are clearly marked).
+     */
+    private fun adBadge(t: TextView, ctx: Context, d: Float) {
+        t.text = ctx.getString(R.string.ad_label); t.textSize = 11f; t.setTextColor(android.graphics.Color.WHITE)
+        t.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        t.setPadding((7 * d).toInt(), (1 * d).toInt(), (7 * d).toInt(), (2 * d).toInt())
+        t.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 6 * d; setColor(0xFFD97757.toInt()) }
+    }
+
+    /** A thin outline around the whole ad (results have none), with [pad] inside it when given. */
+    private fun adFrame(v: View, d: Float, line: Int, radius: Float, pad: Int?) {
+        v.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = (radius + 4) * d; setColor(android.graphics.Color.TRANSPARENT)
+            setStroke((1 * d).toInt().coerceAtLeast(1), (line and 0x00FFFFFF) or 0x59000000)
+        }
+        if (pad != null) v.setPadding(pad, pad, pad, pad + (2 * d).toInt())
     }
 }

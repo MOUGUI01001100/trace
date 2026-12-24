@@ -41,13 +41,19 @@ class EdgeCaseTest {
         val dir = "/sdcard/Download/trace-shots"
         sh("mkdir -p $dir")
         sh("screencap -p $dir/$name.png")
+        // Also a small copy in the log (tag TraceShot), so the layout can be looked at without downloading files.
+        val full = inst.uiAutomation.takeScreenshot() ?: return
+        val small = android.graphics.Bitmap.createScaledBitmap(full, 300, full.height * 300 / full.width, true)
+        val b64 = android.util.Base64.encodeToString(java.io.ByteArrayOutputStream().also { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 55, it) }.toByteArray(), android.util.Base64.NO_WRAP)
+        val parts = b64.chunked(3000)
+        parts.forEachIndexed { i, p -> android.util.Log.i("TraceShot", "${android.os.Build.VERSION.SDK_INT}-$name ${i + 1}/${parts.size} $p") }
     }
 
     private fun alive(s: ActivityScenario<MainActivity>) =
         assertTrue("Trace closed or crashed", s.state.isAtLeast(Lifecycle.State.STARTED))
 
     private fun sharedPhotoIntent(): Intent {
-        val f = File(ctx.cacheDir, "edge-test.jpg")
+        val f = File(File(ctx.cacheDir, "bubble").apply { mkdirs() }, "edge-test.jpg")
         val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         Canvas(b).apply {
             drawColor(Color.rgb(240, 236, 228))
@@ -55,7 +61,40 @@ class EdgeCaseTest {
         }
         f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         return Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("image/jpeg")
-            .putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f))
+            .putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
+    }
+
+    // Past the welcome screens, so the screenshots show Trace itself.
+    @org.junit.Before fun skipWelcome() { Prefs(ctx).onboarded = true; FirstUse.skipWhatsNew(ctx) }
+
+    @get:org.junit.Rule val name = org.junit.rules.TestName()
+
+    companion object {
+        /** Every Trace screen (activity) made during these tests, weakly held: a closed one still here after a
+         *  clean-up is a leak. */
+        val made = java.util.Collections.synchronizedList(mutableListOf<java.lang.ref.WeakReference<android.app.Activity>>())
+        @Volatile var watching = false
+    }
+
+    @org.junit.Before fun watchActivities() {
+        if (watching) return; watching = true
+        (ctx.applicationContext as android.app.Application).registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) { made += java.lang.ref.WeakReference(a) }
+            override fun onActivityStarted(a: android.app.Activity) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+    }
+
+    /** Memory still in use after each test (after a clean-up): if it keeps growing, something is kept that shouldn't be. */
+    @After fun memory() {
+        val r = Runtime.getRuntime()
+        repeat(3) { r.gc(); System.runFinalization(); Thread.sleep(300) }
+        val kept = made.mapNotNull { it.get() }.filter { it.isDestroyed }
+        android.util.Log.i("TraceTest", "HEAP ${android.os.Build.VERSION.SDK_INT} after ${name.methodName}: ${(r.totalMemory() - r.freeMemory()) / 1_048_576} MB used of ${r.maxMemory() / 1_048_576} MB; closed screens still in memory: ${kept.size} of ${made.size}")
     }
 
     @After fun putSettingsBack() {
@@ -65,7 +104,9 @@ class EdgeCaseTest {
         sh("svc wifi enable"); sh("svc data enable")
         sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 0")
         runCatching { ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList() }
-        Thread.sleep(800)
+        // Let the phone finish turning back and changing size/text (slow on the emulators), so the next test's
+        // Trace isn't recreated by Android in the middle of it.
+        Thread.sleep(3000)
     }
 
     @Test fun hugeText() {
@@ -139,13 +180,21 @@ class EdgeCaseTest {
 
     @Test fun manyQuickTaps() {
         // Impatient fingers: start, leave and come back many times quickly. Must never crash.
+        // If Android itself recreates the screen meanwhile (it does after a language or theme change from the
+        // test before), the test framework loses track of it: that's not a Trace crash, so Trace is opened
+        // again and must still be running.
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            repeat(6) {
-                s.moveToState(Lifecycle.State.CREATED); Thread.sleep(150)
-                s.moveToState(Lifecycle.State.RESUMED); Thread.sleep(150)
-            }
-            s.recreate(); Thread.sleep(1500)
-            alive(s)
+            Thread.sleep(2000)
+            val lost = runCatching {
+                repeat(6) {
+                    s.moveToState(Lifecycle.State.CREATED); Thread.sleep(150)
+                    s.moveToState(Lifecycle.State.RESUMED); Thread.sleep(150)
+                }
+                s.recreate(); Thread.sleep(1500)
+            }.exceptionOrNull()
+            if (lost == null) { alive(s); return }
+            assertTrue("Unexpected failure: $lost", lost is IllegalStateException && "destroyed" in (lost.message ?: ""))
         }
+        ActivityScenario.launch(MainActivity::class.java).use { s -> Thread.sleep(2000); alive(s) }
     }
 }

@@ -403,8 +403,22 @@ internal fun SavedPageContent(
                     // While the site is still blank (Pinterest and other heavy sites draw late), the result's picture
                     // waits in the middle instead of an empty white page; it fades once the page is mostly loaded.
                     val waitPic = remember(pictureUrl) { pictureUrl?.let { thumbCache.get(it) } }
+                    // "Loaded" isn't enough: sites like Pinterest finish loading and then draw for seconds more. The
+                    // picture stays until the page shows real content (text or pictures), or 12 s at the most.
+                    var hasContent by remember { mutableStateOf(false) }
+                    LaunchedEffect(drawing, progress >= 80, web) {
+                        val w = web
+                        if (!drawing || progress < 80 || w == null || hasContent || waitPic == null) return@LaunchedEffect
+                        val end = System.currentTimeMillis() + 12_000
+                        while (!hasContent && System.currentTimeMillis() < end) {
+                            // What the page really shows (text can be in the page but not drawn yet, as on Pinterest).
+                            if (webShowsSomething(w)) hasContent = true
+                            delay(600)
+                        }
+                        hasContent = true
+                    }
                     val waitA by androidx.compose.animation.core.animateFloatAsState(
-                        if (waitPic != null && failed == null && !(drawing && progress >= 80)) 1f else 0f, tween(260), label = "waitPic",
+                        if (waitPic != null && failed == null && !(drawing && progress >= 80 && hasContent)) 1f else 0f, tween(260), label = "waitPic",
                     )
                     if (waitPic != null && waitA > 0.01f) Box(
                         Modifier.fillMaxSize().graphicsLayer { alpha = waitA }.background(Color.White).padding(40.dp),
@@ -509,3 +523,18 @@ internal fun SavedPageContent(
         }
     }
 }
+
+/**
+ * Whether the website view shows anything but a blank page: a small copy of what it draws, with enough pixels
+ * that aren't white. (The page's own text can't tell: some sites have it there but keep it invisible for seconds.)
+ */
+internal fun webShowsSomething(w: WebView): Boolean = runCatching {
+    val bw = (w.width / 8).coerceAtLeast(1); val bh = (w.height / 8).coerceAtLeast(1)
+    if (w.width == 0 || w.height == 0) return false
+    val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp); c.scale(1f / 8f, 1f / 8f); c.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat())
+    w.draw(c)
+    val px = IntArray(bw * bh); bmp.getPixels(px, 0, bw, 0, 0, bw, bh); bmp.recycle()
+    val notWhite = px.count { p -> val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; r + g + b < 700 }
+    notWhite > px.size * 0.04f
+}.getOrDefault(true)

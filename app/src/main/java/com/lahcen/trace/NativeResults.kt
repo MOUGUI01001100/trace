@@ -154,7 +154,11 @@ fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
     }.onFailure { done(emptyList()) }
 }
 
-internal val thumbCache = LruCache<String, ImageBitmap>(160)
+/** Result pictures kept in memory, limited by size (an eighth of the app's memory), not by count: 160 large
+ *  pictures could take most of a phone's memory for the app. */
+internal val thumbCache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+}
 /** Each picture's shape (width / height), kept after it loaded once: tiles keep their height when they're
  *  scrolled away and back, so the grid doesn't jump while scrolling up. */
 internal val thumbRatio: MutableMap<String, Float> = java.util.concurrent.ConcurrentHashMap()

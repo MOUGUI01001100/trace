@@ -215,7 +215,7 @@ fun HomeComposer(s: HomeState, act: HomeActions, ui: HomeUi) {
                 // Concept 1 "smooth grow": the bottom stays put while the area grows or shrinks upward;
                 // the old content fades out first, the new one fades in once the size has settled.
                 val mode = when { active -> 2; Finder.open -> 1; else -> 0 }
-                if (mode == 0 && s.query == null) Tip("plus", str(R.string.tap_to_search_a_screenshot_a), Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp))
+                if (mode == 0 && s.query == null) Tip("chooseMore", str(R.string.tap_to_search_a_screenshot_a), Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp))
                 androidx.compose.animation.AnimatedContent(
                     mode, contentAlignment = Alignment.BottomCenter, label = "dock",
                     transitionSpec = {

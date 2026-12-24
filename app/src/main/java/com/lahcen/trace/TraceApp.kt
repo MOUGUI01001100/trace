@@ -100,6 +100,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     var onboarding by remember {
         val used = Store.history.isNotEmpty() || Store.favorites.isNotEmpty()
         if (used && !prefs.onboarded) prefs.onboarded = true
+        // Opened by sharing something to Trace: the person already knows what they want, so their photo or link
+        // comes first (the welcome screens would hide it). The welcome can still be seen from Settings.
+        if (!prefs.onboarded && shared.value != null) { prefs.onboarded = true; FirstUse.skipWhatsNew(ctx) }
         mutableStateOf(!prefs.onboarded)
     }
     var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
@@ -251,9 +254,17 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     fun useLink(text: String) {
         val url = extractUrl(text.trim())
         if (url == null) { toast(str(R.string.that_isn_t_an_image_link)); return }
-        val q = Query.Link(url)
-        query = q
-        openResults(q)
+        // Trace fetches the picture itself and searches it as a photo: many picture sites (Wikipedia, CDNs) refuse
+        // the engines' own downloaders, which then return unrelated pictures. Only if Trace can't fetch it either
+        // do the engines get the link.
+        busy = true
+        scope.launch {
+            val p = fetchLinkPhoto(url, browserUserAgent(ctx))
+            busy = false
+            val q: Query = p ?: Query.Link(url)
+            query = q
+            openResults(q)
+        }
     }
 
     // Several photos: switch, remove, add, and search one of them (keeping each photo's circled part).

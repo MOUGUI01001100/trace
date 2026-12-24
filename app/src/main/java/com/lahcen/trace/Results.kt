@@ -2,6 +2,7 @@
 
 package com.lahcen.trace
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.layout.absoluteOffset
@@ -231,8 +232,17 @@ private fun ResultsContent(
     var waitedEnough by remember(query) { mutableStateOf(false) }
     val anyResults = native.values.any { it.isNotEmpty() }
     LaunchedEffect(query, anyResults) { if (anyResults) { delay(Remote.config.text("allWaitMs", "3000").toLongOrNull() ?: 3000L); waitedEnough = true } }
-    LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }) {
-        val photo = query as? Query.Photo
+    // A search by image link has no photo to compare the results with: Trace fetches the picture once, so "All"
+    // is ordered by likeness (exact copies first) for links too, not just in the engines' mixed-up order.
+    var linkPhoto by remember(query) { mutableStateOf<Query.Photo?>(null) }
+    var linkFailed by remember(query) { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        val link = query as? Query.Link ?: return@LaunchedEffect
+        linkPhoto = fetchLinkPhoto(link.url, browserUserAgent(ctx))
+        if (linkPhoto == null) linkFailed = true
+    }
+    LaunchedEffect(query, mergedOn, native.values.sumOf { it.size }, linkPhoto) {
+        val photo = (query as? Query.Photo) ?: linkPhoto
         if (!mergedOn || photo == null || Remote.config.text("rankAll", "on") != "on") return@LaunchedEffect
         delay(250) // let a burst of engine reads settle
         val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
@@ -740,7 +750,7 @@ private fun ResultsContent(
             val ua = remember { browserUserAgent(ctx) }
             val merged = Merge.merge(engines.mapNotNull { e -> native[e]?.let { e.title.removeSuffix(" Lens") to it } })
             // Sorted by likeness when that's done: the ranked list, plus anything that arrived since at the end.
-            val canRank = query is Query.Photo && Remote.config.text("rankAll", "on") == "on"
+            val canRank = (query is Query.Photo || (query is Query.Link && !linkFailed)) && Remote.config.text("rankAll", "on") == "on"
             val base = ranked?.let { (order, _) ->
                 val keys = order.map { Merge.key(it.item.href) }.toHashSet()
                 order + merged.filter { Merge.key(it.item.href) !in keys }
@@ -749,6 +759,16 @@ private fun ResultsContent(
             val rankedAll = ranked?.let { r -> !comparing && r.first.size >= minOf(merged.size, 48) } == true
             val ready = merged.isNotEmpty() && (!canRank || waitedEnough || (!reading && rankedAll))
             LaunchedEffect(ready) { if (ready && frozen == null) frozen = base.map { Merge.key(it.item.href) } }
+            // The order was fixed before the likeness check finished (it can take longer than the wait): if you
+            // haven't touched the list yet, it moves once, smoothly, to the real order (exact copies first).
+            // Once your finger is on it, nothing moves.
+            var touched by remember(query) { mutableStateOf(false) }
+            var reordered by remember(query) { mutableStateOf(false) }
+            LaunchedEffect(rankedAll, touched) {
+                if (rankedAll && !touched && !reordered && frozen != null && ranked != null) {
+                    reordered = true; frozen = base.map { Merge.key(it.item.href) }
+                }
+            }
             val list = frozen?.let { fz ->
                 val byKey = base.associateBy { Merge.key(it.item.href) }; val fzSet = fz.toHashSet()
                 fz.mapNotNull { byKey[it] } + base.filter { Merge.key(it.item.href) !in fzSet }
@@ -759,7 +779,10 @@ private fun ResultsContent(
             val label = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }
             val title = overview?.first?.takeIf { t -> t.isNotBlank() && BORING_NAMES.none { it.equals(t, true) } }
                 ?: label?.takeIf { l -> BORING_NAMES.none { it.equals(l, ignoreCase = true) } && !l.equals("Screenshot", true) && !l.equals("Photo", true) }
-            Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+            Box(Modifier.fillMaxSize().navigationBarsPadding().pointerInput(query) {
+                // Only notes that a finger touched the list (nothing is consumed: scrolling and taps work as usual).
+                awaitPointerEventScope { while (true) { awaitPointerEvent(); touched = true } }
+            }) {
                 // Pull down at the top of "All" to search every engine again (like refreshing a feed).
                 var again by remember(query) { mutableStateOf(false) }
                 LaunchedEffect(again) { if (again) { delay(900); again = false } }

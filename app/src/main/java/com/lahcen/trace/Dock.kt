@@ -107,7 +107,7 @@ private fun DockRow(e: MenuEntry) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (e.icon != null) Icon(e.icon, null, tint = cs.onSurface, modifier = Modifier.size(20.dp))
-        Text(e.text, color = cs.onSurface, fontSize = TextSize.Callout, modifier = Modifier.padding(start = 14.dp))
+        Text(e.text, color = cs.onSurface, fontSize = TextSize.Callout.barCapped(), modifier = Modifier.padding(start = 14.dp))
     }
 }
 
@@ -131,7 +131,7 @@ private fun WhitePill(text: String, onClick: () -> Unit, modifier: Modifier = Mo
         // With large text the label gets a little smaller to fit, instead of being cut ("Choose a p…").
         androidx.compose.foundation.text.BasicText(
             text, Modifier.padding(start = 9.dp),
-            style = androidx.compose.ui.text.TextStyle(color = cs.surface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold),
+            style = androidx.compose.ui.text.TextStyle(color = cs.surface, fontSize = TextSize.Headline.barCapped(), fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = TextSize.Headline),
         )

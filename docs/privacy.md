@@ -31,7 +31,7 @@ These files are in Trace's private storage. Other apps can't read them, and Andr
 
 ## Websites you open
 
-Results open inside Trace. Those websites see your visit like any browser visit. Trace blocks known ad and tracking servers on them (you can turn this off per site). Cookie banners are answered for you as set in Settings → Privacy → Cookie banners: by default Trace refuses when the site offers it.
+Results open inside Trace. Those websites see your visit like any browser visit. Trace blocks known ad and tracking servers on them (you can turn this off per site). Cookie banners are handled as set in Settings → Privacy → Cookie banners. By default Trace presses the site's refuse button, and when there is none it only hides the banner: Trace never accepts cookies for you unless you choose "Accept" there yourself.
 
 ## Ads
 
@@ -42,6 +42,7 @@ Trace shows ads from Google AdMob. AdMob may use your device's advertising ID an
 - Settings that change without an app update are read from Trace's GitHub repository. GitHub sees your IP address, like any website.
 - Site icons in results are loaded through Google's icon service, which sees the names of the sites in your results.
 - About once a week, on Wi-Fi, Trace downloads public ad-blocking lists from easylist.to and filters.adtidy.org (AdGuard). Those sites see your IP address; nothing about your searches is sent.
+- When you search an image link, Trace downloads that picture and searches it like a photo (it goes to the engines as described above). The site hosting it sees your IP address, like any download.
 - Text and object recognition (copy text, object dots) run on your phone with Google ML Kit; the photo is not uploaded for that.
 
 ## Crash reports

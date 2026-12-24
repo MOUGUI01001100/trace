@@ -58,7 +58,7 @@ class DeviceSmokeTest {
 
     @Test fun opensASharedPhoto() {
         // A simple colourful test picture, shared to Trace like from the gallery.
-        val f = File(ctx.cacheDir, "shared-test.jpg")
+        val f = File(File(ctx.cacheDir, "bubble").apply { mkdirs() }, "shared-test.jpg")
         val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         Canvas(b).apply {
             drawColor(Color.rgb(240, 236, 228))
@@ -67,7 +67,7 @@ class DeviceSmokeTest {
         }
         f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("image/jpeg")
-            .putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f))
+            .putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
         ActivityScenario.launch<MainActivity>(i).use { s ->
             Thread.sleep(4000)
             alive(s)

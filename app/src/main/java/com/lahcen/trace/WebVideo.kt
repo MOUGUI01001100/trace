@@ -124,7 +124,9 @@ fun WebVideoScreen(url: String, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, 
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).clickable(enabled = found) {
+                    Modifier.size(40.dp).clip(CircleShape)
+                        .semantics { contentDescription = str(if (paused) R.string.play else R.string.pause) }
+                        .clickable(enabled = found) {
                         haptics.tap()
                         web.evaluateJavascript("(function(){var v=document.getElementById('__tv');if(v){if(v.paused)v.play();else v.pause()}})()", null)
                     },
