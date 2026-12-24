@@ -31,7 +31,7 @@ These files are in Trace's private storage. Other apps can't read them, and Andr
 
 ## Websites you open
 
-Results open inside Trace. Those websites see your visit like any browser visit. Trace blocks known ad and tracking servers on them (you can turn this off per site). Cookie banners are answered for you as set in Settings → Privacy → Cookie banners: by default Trace refuses when the site offers it.
+Results open inside Trace. Those websites see your visit like any browser visit. Trace blocks known ad and tracking servers on them (you can turn this off per site). Cookie banners are handled as set in Settings → Privacy → Cookie banners. By default Trace presses the site's refuse button, and when there is none it only hides the banner: Trace never accepts cookies for you unless you choose "Accept" there yourself.
 
 ## Ads
 
