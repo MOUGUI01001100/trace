@@ -64,6 +64,9 @@ class EdgeCaseTest {
             .putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
     }
 
+    // Past the welcome screens, so the screenshots show Trace itself.
+    @org.junit.Before fun skipWelcome() { Prefs(ctx).onboarded = true; FirstUse.skipWhatsNew(ctx) }
+
     @After fun putSettingsBack() {
         sh("settings put system font_scale 1.0")
         sh("wm density reset")

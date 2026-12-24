@@ -100,6 +100,9 @@ fun TraceApp(shared: MutableState<SharedInput?>, clip: MutableState<ClipOffer?>)
     var onboarding by remember {
         val used = Store.history.isNotEmpty() || Store.favorites.isNotEmpty()
         if (used && !prefs.onboarded) prefs.onboarded = true
+        // Opened by sharing something to Trace: the person already knows what they want, so their photo or link
+        // comes first (the welcome screens would hide it). The welcome can still be seen from Settings.
+        if (!prefs.onboarded && shared.value != null) { prefs.onboarded = true; FirstUse.skipWhatsNew(ctx) }
         mutableStateOf(!prefs.onboarded)
     }
     var crash by remember { mutableStateOf(CrashReports.pending(ctx)) }
