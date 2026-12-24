@@ -2,6 +2,7 @@
 
 package com.lahcen.trace
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.layout.absoluteOffset
@@ -758,6 +759,16 @@ private fun ResultsContent(
             val rankedAll = ranked?.let { r -> !comparing && r.first.size >= minOf(merged.size, 48) } == true
             val ready = merged.isNotEmpty() && (!canRank || waitedEnough || (!reading && rankedAll))
             LaunchedEffect(ready) { if (ready && frozen == null) frozen = base.map { Merge.key(it.item.href) } }
+            // The order was fixed before the likeness check finished (it can take longer than the wait): if you
+            // haven't touched the list yet, it moves once, smoothly, to the real order (exact copies first).
+            // Once your finger is on it, nothing moves.
+            var touched by remember(query) { mutableStateOf(false) }
+            var reordered by remember(query) { mutableStateOf(false) }
+            LaunchedEffect(rankedAll, touched) {
+                if (rankedAll && !touched && !reordered && frozen != null && ranked != null) {
+                    reordered = true; frozen = base.map { Merge.key(it.item.href) }
+                }
+            }
             val list = frozen?.let { fz ->
                 val byKey = base.associateBy { Merge.key(it.item.href) }; val fzSet = fz.toHashSet()
                 fz.mapNotNull { byKey[it] } + base.filter { Merge.key(it.item.href) !in fzSet }
@@ -768,7 +779,10 @@ private fun ResultsContent(
             val label = Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }
             val title = overview?.first?.takeIf { t -> t.isNotBlank() && BORING_NAMES.none { it.equals(t, true) } }
                 ?: label?.takeIf { l -> BORING_NAMES.none { it.equals(l, ignoreCase = true) } && !l.equals("Screenshot", true) && !l.equals("Photo", true) }
-            Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+            Box(Modifier.fillMaxSize().navigationBarsPadding().pointerInput(query) {
+                // Only notes that a finger touched the list (nothing is consumed: scrolling and taps work as usual).
+                awaitPointerEventScope { while (true) { awaitPointerEvent(); touched = true } }
+            }) {
                 // Pull down at the top of "All" to search every engine again (like refreshing a feed).
                 var again by remember(query) { mutableStateOf(false) }
                 LaunchedEffect(again) { if (again) { delay(900); again = false } }

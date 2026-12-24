@@ -315,7 +315,8 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             LaunchedEffect(Unit) {
                 if (fresh) { appeared += key; delay(i * 45L); a.animateTo(1f, tween(280)) }
             }
-            Column(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
+            // animateItem: when the order changes once (likeness check done), tiles glide to their new places.
+            Column(Modifier.animateItem().graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Box {
                     Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true, corner = 16)

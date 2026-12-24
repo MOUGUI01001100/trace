@@ -411,7 +411,8 @@ internal fun SavedPageContent(
                         if (!drawing || progress < 80 || w == null || hasContent || waitPic == null) return@LaunchedEffect
                         val end = System.currentTimeMillis() + 12_000
                         while (!hasContent && System.currentTimeMillis() < end) {
-                            w.evaluateJavascript(PAGE_HAS_CONTENT_JS) { r -> if (r == "true") hasContent = true }
+                            // What the page really shows (text can be in the page but not drawn yet, as on Pinterest).
+                            if (webShowsSomething(w)) hasContent = true
                             delay(600)
                         }
                         hasContent = true
@@ -522,3 +523,18 @@ internal fun SavedPageContent(
         }
     }
 }
+
+/**
+ * Whether the website view shows anything but a blank page: a small copy of what it draws, with enough pixels
+ * that aren't white. (The page's own text can't tell: some sites have it there but keep it invisible for seconds.)
+ */
+internal fun webShowsSomething(w: WebView): Boolean = runCatching {
+    val bw = (w.width / 8).coerceAtLeast(1); val bh = (w.height / 8).coerceAtLeast(1)
+    if (w.width == 0 || w.height == 0) return false
+    val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp); c.scale(1f / 8f, 1f / 8f); c.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat())
+    w.draw(c)
+    val px = IntArray(bw * bh); bmp.getPixels(px, 0, bw, 0, 0, bw, bh); bmp.recycle()
+    val notWhite = px.count { p -> val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; r + g + b < 700 }
+    notWhite > px.size * 0.04f
+}.getOrDefault(true)
