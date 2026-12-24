@@ -63,7 +63,10 @@ class NativeItem(val href: String, val img: String, val title: String, val site:
  */
 internal fun cleanTitle(t: String): String {
     val s = t.trim()
-    if (Regex("^(HTTP/\\S+ )?[1-5]\\d\\d( [A-Za-z][A-Za-z -]{2,40})?$").matches(s)) return ""
+    val status = "moved permanently|moved temporarily|found|see other|not modified|temporary redirect|permanent redirect|bad request|" +
+        "unauthorized|forbidden|not found|gone|too many requests|internal server error|bad gateway|service unavailable|gateway time-?out"
+    if (Regex("^(HTTP/\\S+ )?[1-5]\\d\\d( ($status))?$", RegexOption.IGNORE_CASE).matches(s)) return ""
+    if (s.equals("Object moved", true)) return ""
     if (s.equals("Just a moment...", true) || s.equals("Just a moment…", true) || s.equals("Access denied", true) ||
         s.equals("Attention Required! | Cloudflare", true) || s.equals("Redirecting", true) || s.equals("Redirecting...", true)) return ""
     return s
