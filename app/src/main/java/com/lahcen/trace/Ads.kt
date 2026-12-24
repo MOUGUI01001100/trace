@@ -46,6 +46,7 @@ object Ads {
     private fun unit(key: String, test: String) = Remote.config.text(key, test)
 
     private var ready = false
+    private var consentAsked = false
     // The application context (never an Activity), so keeping it here leaks nothing.
     @android.annotation.SuppressLint("StaticFieldLeak")
     private lateinit var app: Context
@@ -97,11 +98,19 @@ object Ads {
         if (ready || robolectric || !Flags.ads) return
         app = activity.applicationContext
         runCatching {
-            val consent = UserMessagingPlatform.getConsentInformation(activity)
-            consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { _ -> if (consent.canRequestAds()) init() }
-            }, { _ -> if (consent.canRequestAds()) init() })
+            val consent = UserMessagingPlatform.getConsentInformation(app)
             if (consent.canRequestAds()) init()
+            // Asked once per app run, and the screen is only held weakly: the consent request waits on the
+            // network, and holding each screen until it answered kept closed screens (and their pictures) in
+            // memory, which ran a phone out of memory in the tests.
+            if (consentAsked) return
+            consentAsked = true
+            val ref = java.lang.ref.WeakReference(activity)
+            consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
+                val a = ref.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+                if (a != null) UserMessagingPlatform.loadAndShowConsentFormIfRequired(a) { _ -> if (consent.canRequestAds()) init() }
+                else if (consent.canRequestAds()) init()
+            }, { _ -> if (consent.canRequestAds()) init() })
         }
     }
 
