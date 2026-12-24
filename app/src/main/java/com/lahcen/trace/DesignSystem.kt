@@ -1,6 +1,10 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -24,7 +28,15 @@ object Ui {
     val Accent = Color(0xFFD97757)
     /** Small count badges (results count on the rail and similar). */
     val BadgeHeight = 15.dp
+    /** Every card (notices, tips, permission, what's new, copied image): one shape and one inner space. */
+    val CardShape = RoundedCornerShape(20.dp)
+    val CardPad = 16.dp
+    /** Cards sit one step above the page; in dark mode a clearer step, so they don't melt into it. */
+    val CardBg: Color get() = if (Palette.dark) Color(0xFF2B2A28) else Color(0xFFF1EFE9)
 }
+
+/** The one card look: full width, [Ui.CardShape], [Ui.CardBg]. Add padding after it. */
+fun Modifier.traceCard(): Modifier = this.fillMaxWidth().clip(Ui.CardShape).background(Ui.CardBg)
 
 /**
  * Text inside fixed-height bars, pills and buttons grows with the phone's text size only up to [max] (1.3×),

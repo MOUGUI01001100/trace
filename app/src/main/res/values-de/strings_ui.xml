@@ -428,4 +428,9 @@
     <string name="love_trace">Magst du Trace? 💛</string>
     <string name="watch_one_more_24h">Sieh dir noch ein Video an für weitere 24 Std. ohne Werbung.</string>
     <string name="add_24h">+24 Std.</string>
+    <string name="update_available">Update verfügbar</string>
+    <string name="no_ads_short">Ohne Werbung</string>
+    <string name="x_wants_a_check">%1$s möchte prüfen, ob du ein Mensch bist</string>
+    <string name="x_wants_a_check_body">Das passiert manchmal in geteilten oder vollen Netzen. Weiter, um zu antworten, oder nimm eine andere Suchmaschine.</string>
+    <string name="continue_check">Weiter</string>
 </resources>

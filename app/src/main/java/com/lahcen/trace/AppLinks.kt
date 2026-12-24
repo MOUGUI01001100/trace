@@ -101,6 +101,21 @@ fun isEngineResultsUrl(url: String?): Boolean {
     return listOf("google.", "bing.com", "yandex.", "ya.ru", "tineye.com").any { host.contains(it) }
 }
 
+/**
+ * An engine's front page rather than results for your photo (an upload that didn't take lands there).
+ * Its pictures are "trending" ones (rainforests, wallpapers…), so they must never be read as results.
+ */
+fun isEngineFrontPage(url: String?): Boolean {
+    val u = url?.lowercase() ?: return false
+    val host = runCatching { android.net.Uri.parse(u).host }.getOrNull() ?: return false
+    if ("bing.com" in host) return "/images" in u && listOf("detailv2", "sbisrc", "iss=sbi", "insightstoken", "q=", "imgurl").none { it in u }
+    if ("yandex." in host || "ya.ru" in host) return "/images" in u && listOf("rpt=imageview", "cbir_id", "url=", "text=").none { it in u }
+    return false
+}
+
+/** An engine page that shows results for your photo (not its front page). */
+fun isEngineResultsForPhoto(url: String?): Boolean = isEngineResultsUrl(url) && !isEngineFrontPage(url)
+
 internal const val PAUSE_MEDIA_JS = "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();m.muted=true}catch(e){}})"
 
 /** YouTube, Instagram, Facebook, TikTok… results open straight in their app (if it's installed). */

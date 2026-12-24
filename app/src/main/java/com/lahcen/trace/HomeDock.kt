@@ -239,7 +239,7 @@ internal fun ComposerReadyDock(s: HomeState, act: HomeActions) {
             if (s.busy) Text(str(R.string.getting_ready), color = c, fontSize = TextSize.Callout.barCapped(), fontWeight = FontWeight.SemiBold, maxLines = 1)
             else {
                 Icon(LineIcons.Search, null, tint = c, modifier = Modifier.size(20.dp))
-                Text(if (s.highlight != null) tx("searchPart", str(R.string.search_circled_part)) else str(R.string.search_whole_photo), color = c, fontSize = TextSize.Headline.barCapped(), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
+                Text(if (s.highlight != null) tx("searchPart", str(R.string.search_circled_part)) else str(R.string.search), color = c, fontSize = TextSize.Headline.barCapped(), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp), maxLines = 1)
             }
         }
     }

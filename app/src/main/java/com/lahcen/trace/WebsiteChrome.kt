@@ -292,7 +292,8 @@ internal fun WebsiteRail(
     Box(
         modifier.padding(end = 10.dp, bottom = bottom).size(w, h)
             .shadow(14.dp, Ui.BarShape, clip = false)
-            .clip(corner).background(webCardBg).border(1.dp, webEdge, corner),
+            // In dark mode a lighter outline, so the rail stays easy to find on dark sites.
+            .clip(corner).background(webCardBg).border(1.dp, if (Palette.dark) Color.White.copy(alpha = 0.22f) else webEdge, corner),
     ) {
         // The bar's look while it is still wide (start of the morph, and on the way back).
         if (k < 0.6f) Row(

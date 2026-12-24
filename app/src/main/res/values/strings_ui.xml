@@ -428,4 +428,9 @@
     <string name="love_trace">Love Trace? 💛</string>
     <string name="watch_one_more_24h">Watch one more video to add another 24 h without ads.</string>
     <string name="add_24h">Add 24 h</string>
+    <string name="update_available">Update available</string>
+    <string name="no_ads_short">No ads</string>
+    <string name="x_wants_a_check">%1$s wants to check you\'re a person</string>
+    <string name="x_wants_a_check_body">This happens sometimes on shared or busy networks. Continue to answer it, or use another engine.</string>
+    <string name="continue_check">Continue</string>
 </resources>

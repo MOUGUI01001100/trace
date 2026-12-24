@@ -1,5 +1,9 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,16 +68,40 @@ fun WhatsNewCard(modifier: Modifier = Modifier) {
     HelpCard(str(R.string.whats_new), lines, modifier) { FirstUse.mark(ctx, key); show = false }
 }
 
-/** The first results: what "Exact copies" means. Shown once. */
+/**
+ * The first results: what "Exact copies" means, once. A small bubble (not a big card over a third of the
+ * results): it goes by itself after a few seconds, or on a tap, shrinking away.
+ */
 @Composable
 fun FirstResultsTips(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     var show by remember { mutableStateOf(!FirstUse.seen(ctx, "resultsTips")) }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(show) {
+        if (!show) return@LaunchedEffect
+        kotlinx.coroutines.delay(600); visible = true
+        kotlinx.coroutines.delay(5500); visible = false
+        FirstUse.mark(ctx, "resultsTips"); kotlinx.coroutines.delay(400); show = false
+    }
     if (!show) return
-    UpWhile("resultsTips")
-    // (Press-and-hold already has its own tip in the list.)
-    HelpCard(null, listOf(str(R.string.tip_copies)), modifier) {
-        FirstUse.mark(ctx, "resultsTips"); show = false
+    androidx.compose.animation.AnimatedVisibility(
+        visible, modifier,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+            androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f), initialScale = 0.85f),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) +
+            androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(220), targetScale = 0.85f),
+    ) {
+        Row(
+            Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(18.dp)).background(cs.inverseSurface)
+                .clickable { visible = false; FirstUse.mark(ctx, "resultsTips") }
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(Ui.Accent))
+            Text(str(R.string.tip_copies), color = cs.inverseOnSurface, fontSize = TextSize.Footnote.barCapped(), lineHeight = 17.sp, modifier = Modifier.padding(start = 10.dp))
+        }
     }
 }
 
@@ -88,15 +116,17 @@ private fun UpWhile(key: String) {
 private fun HelpCard(title: String?, lines: List<String>, modifier: Modifier, onDone: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    val shape = RoundedCornerShape(24.dp)
+    // In the page (What's new): the one card style. Floating over results: its own shadowed card.
+    val inline = title != null
+    val shape = if (inline) Ui.CardShape else RoundedCornerShape(24.dp)
     Column(
         modifier.fillMaxWidth()
-            .shadow(if (title == null) 16.dp else 0.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
-            .clip(shape).background(Cards.solid).border(1.dp, Cards.edge, shape)
+            .shadow(if (!inline) 16.dp else 0.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
+            .clip(shape).background(if (inline) Ui.CardBg else Cards.solid).then(if (inline) Modifier else Modifier.border(1.dp, Cards.edge, shape))
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp),
     ) {
-        if (title != null) Text(title, color = cs.onSurface, fontSize = TextSize.Headline, fontWeight = FontWeight.SemiBold,
+        if (title != null) Text(title, color = cs.onSurface, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
         lines.forEach { l ->
             Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {

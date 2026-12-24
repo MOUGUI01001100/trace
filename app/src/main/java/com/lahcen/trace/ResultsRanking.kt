@@ -174,7 +174,11 @@ internal suspend fun rankAll(
  * The picture behind an image link, for comparing results with it: at most 10 MB, scaled to 1280 px, and any
  * see-through parts (logos, PNGs) put on white, as engines and sites show them. Null if it can't be fetched.
  */
-internal suspend fun fetchLinkPhoto(url: String, userAgent: String): Query.Photo? = withContext(Dispatchers.IO) {
+internal suspend fun fetchLinkPhoto(url: String, userAgent: String): Query.Photo? =
+    // Some picture hosts refuse a browser's name but accept an app that says who it is (Wikimedia asks for that).
+    fetchLinkPhotoAs(url, userAgent) ?: fetchLinkPhotoAs(url, "Trace/1.0 (Android; https://github.com/MOUGUI01001100/trace)")
+
+private suspend fun fetchLinkPhotoAs(url: String, userAgent: String): Query.Photo? = withContext(Dispatchers.IO) {
     Diagnostics.guard("fetching the linked picture") {
         val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 8000; readTimeout = 12000; instanceFollowRedirects = true

@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.layout.boundsInWindow
 
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -145,9 +146,7 @@ fun HomeNotices(s: HomeState, act: HomeActions, modifier: Modifier = Modifier, s
     val showUpdate = updateUrl != null && rc.latestBuild > installed
     if (!showUpdate && !showBanner && (s.clip == null || !showClip)) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (showUpdate && updateUrl != null) {
-            NoticeCard(str(R.string.a_new_version_of_trace_is), str(R.string.update)) { haptics.tap(); openInBrowser(ctx, updateUrl) }
-        }
+        if (showUpdate && updateUrl != null) UpdatePill { haptics.tap(); openInBrowser(ctx, updateUrl) }
         if (showBanner && banner != null) {
             NoticeCard(banner.text, if (banner.url != null) str(R.string.open) else null, onDismiss = { dismissed = banner.id; prefs.dismissedBanner = banner.id }) {
                 banner.url?.let { openInBrowser(ctx, it) }
@@ -189,3 +188,18 @@ fun LinkDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
 
 /** The photo's place on the photo screen (window coordinates), for its flight into the results' top bar. */
 object PhotoFlight { @Volatile var from: androidx.compose.ui.geometry.Rect? = null }
+
+/** A new version: a small pill (orange dot, "Update available", arrow), calmer than a full card mid-page. */
+@Composable
+fun UpdatePill(onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.springPress(0.96f).height(36.dp).clip(CircleShape).background(Ui.CardBg)
+            .clickable(onClickLabel = str(R.string.update), onClick = onClick).padding(start = 12.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(Ui.Accent))
+        Text(str(R.string.update_available), color = cs.onSurface, fontSize = TextSize.Footnote.barCapped(), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Icon(LineIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(14.dp))
+    }
+}

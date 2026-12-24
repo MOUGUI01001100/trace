@@ -200,3 +200,19 @@ internal fun SaveToFavoritesDialog(onDismiss: () -> Unit, onSave: (String) -> Un
         }
     }
 }
+
+/** An engine wants a robot check: said plainly, with Continue (shows the check) or Other engine. */
+@Composable
+internal fun EngineCheckCard(engine: String, several: Boolean, onContinue: () -> Unit, onOther: () -> Unit) {
+    val haptics = rememberHaptics()
+    Column(
+        Modifier.fillMaxSize().background(Bg).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        EmptyState(str(R.string.x_wants_a_check, engine), str(R.string.x_wants_a_check_body), LineIcons.Shield, fill = false)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (several) ClaudeButton(str(R.string.other_engine), { haptics.tap(); onOther() }, Modifier.weight(1f), true, null, false)
+            ClaudeButton(str(R.string.continue_check), { haptics.tap(); onContinue() }, Modifier.weight(1f), true, null, true)
+        }
+    }
+}

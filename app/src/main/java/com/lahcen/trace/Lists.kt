@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloat
 
 import androidx.compose.foundation.shape.CircleShape
@@ -541,7 +542,8 @@ fun Doodle(icon: ImageVector, modifier: Modifier = Modifier) {
     val t by wiggle.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
         androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         androidx.compose.animation.core.RepeatMode.Reverse), label = "t")
-    Box(modifier.size(132.dp, 112.dp), contentAlignment = Alignment.Center) {
+    // The whole doodle floats gently up and down while the card rocks.
+    Box(modifier.size(132.dp, 112.dp).graphicsLayer { translationY = -4.dp.toPx() * t }, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
             val w = size.width; val h = size.height; val sw = 1.6.dp.toPx()
             val line = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)

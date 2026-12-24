@@ -428,4 +428,9 @@
     <string name="love_trace">Trace\'i sevdin mi? 💛</string>
     <string name="watch_one_more_24h">24 saat daha reklamsız için bir video daha izle.</string>
     <string name="add_24h">+24 sa</string>
+    <string name="update_available">Güncelleme var</string>
+    <string name="no_ads_short">Reklamsız</string>
+    <string name="x_wants_a_check">%1$s insan olduğunuzu doğrulamak istiyor</string>
+    <string name="x_wants_a_check_body">Bu bazen paylaşılan veya yoğun ağlarda olur. Yanıtlamak için devam edin ya da başka bir motor kullanın.</string>
+    <string name="continue_check">Devam</string>
 </resources>
