@@ -74,7 +74,9 @@ class EdgeCaseTest {
         sh("svc wifi enable"); sh("svc data enable")
         sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 0")
         runCatching { ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList() }
-        Thread.sleep(800)
+        // Let the phone finish turning back and changing size/text (slow on the emulators), so the next test's
+        // Trace isn't recreated by Android in the middle of it.
+        Thread.sleep(3000)
     }
 
     @Test fun hugeText() {
@@ -149,6 +151,7 @@ class EdgeCaseTest {
     @Test fun manyQuickTaps() {
         // Impatient fingers: start, leave and come back many times quickly. Must never crash.
         ActivityScenario.launch(MainActivity::class.java).use { s ->
+            Thread.sleep(2000)
             repeat(6) {
                 s.moveToState(Lifecycle.State.CREATED); Thread.sleep(150)
                 s.moveToState(Lifecycle.State.RESUMED); Thread.sleep(150)
