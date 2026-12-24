@@ -349,10 +349,10 @@ internal fun ScreenshotAccessCard() {
     }
     remember { Tips.init(ctx); 0 }
     if (hasFull || Tips.seen(if (hasPartial) "shotPartial" else "shotAccess")) return
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ClaudeRow).padding(16.dp)) {
+    Column(Modifier.padding(top = 4.dp, bottom = 4.dp).traceCard().padding(Ui.CardPad)) {
         Text(
             if (hasPartial) str(R.string.new_screenshots_can_t_show_here) else str(R.string.open_screenshots_by_themselves),
-            color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Callout, fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Callout, fontWeight = FontWeight.SemiBold,
         )
         Text(
             if (hasPartial) str(R.string.trace_can_only_see_the_photos)

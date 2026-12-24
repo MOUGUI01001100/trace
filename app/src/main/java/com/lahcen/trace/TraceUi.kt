@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitFirstDown
 
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -416,15 +417,21 @@ fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
     androidx.compose.animation.AnimatedVisibility(
         // One card at a time: tips wait while a "What's new" or first-use card is up.
         !Tips.seen(key) && FirstUse.cardUp == null, modifier,
-        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+        // In: fades and grows. Out ("Got it" / ✕): shrinks towards the bottom, where the feature it's about lives.
+        enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(spring(dampingRatio = 0.9f, stiffness = 500f)),
+        exit = androidx.compose.animation.fadeOut(tween(160)) +
+            androidx.compose.animation.scaleOut(tween(220), targetScale = 0.85f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)) +
+            androidx.compose.animation.shrinkVertically(tween(240, delayMillis = 60)),
     ) {
+        // Trace's warm card with a small orange dot (the blue info card looked borrowed from another app).
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ClaudeBlue.copy(alpha = 0.14f)).padding(start = 14.dp, end = 4.dp),
+            Modifier.traceCard().padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(LineIcons.Info, null, tint = ClaudeBlue, modifier = Modifier.size(18.dp))
-            Text(text, color = cs.onSurface, fontSize = TextSize.Subhead, modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Ui.Accent))
+            // Capped like bar text: at the biggest text size a tip used to cover half the screen.
+            Text(text, color = cs.onSurface, fontSize = TextSize.Subhead.barCapped(1.25f), lineHeight = TextSize.Subhead.barCapped(1.25f) * 1.35f,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 11.dp))
             Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_tip)) { Tips.done(key) }, contentAlignment = Alignment.Center) {
                 Icon(LineIcons.Close, str(R.string.close_tip), tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }

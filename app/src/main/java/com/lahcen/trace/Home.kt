@@ -440,9 +440,7 @@ private fun smoothPath(points: List<Offset>): Path = Path().apply {
 fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, onAction: () -> Unit) {
     Row(
         Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Accent.copy(alpha = 0.12f))
+            .traceCard()
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -456,10 +454,7 @@ fun NoticeCard(text: String, action: String?, onDismiss: (() -> Unit)? = null, o
 fun ClipBanner(clip: ClipOffer?, onSearch: () -> Unit, onDismiss: () -> Unit) {
     Row(
         Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Card)
-            .border(1.dp, Accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .traceCard()
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

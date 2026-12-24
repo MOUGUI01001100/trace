@@ -435,4 +435,6 @@
     <string name="love_trace">Vous aimez Trace ? 💛</string>
     <string name="watch_one_more_24h">Regardez une vidéo de plus pour 24 h de plus sans pub.</string>
     <string name="add_24h">+24 h</string>
+    <string name="update_available">Mise à jour dispo</string>
+    <string name="no_ads_short">Sans pub</string>
 </resources>

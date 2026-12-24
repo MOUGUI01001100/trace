@@ -87,7 +87,9 @@ fun NoAdsButton() {
     val left = if (until > now) Ads.hoursOf(until - now) else 0
     val active = left > 0
     val cs = MaterialTheme.colorScheme
-    val width by animateDpAsState(if (active) 74.dp else 40.dp, spring(dampingRatio = 0.75f, stiffness = 420f), label = "noAdsW")
+    // While it's new, the button says what it is ("No ads"), so the icon alone isn't a riddle; then just the icon.
+    val labelled = !seen && !active
+    val width by animateDpAsState(if (active) 74.dp else if (labelled) 98.dp else 40.dp, spring(dampingRatio = 0.75f, stiffness = 420f), label = "noAdsW")
     val bg by animateColorAsState(if (active) Coral.copy(alpha = 0.16f) else ClaudeFill, tween(260), label = "noAdsBg")
     val ink = if (active) (if (Palette.dark) Color(0xFFF0A88E) else CoralDeep) else cs.onSurface
     Box(
@@ -102,9 +104,10 @@ fun NoAdsButton() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(LineIcons.NoAds, str(R.string.no_ads_24h), tint = ink, modifier = Modifier.size(20.dp))
             if (active) Text(str(R.string.hours_short, left), color = ink, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            else if (labelled) Text(str(R.string.no_ads_short), color = ink, fontSize = TextSize.Footnote.barCapped(), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
         if (!seen && !active) Box(
-            Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 8.dp).size(9.dp).clip(CircleShape)
+            Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 6.dp).size(9.dp).clip(CircleShape)
                 .background(ClaudeFill).padding(1.5.dp).clip(CircleShape).background(Coral),
         )
     }

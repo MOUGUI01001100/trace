@@ -319,10 +319,8 @@ internal fun ComposerViewfinder(act: HomeActions) {
 internal fun ComposerStart(s: HomeState, act: HomeActions) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        ScreenshotAccessCard()
-        // After an update with new features: what's new, once (in the page, so it scrolls with it at large text).
-        WhatsNewCard(Modifier.padding(top = 12.dp))
+    // animateContentSize: a card appearing or leaving moves the rest smoothly instead of making it jump.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).animateContentSize(spring(dampingRatio = 0.9f, stiffness = 420f)).padding(horizontal = 16.dp)) {
         if (Store.incognito) {
             // Like Claude's incognito chat: the ghost, "Incognito" and what it means, centred.
             Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -335,7 +333,19 @@ internal fun ComposerStart(s: HomeState, act: HomeActions) {
             fontSize = TextSize.Display, lineHeight = 42.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp).semantics { heading() },
         )
         Spacer(Modifier.height(18.dp))
-        HomeNotices(s, act, showClip = false)
+        // The greeting first, then at most ONE card under it (what's new › update › copied image › photo access),
+        // each sliding in and out, so a new person doesn't meet five things at once.
+        val ctxN = LocalContext.current
+        val rcN = Remote.config
+        val updateUp = rcN.updateUrl != null && rcN.latestBuild > remember { installedBuild(ctxN) }
+        WhatsNewCard(Modifier.padding(bottom = 12.dp))
+        HomeNotices(s, act, showClip = false, modifier = Modifier.padding(bottom = 6.dp))
+        // Photo access is asked for after the first search (when it means something), not before anything.
+        androidx.compose.animation.AnimatedVisibility(
+            Store.history.isNotEmpty() && s.clip == null && !updateUp && FirstUse.cardUp == null,
+            enter = androidx.compose.animation.fadeIn(tween(240)) + androidx.compose.animation.expandVertically(spring(dampingRatio = 0.9f, stiffness = 420f)),
+            exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.shrinkVertically(tween(220)),
+        ) { Column { ScreenshotAccessCard() } }
         // Your latest photos: one tap searches (no picker, no Done, no edit screen).
         // Home stays short: the greeting, one smart spot (a screenshot you just took or an image you copied) and Recent.
         // Your latest photos and every other way in are under Choose a photo.
@@ -426,10 +436,15 @@ internal fun ComposerStage(s: HomeState, act: HomeActions) {
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)) {
         HomeNotices(s, act, showClip = false)
+        // Landscape: the photo on the left, the tools on the right (instead of the photo filling the height and
+        // pushing the tools off screen).
+        val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+        if (land) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1.4f)) {
         // The frame is the photo's own shape (no dark side bars), centred.
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box {
-            PhotoPanel(s, act, shape = RoundedCornerShape(20.dp), minHeight = 360.dp, background = cs.surfaceContainer, fitPhoto = true)
+            PhotoPanel(s, act, shape = RoundedCornerShape(20.dp), minHeight = if (land) 240.dp else 360.dp, background = cs.surfaceContainer, fitPhoto = true)
             // Soft shadows at the top and bottom of the photo, so the ✕ and the hint stay readable on bright pictures.
             if (s.photo != null) {
                 Box(
@@ -445,8 +460,59 @@ internal fun ComposerStage(s: HomeState, act: HomeActions) {
                 )
             }
             // The photo panel has its own ✕ (top right), so no second one here.
-            if (s.photo != null && !s.busy) Row(
-                Modifier.align(Alignment.BottomStart).padding(12.dp).height(32.dp).clip(CircleShape)
+            // The hint shows for a few seconds, then fades so it doesn't sit on the photo (the circled-part chip stays).
+            var hint by remember(s.photo) { mutableStateOf(true) }
+            LaunchedEffect(s.photo) { kotlinx.coroutines.delay(4500); hint = false }
+            val hintA by androidx.compose.animation.core.animateFloatAsState(if (hint || s.highlight != null) 1f else 0f, tween(400), label = "hint")
+            if (s.photo != null && !s.busy && hintA > 0.01f) Row(
+                Modifier.align(Alignment.BottomStart).padding(12.dp).graphicsLayer { alpha = hintA }.height(32.dp).clip(CircleShape)
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (s.highlight != null) tx("circledChip", str(R.string.circled_part_tap_it_to_undo))
+                    else tx("circleHint", str(R.string.draw_around_anything_to_search_just)),
+                    color = androidx.compose.ui.graphics.Color.White, fontSize = TextSize.Footnote,
+                )
+            }
+        }
+        }
+            }
+            Column(Modifier.weight(1f)) {
+        if (s.photo != null && !s.busy) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ComposerTool(LineIcons.Photo, str(R.string.crop), Modifier.fillMaxWidth()) { haptics.tap(); act.crop() }
+            ComposerTool(TraceIcons.Text, str(R.string.copy_text), Modifier.fillMaxWidth()) { haptics.tap(); act.ocr() }
+            // Selected (white) while the whole photo is what will be searched; tap it to drop a circled part.
+            ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.fillMaxWidth(), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
+        }
+
+            }
+        } else {
+        // The frame is the photo's own shape (no dark side bars), centred.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box {
+            PhotoPanel(s, act, shape = RoundedCornerShape(20.dp), minHeight = if (land) 240.dp else 360.dp, background = cs.surfaceContainer, fitPhoto = true)
+            // Soft shadows at the top and bottom of the photo, so the ✕ and the hint stay readable on bright pictures.
+            if (s.photo != null) {
+                Box(
+                    Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)).drawBehind {
+                        val h = size.height
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.38f), (72.dp.toPx() / h).coerceAtMost(0.4f) to androidx.compose.ui.graphics.Color.Transparent,
+                        ))
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            (1f - (80.dp.toPx() / h).coerceAtMost(0.4f)) to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f),
+                        ))
+                    },
+                )
+            }
+            // The photo panel has its own ✕ (top right), so no second one here.
+            // The hint shows for a few seconds, then fades so it doesn't sit on the photo (the circled-part chip stays).
+            var hint by remember(s.photo) { mutableStateOf(true) }
+            LaunchedEffect(s.photo) { kotlinx.coroutines.delay(4500); hint = false }
+            val hintA by androidx.compose.animation.core.animateFloatAsState(if (hint || s.highlight != null) 1f else 0f, tween(400), label = "hint")
+            if (s.photo != null && !s.busy && hintA > 0.01f) Row(
+                Modifier.align(Alignment.BottomStart).padding(12.dp).graphicsLayer { alpha = hintA }.height(32.dp).clip(CircleShape)
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -465,6 +531,7 @@ internal fun ComposerStage(s: HomeState, act: HomeActions) {
             ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
         }
 
+        }
         // The no-ads offer (after a full-screen ad): in the free space under the tools, covering nothing.
         if (s.photo != null && !s.busy) {
             androidx.compose.runtime.DisposableEffect(Unit) { RewardSlot.inline = true; onDispose { RewardSlot.inline = false } }

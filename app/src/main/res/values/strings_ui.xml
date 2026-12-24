@@ -428,4 +428,6 @@
     <string name="love_trace">Love Trace? 💛</string>
     <string name="watch_one_more_24h">Watch one more video to add another 24 h without ads.</string>
     <string name="add_24h">Add 24 h</string>
+    <string name="update_available">Update available</string>
+    <string name="no_ads_short">No ads</string>
 </resources>

@@ -428,4 +428,6 @@
     <string name="love_trace">Trace\'i sevdin mi? 💛</string>
     <string name="watch_one_more_24h">24 saat daha reklamsız için bir video daha izle.</string>
     <string name="add_24h">+24 sa</string>
+    <string name="update_available">Güncelleme var</string>
+    <string name="no_ads_short">Reklamsız</string>
 </resources>
