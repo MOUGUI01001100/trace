@@ -93,8 +93,17 @@ class MainPathTest {
             assertTrue("Trace closed during the search", s.state.isAtLeast(Lifecycle.State.STARTED))
             if (tiles.isEmpty()) { log("PROBLEMS " + ctx.getSharedPreferences("diagnostics", android.content.Context.MODE_PRIVATE).getString("problems", "[]")); log("RESULT no results for the test phone (engines may block it); stopping here"); return }
 
+            // (Investigation) What each engine's own tab shows, to see why one gave no results.
+            for (name in listOf(ctx.getString(R.string.engine_lens_short), "Bing", "Yandex")) {
+                val tab = nodes().firstOrNull { it.text?.toString() == name }
+                var n = tab; while (n != null && !n.isClickable) n = n.parent
+                if (n != null) { n.performAction(AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(5000); shot("e2e-tab-$name") }
+            }
+            nodes().firstOrNull { it.text?.toString() == ctx.getString(R.string.all_engines) }?.let { var n: AccessibilityNodeInfo? = it; while (n != null && !n.isClickable) n = n.parent; n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+            Thread.sleep(3000)
+
             // 2. Tap a result: its website opens.
-            val tile = tiles.first()
+            val tile = resultTiles().firstOrNull() ?: tiles.first()
             val label = tile.actionList.first { it.id == AccessibilityNodeInfo.ACTION_CLICK }.label
             log("TAP $label")
             tile.performAction(AccessibilityNodeInfo.ACTION_CLICK)

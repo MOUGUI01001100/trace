@@ -108,10 +108,15 @@ object Ads {
     private fun init() {
         if (ready) return
         ready = true
-        runCatching {
-            MobileAds.initialize(app) {}
-            fillNatives(); loadInterstitial()
-        }
+        // Google's own advice: start the ads SDK off the main thread (it took up to 0.3 s of the app's start).
+        // Ads are only loaded a moment later, so the first screen gets drawn first.
+        Thread {
+            runCatching {
+                MobileAds.initialize(app) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { fillNatives(); loadInterstitial() } }, 1500)
+                }
+            }
+        }.start()
     }
 
     /** Incognito asks for non-personalised ads only. */

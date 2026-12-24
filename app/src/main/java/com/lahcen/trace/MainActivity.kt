@@ -109,7 +109,8 @@ class MainActivity : ComponentActivity() {
         Remote.load(this); step("remote")
         // After the saved config is loaded (before, features.webDebug always read as its default, off), and again
         // after each fetch below, so turning the switch on over the air works without restarting twice.
-        runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this)) }
+        // Only when it's on: calling it at all loads the whole WebView engine on the main thread (~0.1 s at start).
+        if (Flags.webDebug && isDebugBuild(this)) runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(true) }
         Prefs(this).applyNewDefaults()
         Store.incognito = Prefs(this).incognito
         HapticsPref.on = Prefs(this).haptics
@@ -213,7 +214,7 @@ class MainActivity : ComponentActivity() {
         if (locked.value) window.decorView.post { unlock() }
         lifecycleScope.launch {
             Remote.refresh(this@MainActivity)
-            runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(Flags.webDebug && isDebugBuild(this@MainActivity)) }
+            if (Flags.webDebug && isDebugBuild(this@MainActivity)) runCatching { android.webkit.WebView.setWebContentsDebuggingEnabled(true) }
             // The public ad lists: loaded from the phone, refreshed in the background about once a week.
             launch { runCatching { FilterLists.start(applicationContext) } }
             // Get the engines ready on the first idle moment, so the first search starts faster.
