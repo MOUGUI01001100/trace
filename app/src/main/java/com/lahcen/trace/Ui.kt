@@ -112,7 +112,8 @@ fun Shimmer(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.d
         label = "shimmerX",
     )
     val base = CardSolid
-    val shine = if (Palette.dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f)
+    // A clear light band sweeping across (it was so faint the bars looked frozen).
+    val shine = if (Palette.dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.75f)
     Box(
         modifier
             .clip(shape)

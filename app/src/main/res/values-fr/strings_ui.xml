@@ -437,4 +437,7 @@
     <string name="add_24h">+24 h</string>
     <string name="update_available">Mise à jour dispo</string>
     <string name="no_ads_short">Sans pub</string>
+    <string name="x_wants_a_check">%1$s veut vérifier que vous êtes une personne</string>
+    <string name="x_wants_a_check_body">Cela arrive parfois sur les réseaux partagés ou chargés. Continuez pour répondre, ou utilisez un autre moteur.</string>
+    <string name="continue_check">Continuer</string>
 </resources>

@@ -581,7 +581,8 @@ private fun ResultsContent(
     @Composable fun FloatingEngineSwitch() {
         val lead = if (mergedOn) 1 else 0
         val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) str(R.string.engine_lens_short) else it.title }
-        EngineSwitch(labels, if (showAll) 0 else pager.currentPage + lead) { i ->
+        val counts = (if (mergedOn) listOf<Int?>(null) else emptyList()) + engines.map { native[it]?.size }
+        EngineSwitch(labels, if (showAll) 0 else pager.currentPage + lead, counts) { i ->
             if (i < lead) showAll = true
             else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
         }
@@ -630,6 +631,14 @@ private fun ResultsContent(
                 sameness = if (findingOriginal) sameness else null,
             )
         }
+        // An engine asking "are you a robot?": Trace says so in its own words first; Continue shows the check.
+        val check = views[e]?.let { pageChecks[it] } == true
+        var checkSeen by remember(e, query) { mutableStateOf(false) }
+        if (check && !checkSeen) EngineCheckCard(
+            e.title, engines.size > 1,
+            onContinue = { checkSeen = true; fullPage[e] = true },
+            onOther = { uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) } },
+        )
         // An engine that failed shows Trace's own card (over its plain error page) with Try again.
         val err = views[e]?.let { pageErrors[it] }
         if (err != null) EngineErrorCard(
@@ -716,13 +725,14 @@ private fun ResultsContent(
                 // Save lives in ⋯ now: the bar keeps only your photo, new search and ⋯ (simpler for new users).
                 // New search without going home: latest photos, Camera, All photos.
                 if (onNew != null) Box(
-                    Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
+                    // Grey like ⋯ (it was the heaviest thing on screen, heavier than the results).
+                    Modifier.springPress(0.9f).size(50.dp).clip(CircleShape).background(btnBg)
                         .clickable(onClickLabel = str(R.string.new_search)) { haptics.tap(); onNew() },
                     contentAlignment = Alignment.Center,
-                ) { Icon(LineIcons.Plus, str(R.string.new_search), tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(22.dp)) }
+                ) { Icon(LineIcons.Plus, str(R.string.new_search), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
                 Box(Modifier.padding(start = 6.dp)) {
                     Box(
-                        Modifier.size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.more_options)) { haptics.tap(); menu = true },
+                        Modifier.springPress(0.9f).size(50.dp).clip(CircleShape).background(btnBg).clickable(onClickLabel = str(R.string.more_options)) { haptics.tap(); menu = true },
                         contentAlignment = Alignment.Center,
                     ) { Icon(LineIcons.MoreH, str(R.string.more_options), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
                     AppMenu(menu, { menu = false }, menuEntries())
@@ -744,7 +754,12 @@ private fun ResultsContent(
             modifier = Modifier.fillMaxSize().then(if (docked) Modifier else Modifier.navigationBarsPadding()),
         ) { page ->
             val e = engines[page]
-            EnginePage(e, Modifier.fillMaxSize())
+            // Switching engines: the page fades and settles in slightly, instead of a full hard slide.
+            EnginePage(e, Modifier.fillMaxSize().graphicsLayer {
+                val off = kotlin.math.abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                alpha = 1f - 0.7f * off
+                val k = 1f - 0.04f * off; scaleX = k; scaleY = k
+            })
         }
         if (showAll) {
             val ua = remember { browserUserAgent(ctx) }
@@ -820,7 +835,7 @@ private fun ResultsContent(
     ) { FloatingEngineSwitch() }
     // First results ever: three short tips (exact copies, your photo at the edge, press and hold), once.
     if (ranked?.first?.isNotEmpty() == true && openItem == null) FirstResultsTips(
-        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 86.dp),
+        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 90.dp),
     )
     // A new photo search: the photo shrinks from the middle of the screen into its thumbnail in the top pill.
     val fresh = remember(query) { query is Query.Photo && cached.views.isEmpty() }

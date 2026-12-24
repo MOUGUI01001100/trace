@@ -8,6 +8,12 @@ Five rules to decide by, so changes stop going back and forth. When a new idea b
 4. **Nothing on the result page that the site didn't put there, except the rail.** Trace adds only the rail (back to results, your photo). Walls, veils and banners are removed; Trace never adds its own banners over a site.
 5. **Motion explains, it doesn't decorate.** Things grow out of where they came from and shrink back into it (result → website, photo → thumbnail). Springs without wobble on big surfaces. Android's "Remove animations" turns all of it off.
 
+## Cards and text sizes
+
+- **One card style:** `Modifier.traceCard()` (20 dp corners, `Ui.CardBg`, 16 dp inside). Notices, tips, photo access, what's new and the copied image all use it.
+- **Three text sizes in cards:** title = Callout 16 semibold, body = Subhead 14, small = Footnote 13. Text in bars, pills and tips is capped at 1.3× (`barCapped`).
+- **One card at a time on home,** under the greeting.
+
 ## Decisions already made (don't reopen without a new reason)
 
 - "All photos", not "Gallery".

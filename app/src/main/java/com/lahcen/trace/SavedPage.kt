@@ -424,10 +424,22 @@ internal fun SavedPageContent(
                         Modifier.fillMaxSize().graphicsLayer { alpha = waitA }.background(Color.White).padding(40.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        androidx.compose.foundation.Image(
-                            waitPic, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),
-                        )
+                        Box {
+                            androidx.compose.foundation.Image(
+                                waitPic, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),
+                            )
+                            // A soft light sweeping across: it's loading, not frozen.
+                            val sweep = androidx.compose.animation.core.rememberInfiniteTransition(label = "waitSweep")
+                            val sx by sweep.animateFloat(-0.6f, 1.6f, androidx.compose.animation.core.infiniteRepeatable(tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "sx")
+                            Box(Modifier.matchParentSize().clip(RoundedCornerShape(18.dp)).drawBehind {
+                                drawRect(androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.35f), Color.Transparent),
+                                    start = androidx.compose.ui.geometry.Offset(size.width * sx, 0f),
+                                    end = androidx.compose.ui.geometry.Offset(size.width * sx + size.width * 0.5f, size.height),
+                                ))
+                            })
+                        }
                     }
                     // Like Chrome: no cover while loading. The current page stays until the next one draws, and the
                     // thin line under the bar shows progress.

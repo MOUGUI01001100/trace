@@ -458,4 +458,7 @@
     <string name="add_24h">أضف 24 س</string>
     <string name="update_available">يتوفر تحديث</string>
     <string name="no_ads_short">بلا إعلانات</string>
+    <string name="x_wants_a_check">‏%1$s يريد التحقق من أنك إنسان</string>
+    <string name="x_wants_a_check_body">يحدث هذا أحياناً على الشبكات المشتركة أو المزدحمة. تابع للإجابة، أو استخدم محركاً آخر.</string>
+    <string name="continue_check">متابعة</string>
 </resources>

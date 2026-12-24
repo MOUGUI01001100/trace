@@ -463,7 +463,7 @@ fun MergedResultsView(
                 )
             }
             if (!overview.isNullOrBlank()) {
-                // Three lines, so results start high; the link opens the rest in place.
+                // Two lines, so results start high; the link opens the rest in place.
                 var full by remember(overview) { mutableStateOf(false) }
                 var longer by remember(overview) { mutableStateOf(false) }
                 Column {
@@ -471,7 +471,7 @@ fun MergedResultsView(
                     androidx.compose.foundation.text.selection.SelectionContainer {
                         Text(
                             overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp,
-                            maxLines = if (full) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                            maxLines = if (full) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!full) longer = it.hasVisualOverflow },
                         )
                     }
@@ -495,13 +495,18 @@ fun MergedResultsView(
                     if (i == 0 || n > 0 || (i == 1 && shownN > 0)) AppChip(selected = filter == i, onClick = { haptics.tick(); filter = i }, label = if (i == 0 || shownN == 0) label else "$label  $shownN")
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // The count line only while it says something useful (reading, comparing, close matches, cheapest first):
+            // once the results are in, the tiles speak for themselves and start higher.
+            // The count climbs to each new total (2 → 14 → 59) instead of jumping.
+            val countShown by androidx.compose.animation.core.animateIntAsState(shown.size, androidx.compose.animation.core.tween(600), label = "count")
+            val countUseful = ordering || (shown.isEmpty() && stillReading) || limited || comparing || (filter == 2 && shown.size > 1) || (filter == 0 && hasMore)
+            if (countUseful) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
                         ordering -> str(R.string.comparing_with_your_photo)
                         shown.isEmpty() && stillReading -> str(R.string.reading_all_engines)
                         limited -> str(R.string.x_close_matches, shown.size)
-                        else -> plural(R.plurals.merged_results, shown.size) + if (filter == 2 && shown.size > 1) " · " + str(R.string.cheapest_first) else ""
+                        else -> plural(R.plurals.merged_results, countShown) + if (filter == 2 && shown.size > 1) " · " + str(R.string.cheapest_first) else ""
                     } + if (comparing && shown.isNotEmpty() && !ordering) " · " + str(R.string.comparing_with_your_photo) else "",
                     color = cs.onSurface, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(vertical = 6.dp),
                 )

@@ -115,6 +115,15 @@ internal fun friendly(e: Engine, msg: String): String = when {
 /** Engines whose page failed, with the friendly reason; the results screen shows its own card for them. */
 internal val pageErrors = androidx.compose.runtime.mutableStateMapOf<WebView, String>()
 
+/** Engine pages that show a robot check ("I'm not a robot") instead of results. */
+internal val pageChecks = androidx.compose.runtime.mutableStateMapOf<WebView, Boolean>()
+
+/** Whether an engine's address is its robot check (Google's /sorry/, Yandex's showcaptcha, Bing's captcha pages). */
+internal fun isRobotCheck(url: String?): Boolean {
+    val u = url?.lowercase() ?: return false
+    return "/sorry/" in u || "showcaptcha" in u || "captcha" in u && ("bing.com" in u || "yandex" in u)
+}
+
 /** A cheap fingerprint of a page (pictures and size), to skip reading it again when nothing changed. */
 internal const val PAGE_SIG_JS = "(function(){var b=document.body;return document.images.length+':'+(b?b.childElementCount+':'+b.scrollHeight:0)})()"
 
@@ -366,6 +375,7 @@ internal fun makeWebView(ctx: Context, events: PageEvents): WebView = WebView(we
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
+            if (isRobotCheck(url)) pageChecks[view] = true else pageChecks.remove(view)
             if (url != null && url.contains(Engine.ERROR_PATH)) { events.onReady(); return }
             finished = true
             // Lens's first results (only the part it picked) while the whole-photo results are on their way: don't read them.

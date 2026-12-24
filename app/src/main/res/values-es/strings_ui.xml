@@ -430,4 +430,7 @@
     <string name="add_24h">+24 h</string>
     <string name="update_available">Actualización</string>
     <string name="no_ads_short">Sin anuncios</string>
+    <string name="x_wants_a_check">%1$s quiere comprobar que eres una persona</string>
+    <string name="x_wants_a_check_body">Pasa a veces en redes compartidas o saturadas. Continúa para responder o usa otro buscador.</string>
+    <string name="continue_check">Continuar</string>
 </resources>
