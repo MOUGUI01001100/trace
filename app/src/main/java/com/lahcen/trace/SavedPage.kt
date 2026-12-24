@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.animateColorAsState
 
 import androidx.compose.ui.graphics.luminance
@@ -424,10 +425,12 @@ internal fun SavedPageContent(
                         Modifier.fillMaxSize().graphicsLayer { alpha = waitA }.background(Color.White).padding(40.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box {
+                        // Its own shape, as large as the space allows (it was drawn at its small thumbnail size).
+                        val ratio = (waitPic.width.toFloat() / waitPic.height.coerceAtLeast(1)).coerceIn(0.4f, 2.5f)
+                        Box(Modifier.fillMaxWidth().aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f)) {
                             androidx.compose.foundation.Image(
-                                waitPic, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)),
+                                waitPic, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)),
                             )
                             // A soft light sweeping across: it's loading, not frozen.
                             val sweep = androidx.compose.animation.core.rememberInfiniteTransition(label = "waitSweep")
