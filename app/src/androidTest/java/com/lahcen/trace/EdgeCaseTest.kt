@@ -150,14 +150,21 @@ class EdgeCaseTest {
 
     @Test fun manyQuickTaps() {
         // Impatient fingers: start, leave and come back many times quickly. Must never crash.
+        // If Android itself recreates the screen meanwhile (it does after a language or theme change from the
+        // test before), the test framework loses track of it: that's not a Trace crash, so Trace is opened
+        // again and must still be running.
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             Thread.sleep(2000)
-            repeat(6) {
-                s.moveToState(Lifecycle.State.CREATED); Thread.sleep(150)
-                s.moveToState(Lifecycle.State.RESUMED); Thread.sleep(150)
-            }
-            s.recreate(); Thread.sleep(1500)
-            alive(s)
+            val lost = runCatching {
+                repeat(6) {
+                    s.moveToState(Lifecycle.State.CREATED); Thread.sleep(150)
+                    s.moveToState(Lifecycle.State.RESUMED); Thread.sleep(150)
+                }
+                s.recreate(); Thread.sleep(1500)
+            }.exceptionOrNull()
+            if (lost == null) { alive(s); return }
+            assertTrue("Unexpected failure: $lost", lost is IllegalStateException && "destroyed" in (lost.message ?: ""))
         }
+        ActivityScenario.launch(MainActivity::class.java).use { s -> Thread.sleep(2000); alive(s) }
     }
 }

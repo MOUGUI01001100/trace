@@ -70,6 +70,7 @@ jobs:
           script: |
             gradle connectedDebugAndroidTest -Pemulator --no-daemon || (adb logcat -d -s TraceTest:I TraceShot:I || true; adb pull /sdcard/Download/trace-shots shots || true; exit 1)
             adb logcat -d -s TraceTest:I TraceShot:I || true
+            adb install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null || true
             for i in 1 2 3; do adb shell am force-stop com.lahcen.trace; sleep 2; adb logcat -c; adb shell am start -W -n com.lahcen.trace/.MainActivity | grep -E "TotalTime|WaitTime" | tr '\n' ' '; sleep 5; adb logcat -d -s TraceStart:I | grep TraceStart | sed 's/.*TraceStart: //' | tr '\n' '|'; echo; done
             adb pull /sdcard/Download/trace-shots shots || true
       - name: Screenshots
