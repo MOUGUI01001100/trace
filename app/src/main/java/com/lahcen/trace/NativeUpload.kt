@@ -26,7 +26,7 @@ object Uploads {
 
     fun prefetch(photo: Query.Photo, userAgent: String) {
         val up = forPhoto(photo, userAgent)
-        scope.launch { runCatching { up.get() } }
+        scope.launch { Diagnostics.guard("photo upload") { up.get() } }
     }
 }
 

@@ -50,7 +50,7 @@ object Store {
     /** Writes [text] safely: a copy is written first and swapped in, and the previous file is kept as a backup. */
     private fun writeSafely(file: File, text: String) {
         io.execute {
-            runCatching {
+            Diagnostics.guard("saving a list") {
                 if (file.exists()) file.copyTo(File(file.path + ".prev"), overwrite = true)
                 val af = android.util.AtomicFile(file)
                 val out = af.startWrite()
@@ -61,7 +61,7 @@ object Store {
 
     /** Reads [file]; if it is missing or broken, falls back to the backup copy. */
     private fun <T> readSafely(file: File, parse: (String) -> List<T>): List<T> {
-        val main = runCatching { parse(String(android.util.AtomicFile(file).readFully())) }.getOrNull()
+        val main = if (!file.exists()) null else Diagnostics.guard("reading a list (backup used)") { parse(String(android.util.AtomicFile(file).readFully())) }.getOrNull()
         if (main != null) return main
         return runCatching { parse(File(file.path + ".prev").readText()) }.getOrDefault(emptyList())
     }
@@ -79,6 +79,7 @@ object Store {
     fun init(ctx: Context) {
         if (::dir.isInitialized) return
         appCtx = ctx.applicationContext
+        Diagnostics.app = appCtx
         dir = File(ctx.filesDir, "store").apply { mkdirs() }
         history.clear(); history.addAll(readHistory())
         favorites.clear(); favorites.addAll(readFavorites())
@@ -90,7 +91,7 @@ object Store {
     private fun cleanOrphans() {
         val used = (history.mapNotNull { it.photoPath } + favorites.mapNotNull { it.thumbPath }).toSet()
         io.execute {
-            runCatching {
+            Diagnostics.guard("saving a photo") {
                 dir.listFiles()?.filter { f ->
                     f.isFile && (f.name.startsWith("h_") || f.name.startsWith("f_")) && f.name.endsWith(".jpg") &&
                         f.absolutePath !in used && System.currentTimeMillis() - f.lastModified() > 60_000
@@ -122,7 +123,7 @@ object Store {
                 }
                 val f = File(dir, "h_$id.jpg")
                 val bytes = q.jpeg
-                io.execute { runCatching { f.writeBytes(bytes) } }
+                io.execute { Diagnostics.guard("saving a file") { f.writeBytes(bytes) } }
                 HistoryItem(id, System.currentTimeMillis(), f.absolutePath, null, null, hash)
             }
             is Query.Link -> {
@@ -232,7 +233,7 @@ object Store {
         val thumb = photo?.let { p ->
             val f = File(dir, "f_$id.jpg")
             io.execute {
-                runCatching {
+                Diagnostics.guard("saving a favorite photo") {
                     val src = p.bitmap
                     val s = minOf(1f, 1280f / maxOf(src.width, src.height)) // big enough to search again later
                     val small = Bitmap.createScaledBitmap(src, (src.width * s).toInt().coerceAtLeast(1), (src.height * s).toInt().coerceAtLeast(1), true)

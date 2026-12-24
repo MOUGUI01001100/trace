@@ -41,13 +41,19 @@ class EdgeCaseTest {
         val dir = "/sdcard/Download/trace-shots"
         sh("mkdir -p $dir")
         sh("screencap -p $dir/$name.png")
+        // Also a small copy in the log (tag TraceShot), so the layout can be looked at without downloading files.
+        val full = inst.uiAutomation.takeScreenshot() ?: return
+        val small = android.graphics.Bitmap.createScaledBitmap(full, 300, full.height * 300 / full.width, true)
+        val b64 = android.util.Base64.encodeToString(java.io.ByteArrayOutputStream().also { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 55, it) }.toByteArray(), android.util.Base64.NO_WRAP)
+        val parts = b64.chunked(3000)
+        parts.forEachIndexed { i, p -> android.util.Log.i("TraceShot", "${android.os.Build.VERSION.SDK_INT}-$name ${i + 1}/${parts.size} $p") }
     }
 
     private fun alive(s: ActivityScenario<MainActivity>) =
         assertTrue("Trace closed or crashed", s.state.isAtLeast(Lifecycle.State.STARTED))
 
     private fun sharedPhotoIntent(): Intent {
-        val f = File(ctx.cacheDir, "edge-test.jpg")
+        val f = File(File(ctx.cacheDir, "bubble").apply { mkdirs() }, "edge-test.jpg")
         val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         Canvas(b).apply {
             drawColor(Color.rgb(240, 236, 228))
@@ -55,7 +61,7 @@ class EdgeCaseTest {
         }
         f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         return Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("image/jpeg")
-            .putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f))
+            .putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
     }
 
     @After fun putSettingsBack() {

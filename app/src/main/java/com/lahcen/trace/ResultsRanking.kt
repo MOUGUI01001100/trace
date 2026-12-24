@@ -127,11 +127,11 @@ internal suspend fun rankAll(
 ): Pair<List<Merged>, Set<String>>? = coroutineScope {
     val ua = browserUserAgent(ctx)
     val mineVec = withContext(Dispatchers.Default) { Similar.embed(ctx, photo.bitmap) }
-    val mineHash = withContext(Dispatchers.Default) { runCatching { ImageHash.of(photo.bitmap) }.getOrNull() }
+    val mineHash = withContext(Dispatchers.Default) { Diagnostics.guard("comparing photos (hash)") { ImageHash.of(photo.bitmap) }.getOrNull() }
     // Also the middle of each picture: a part circled in a screenshot carries edges (corners, dark borders) that
     // the engines' thumbnails don't have, and engines crop their thumbnails too.
     val mineMid = withContext(Dispatchers.Default) { runCatching { ImageHash.of(middleOf(photo.bitmap)) }.getOrNull() }
-    val minePrep = withContext(Dispatchers.Default) { runCatching { ImageMatch.prepare(photo.bitmap) }.getOrNull() }
+    val minePrep = withContext(Dispatchers.Default) { Diagnostics.guard("comparing photos (match)") { ImageMatch.prepare(photo.bitmap) }.getOrNull() }
     if (mineVec == null && mineHash == null) return@coroutineScope null
     // The first 48 results are enough to put the best on top (the rest keep the engines' order): faster.
     // Low-end phones compare fewer pictures, so the list stays smooth.

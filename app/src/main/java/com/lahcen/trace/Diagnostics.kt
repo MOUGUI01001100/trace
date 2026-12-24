@@ -13,6 +13,20 @@ object Diagnostics {
     private const val MAX = 40
     private fun sp(ctx: Context) = ctx.getSharedPreferences("diagnostics", Context.MODE_PRIVATE)
 
+    /** The app's context, for problems noted from code that has none (set when the app starts). */
+    @Volatile var app: Context? = null
+
+    /**
+     * Like runCatching, but a failure isn't silent: it's kept in the problem list ("Report a problem" in
+     * Settings), with where it happened and the kind of error, so a bug shows up instead of hiding.
+     */
+    inline fun <T> guard(where: String, block: () -> T): Result<T> = runCatching(block).onFailure { fail(where, it) }
+
+    fun fail(where: String, e: Throwable) {
+        if (e is kotlinx.coroutines.CancellationException) return
+        app?.let { note(it, "$where: ${e.javaClass.simpleName}${e.message?.take(80)?.let { m -> " ($m)" } ?: ""}") }
+    }
+
     /** Something didn't work: an engine showed no results, a site didn't open, a capture failed… */
     fun note(ctx: Context, what: String) = runCatching {
         val arr = JSONArray(sp(ctx).getString("problems", "[]"))
