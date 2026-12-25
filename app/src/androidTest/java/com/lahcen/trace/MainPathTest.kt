@@ -110,12 +110,14 @@ class MainPathTest {
 
             // (Investigation) What each engine's own tab shows, to see why one gave no results.
             for (name in listOf(ctx.getString(R.string.engine_lens_short), "Bing", "Yandex")) {
+                runCatching { closeOtherAppsDialogs() }
                 val tab = nodes().firstOrNull { it.text?.toString() == name }
                 var n = tab; while (n != null && !n.isClickable) n = n.parent
                 if (n != null) { n.performAction(AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(5000); shot("e2e-tab-$name") }
             }
             nodes().firstOrNull { it.text?.toString() == ctx.getString(R.string.all_engines) }?.let { var n: AccessibilityNodeInfo? = it; while (n != null && !n.isClickable) n = n.parent; n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
             Thread.sleep(3000)
+            runCatching { closeOtherAppsDialogs() }; Thread.sleep(500)
 
             // 2. Tap a result: its website opens.
             val tile = resultTiles().firstOrNull() ?: tiles.first()
