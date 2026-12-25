@@ -442,4 +442,5 @@
     <string name="add_quick_settings_tile">Add the Quick Settings tile</string>
     <string name="add_quick_settings_tile_hint">Search your last screenshot from the top of the screen</string>
     <string name="results_title">Results</string>
+    <string name="x_couldnt_search_photo">%1$s couldn\'t search this photo</string>
 </resources>

@@ -57,7 +57,8 @@ class MainPathTest {
         val roots = ua.windows.mapNotNull { it.root } + listOfNotNull(ua.rootInActiveWindow)
         val all = roots.flatMap { all(it) }
         // Only the system's "<app> isn't responding" dialog about another app (never Trace's own screens).
-        if (all.none { it.text?.toString()?.contains("isn't responding") == true && it.text?.toString()?.contains("Trace") != true }) return
+        // (Android writes "isn’t" with a curly apostrophe, so only "responding" is matched.)
+        if (all.none { it.text?.toString()?.contains("responding") == true && it.text?.toString()?.contains("Trace") != true }) return
         val wait = all.firstOrNull { it.text?.toString() == "Wait" }
         var c = wait; while (c != null && !c.isClickable) c = c.parent
         c?.performAction(AccessibilityNodeInfo.ACTION_CLICK)

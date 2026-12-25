@@ -442,4 +442,5 @@
     <string name="add_quick_settings_tile">Kachel zu Schnelleinstellungen</string>
     <string name="add_quick_settings_tile_hint">Letzten Screenshot von oben suchen</string>
     <string name="results_title">Ergebnisse</string>
+    <string name="x_couldnt_search_photo">%1$s konnte dieses Foto nicht suchen</string>
 </resources>

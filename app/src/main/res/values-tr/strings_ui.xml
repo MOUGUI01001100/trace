@@ -442,4 +442,5 @@
     <string name="add_quick_settings_tile">Hızlı Ayarlar kutucuğunu ekle</string>
     <string name="add_quick_settings_tile_hint">Son ekran görüntünüzü ekranın üstünden arayın</string>
     <string name="results_title">Sonuçlar</string>
+    <string name="x_couldnt_search_photo">%1$s bu fotoğrafı arayamadı</string>
 </resources>

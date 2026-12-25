@@ -584,7 +584,7 @@ private fun ResultsContent(
         val lead = if (mergedOn) 1 else 0
         val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) str(R.string.engine_lens_short) else it.title }
         val counts = (if (mergedOn) listOf<Int?>(null) else emptyList()) + engines.map { native[it]?.size }
-        val attention = (if (mergedOn) listOf(false) else emptyList()) + engines.map { e -> views[e]?.let { pageChecks[it] == true || pageErrors[it] != null } == true }
+        val attention = (if (mergedOn) listOf(false) else emptyList()) + engines.map { e -> views[e]?.let { pageChecks[it] == true || pageErrors[it] != null || (e in ready && isEngineFrontPage(currentUrl(it))) } == true }
         EngineSwitch(labels, if (showAll) 0 else pager.currentPage + lead, counts, attention) { i ->
             if (i < lead) showAll = true
             else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
@@ -641,6 +641,13 @@ private fun ResultsContent(
             e.title, engines.size > 1,
             onContinue = { checkSeen = true; fullPage[e] = true },
             onOther = { uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) } },
+        )
+        // An engine that landed on its front page (its upload didn't take): said plainly, with Try again.
+        val front = e in ready && isEngineFrontPage(currentUrl(views[e])) && views[e]?.let { pageErrors[it] } == null
+        if (front && !check) EngineErrorCard(
+            str(R.string.x_couldnt_search_photo, e.title), engines.size > 1,
+            onOther = { uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) } },
+            onRetry = { restart(e) },
         )
         // An engine that failed shows Trace's own card (over its plain error page) with Try again.
         val err = views[e]?.let { pageErrors[it] }

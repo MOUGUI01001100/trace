@@ -449,4 +449,5 @@
     <string name="add_quick_settings_tile">Ajouter la vignette Réglages rapides</string>
     <string name="add_quick_settings_tile_hint">Rechercher votre dernière capture depuis le haut de l\'écran</string>
     <string name="results_title">Résultats</string>
+    <string name="x_couldnt_search_photo">%1$s n\'a pas pu chercher cette photo</string>
 </resources>

@@ -49,8 +49,22 @@ class EdgeCaseTest {
         parts.forEachIndexed { i, p -> android.util.Log.i("TraceShot", "${android.os.Build.VERSION.SDK_INT}-$name ${i + 1}/${parts.size} $p") }
     }
 
-    private fun alive(s: ActivityScenario<MainActivity>) =
+    /** The emulator's launcher sometimes shows "isn’t responding" over Trace: tap Wait (it's not Trace's dialog). */
+    private fun closeOtherAppsDialogs() {
+        val ua = inst.uiAutomation
+        fun all(n: android.view.accessibility.AccessibilityNodeInfo?, out: MutableList<android.view.accessibility.AccessibilityNodeInfo> = mutableListOf()): List<android.view.accessibility.AccessibilityNodeInfo> {
+            if (n == null) return out; out += n; for (i in 0 until n.childCount) all(n.getChild(i), out); return out
+        }
+        val nodes = (ua.windows.mapNotNull { it.root } + listOfNotNull(ua.rootInActiveWindow)).flatMap { all(it) }
+        if (nodes.none { it.text?.toString()?.contains("responding") == true && it.text?.toString()?.contains("Trace") != true }) return
+        var c = nodes.firstOrNull { it.text?.toString() == "Wait" }; while (c != null && !c.isClickable) c = c.parent
+        c?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(1500)
+    }
+
+    private fun alive(s: ActivityScenario<MainActivity>) {
+        if (!s.state.isAtLeast(Lifecycle.State.STARTED)) { runCatching { closeOtherAppsDialogs() }; Thread.sleep(2000) }
         assertTrue("Trace closed or crashed", s.state.isAtLeast(Lifecycle.State.STARTED))
+    }
 
     private fun sharedPhotoIntent(): Intent {
         val f = File(File(ctx.cacheDir, "bubble").apply { mkdirs() }, "edge-test.jpg")
