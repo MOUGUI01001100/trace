@@ -433,4 +433,9 @@
     <string name="x_wants_a_check">%1$s wants to check you\'re a person</string>
     <string name="x_wants_a_check_body">This happens sometimes on shared or busy networks. Continue to answer it, or use another engine.</string>
     <string name="continue_check">Continue</string>
+    <string name="not_this">Not this?</string>
+    <string name="nothing_found_title">Nothing found yet</string>
+    <string name="nothing_found_tip">Circling just the main object (a face, a product, a logo) often finds it.</string>
+    <string name="circle_main_object">Circle the main object</string>
+    <string name="visited">Visited</string>
 </resources>

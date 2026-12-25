@@ -813,6 +813,7 @@ private fun ResultsContent(
                     list, reading, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size,
                     ordering = frozen == null && !ready && merged.isNotEmpty(),
                     headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
+                    onNotThis = if (query is Query.Photo) onEdit else null,
                 ) { item ->
                     if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) {
                         openStack = list.map { it.item.img }.filter { it != item.img }.take(4) to list.size
@@ -869,7 +870,7 @@ private fun ResultsContent(
         SavedPageScreen(
             Favorite("", System.currentTimeMillis(), item.site.ifBlank { item.title.take(40) }, item.href, engine.title, "", null),
             // Back to the results grid (where the ad tiles are). The full-screen ad here is off unless ad_every_visits is set.
-            onBack = { openItem = null; Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
+            onBack = { openItem = null; Visited.cameBack(); Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
             fromResults = true, photo = myPhoto, pictureUrl = item.img, stack = openStack.first, count = openStack.second,
         )
       }

@@ -433,4 +433,9 @@
     <string name="x_wants_a_check">%1$s quiere comprobar que eres una persona</string>
     <string name="x_wants_a_check_body">Pasa a veces en redes compartidas o saturadas. Continúa para responder o usa otro buscador.</string>
     <string name="continue_check">Continuar</string>
+    <string name="not_this">¿No es esto?</string>
+    <string name="nothing_found_title">Aún no se encontró nada</string>
+    <string name="nothing_found_tip">Rodear solo el objeto principal (una cara, un producto, un logo) suele encontrarlo.</string>
+    <string name="circle_main_object">Rodear el objeto</string>
+    <string name="visited">Visitado</string>
 </resources>

@@ -461,4 +461,9 @@
     <string name="x_wants_a_check">‏%1$s يريد التحقق من أنك إنسان</string>
     <string name="x_wants_a_check_body">يحدث هذا أحياناً على الشبكات المشتركة أو المزدحمة. تابع للإجابة، أو استخدم محركاً آخر.</string>
     <string name="continue_check">متابعة</string>
+    <string name="not_this">ليس هذا؟</string>
+    <string name="nothing_found_title">لم يتم العثور على شيء بعد</string>
+    <string name="nothing_found_tip">تحديد الشيء الرئيسي فقط (وجه أو منتج أو شعار) يجده غالباً.</string>
+    <string name="circle_main_object">حدد الشيء الرئيسي</string>
+    <string name="visited">تمت زيارته</string>
 </resources>

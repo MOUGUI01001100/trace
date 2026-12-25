@@ -440,4 +440,9 @@
     <string name="x_wants_a_check">%1$s veut vérifier que vous êtes une personne</string>
     <string name="x_wants_a_check_body">Cela arrive parfois sur les réseaux partagés ou chargés. Continuez pour répondre, ou utilisez un autre moteur.</string>
     <string name="continue_check">Continuer</string>
+    <string name="not_this">Pas ça ?</string>
+    <string name="nothing_found_title">Rien trouvé pour l\'instant</string>
+    <string name="nothing_found_tip">Entourer seulement l\'objet principal (un visage, un produit, un logo) le trouve souvent.</string>
+    <string name="circle_main_object">Entourer l\'objet</string>
+    <string name="visited">Visité</string>
 </resources>

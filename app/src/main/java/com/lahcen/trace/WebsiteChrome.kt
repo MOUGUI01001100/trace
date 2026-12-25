@@ -265,7 +265,15 @@ internal fun WebsiteRail(
     val show = onShowPhoto != null
     // Each time a website opens, the rail says what its buttons do, then folds back to icons.
     var words by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(650); words = true; delay(3_200); words = false }
+    // The words show the first 3 times a site opens (to learn what the button does), then only the icons.
+    val ctxW = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        val sp = ctxW.getSharedPreferences("trace_prefs", android.content.Context.MODE_PRIVATE)
+        val n = sp.getInt("railWordsShown", 0)
+        if (n >= 3) return@LaunchedEffect
+        sp.edit().putInt("railWordsShown", n + 1).apply()
+        delay(650); words = true; delay(3_200); words = false
+    }
     // When a video shows up, its frame button says what it does for a moment too.
     var frameWords by remember { mutableStateOf(false) }
     val hasFrame = onFrame != null

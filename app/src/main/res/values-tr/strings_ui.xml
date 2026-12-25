@@ -433,4 +433,9 @@
     <string name="x_wants_a_check">%1$s insan olduğunuzu doğrulamak istiyor</string>
     <string name="x_wants_a_check_body">Bu bazen paylaşılan veya yoğun ağlarda olur. Yanıtlamak için devam edin ya da başka bir motor kullanın.</string>
     <string name="continue_check">Devam</string>
+    <string name="not_this">Bu değil mi?</string>
+    <string name="nothing_found_title">Henüz bir şey bulunamadı</string>
+    <string name="nothing_found_tip">Yalnızca ana nesneyi (yüz, ürün, logo) daire içine almak genelde bulur.</string>
+    <string name="circle_main_object">Ana nesneyi seç</string>
+    <string name="visited">Ziyaret edildi</string>
 </resources>
