@@ -68,7 +68,10 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // The screenshot tests draw many full screens; the default 512 MB ran out now and then.
-        unitTests.all { it.maxHeapSize = "2g" }
+        unitTests.all {
+            it.maxHeapSize = "2g"
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStackTraces = true }
+        }
     }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
     // ProduceStateDoesNotAssignValue: wrongly flags every produceState here (they all assign value) with Kotlin 2.1.
