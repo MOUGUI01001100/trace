@@ -434,8 +434,8 @@ internal fun ComposerStage(s: HomeState, act: HomeActions) {
     val nav = LocalAppNav.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
+    // No notices here: with a photo on screen, the photo and Search come first (the update pill stays on home).
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)) {
-        HomeNotices(s, act, showClip = false)
         // Landscape: the photo on the left, the tools on the right (instead of the photo filling the height and
         // pushing the tools off screen).
         val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
@@ -531,6 +531,12 @@ internal fun ComposerStage(s: HomeState, act: HomeActions) {
             ComposerTool(LineIcons.Several, str(R.string.whole_photo), Modifier.weight(1f), selected = s.highlight == null) { haptics.tap(); act.clearHighlight() }
         }
 
+        }
+        // Your latest photos in the free space under the tools: tap one to switch to it (no going back home).
+        val ctxL = LocalContext.current
+        if (!land && s.photo != null && !s.busy && Batch.photos.isEmpty() && remember(Store.incognito) { showLatestStrip(ctxL) }) {
+            Text(str(R.string.your_latest_photos), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
+            PhotoStrip(act.photoEdit, act.photoEdit, width = 56.dp, height = 74.dp)
         }
         // The no-ads offer (after a full-screen ad): in the free space under the tools, covering nothing.
         if (s.photo != null && !s.busy) {

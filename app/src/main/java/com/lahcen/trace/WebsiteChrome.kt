@@ -217,11 +217,12 @@ internal fun WebsiteTopBar(
         }
         // The privacy shield: light, like Save on the results card; tap for the ad blocker switch.
         Row(
-            Modifier.piece(-14f).height(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 10.dp),
+            Modifier.piece(-14f).size(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true },
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) muted else green, modifier = Modifier.size(19.dp))
-            if (blockerOff != true && blocked > 0) Text("$blocked", color = green, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
+            // The count ("12 ads blocked") lives in the menu: a bare number here was a riddle.
         }
         Box(Modifier.piece(-40f).padding(start = 4.dp)) {
             Box(
@@ -265,7 +266,15 @@ internal fun WebsiteRail(
     val show = onShowPhoto != null
     // Each time a website opens, the rail says what its buttons do, then folds back to icons.
     var words by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(650); words = true; delay(3_200); words = false }
+    // The words show the first 3 times a site opens (to learn what the button does), then only the icons.
+    val ctxW = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        val sp = ctxW.getSharedPreferences("trace_prefs", android.content.Context.MODE_PRIVATE)
+        val n = sp.getInt("railWordsShown", 0)
+        if (n >= 3) return@LaunchedEffect
+        sp.edit().putInt("railWordsShown", n + 1).apply()
+        delay(650); words = true; delay(3_200); words = false
+    }
     // When a video shows up, its frame button says what it does for a moment too.
     var frameWords by remember { mutableStateOf(false) }
     val hasFrame = onFrame != null

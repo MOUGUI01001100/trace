@@ -197,6 +197,8 @@ private fun ResultsContent(
     }
     // "Open full page" is chosen per engine: opening Google's page keeps Trace's list on Bing and Yandex.
     val fullPage = remember(query) { mutableStateMapOf<Engine, Boolean>() }
+    // What you opened in this search before (kept with the search): checks on those tiles.
+    LaunchedEffect(query, Store.history.size) { Visited.open(ctx, Store.idOf(query)) }
     // "All": one list merged from every engine (shown over the engine pages, which keep loading underneath).
     val mergedOn = engines.size > 1
     // Real pages (features.realPages): results open on "All"; an engine's tab shows its real page, so a page is
@@ -582,7 +584,8 @@ private fun ResultsContent(
         val lead = if (mergedOn) 1 else 0
         val labels = (if (mergedOn) listOf(str(R.string.all_engines)) else emptyList()) + engines.map { if (it == Engine.GOOGLE) str(R.string.engine_lens_short) else it.title }
         val counts = (if (mergedOn) listOf<Int?>(null) else emptyList()) + engines.map { native[it]?.size }
-        EngineSwitch(labels, if (showAll) 0 else pager.currentPage + lead, counts) { i ->
+        val attention = (if (mergedOn) listOf(false) else emptyList()) + engines.map { e -> views[e]?.let { pageChecks[it] == true || pageErrors[it] != null || (e in ready && isEngineFrontPage(currentUrl(it))) } == true }
+        EngineSwitch(labels, if (showAll) 0 else pager.currentPage + lead, counts, attention) { i ->
             if (i < lead) showAll = true
             else { showAll = false; uiScope.launch { pager.animateScrollToPage(i - lead) } }
         }
@@ -639,6 +642,13 @@ private fun ResultsContent(
             onContinue = { checkSeen = true; fullPage[e] = true },
             onOther = { uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) } },
         )
+        // An engine that landed on its front page (its upload didn't take): said plainly, with Try again.
+        val front = e in ready && isEngineFrontPage(currentUrl(views[e])) && views[e]?.let { pageErrors[it] } == null
+        if (front && !check) EngineErrorCard(
+            str(R.string.x_couldnt_search_photo, e.title), engines.size > 1,
+            onOther = { uiScope.launch { pager.animateScrollToPage((engines.indexOf(e) + 1) % engines.size) } },
+            onRetry = { restart(e) },
+        )
         // An engine that failed shows Trace's own card (over its plain error page) with Try again.
         val err = views[e]?.let { pageErrors[it] }
         if (err != null) EngineErrorCard(
@@ -684,9 +694,12 @@ private fun ResultsContent(
             val cardBg = Cards.bg
             val btnBg = Cards.button
             val edge = Cards.edge
+            // Google's name for the photo is still on its way: a soft shimmer holds its place (no "All" → name jump).
+            val namePending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo
             val barTitle = overview?.first?.takeIf { t -> t.isNotBlank() && BORING_NAMES.none { it.equals(t, true) } }
                 ?: Store.idOf(query)?.let { id -> Store.history.firstOrNull { it.id == id }?.label }?.takeIf { l -> l.length > 1 && BORING_NAMES.none { it.equals(l, true) } }
-                ?: if (showAll) str(R.string.all_engines) else engine.title
+                // Never "All" or an engine's name here (those are on the tabs): the photo's name, or "Results".
+                ?: str(R.string.results_title)
             Row(
                 Modifier.padding(horizontal = 10.dp).fillMaxWidth().heightIn(min = Ui.BarHeight)
                     .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
@@ -717,7 +730,9 @@ private fun ResultsContent(
                         }
                     }
                 }
-                Text(
+                if (namePending && barTitle == str(R.string.results_title)) Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Shimmer(Modifier.width(120.dp).height(14.dp), RoundedCornerShape(6.dp))
+                } else Text(
                     barTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = TextSize.Body, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
@@ -813,6 +828,7 @@ private fun ResultsContent(
                     list, reading, ua, close, comparing, title = title, overview = overview?.second, copies = copies.toSet(), engineCount = engines.size,
                     ordering = frozen == null && !ready && merged.isNotEmpty(),
                     headerPending = overview == null && engines.contains(Engine.GOOGLE) && native[Engine.GOOGLE] == null && query is Query.Photo,
+                    onNotThis = if (query is Query.Photo) onEdit else null,
                 ) { item ->
                     if (!(Flags.socialInApp && openInItsApp(ctx, item.href))) {
                         openStack = list.map { it.item.img }.filter { it != item.img }.take(4) to list.size
@@ -869,7 +885,7 @@ private fun ResultsContent(
         SavedPageScreen(
             Favorite("", System.currentTimeMillis(), item.site.ifBlank { item.title.take(40) }, item.href, engine.title, "", null),
             // Back to the results grid (where the ad tiles are). The full-screen ad here is off unless ad_every_visits is set.
-            onBack = { openItem = null; Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
+            onBack = { openItem = null; Visited.cameBack(); Ads.afterVisit(ctx as? android.app.Activity) }, onSearchAgain = null,
             fromResults = true, photo = myPhoto, pictureUrl = item.img, stack = openStack.first, count = openStack.second,
         )
       }

@@ -162,7 +162,8 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
     if(mode==='refuse')hit=press(knownReject,REJ,R);
     else if(mode==='accept')hit=press(known,ACC,R);
     if(hit)after=1;else if(after>0&&++after>2)cdone=true;
-    if(!hit&&(n===3||n===5||n===7))hideBanners(R);
+    // Also for banners that appear later (n<0: the page's changes): shops like Ozon show theirs after loading.
+    if(!hit&&(n===3||n===5||n===7||n<0))hideBanners(R);
   }
   // "Open in the app" walls on any site (Instagram, TikTok, Reddit, Pinterest, Quora, news sites…): a floating
   // sheet, bar or dialog asking you to install or open the app. Trace presses its own "Not now" / "Continue in
@@ -249,7 +250,7 @@ internal const val UNLOCK_PAGE_JS = """(function(){try{
   // as the page is open, and on scroll, since sites like Pinterest and Instagram bring them back while you browse.
   var last=0,lastW=0;try{new MutationObserver(function(){var now=Date.now();
     if(!inFrame&&document.body&&now-lastW>800){lastW=now;appWalls();}
-    if(now-last<1500||now-window.__traceT0>30000)return;last=now;cookies(-1);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();
+    if(now-last<1500||now-window.__traceT0>60000)return;last=now;cookies(-1);}).observe(document.documentElement,{childList:true,subtree:true});window.__traceT0=Date.now();
     if(!inFrame)addEventListener('scroll',function(){var now=Date.now();if(now-lastW>800&&document.body){lastW=now;appWalls();}},{passive:true,capture:true});}catch(e){}
 }catch(e){}})()"""
 

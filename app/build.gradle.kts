@@ -65,7 +65,17 @@ android {
     buildFeatures { compose = true }
     // The similarity model is read straight from the APK, so it mustn't be compressed.
     androidResources { noCompress += "tflite" }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // The screenshot tests draw many full screens; the default 512 MB ran out now and then.
+        unitTests.all {
+            it.maxHeapSize = "2g"
+            // A fresh JVM per test class: the screenshot classes draw dozens of full screens, and memory left
+            // over from one class ran the next out of memory now and then.
+            it.setForkEvery(1)
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStackTraces = true }
+        }
+    }
     // Lint runs as its own CI check (not inside every release build), so a warning never blocks an APK.
     // ProduceStateDoesNotAssignValue: wrongly flags every produceState here (they all assign value) with Kotlin 2.1.
     lint { disable += "ProduceStateDoesNotAssignValue"; checkReleaseBuilds = false; abortOnError = true; textReport = true; textOutput = file("build/reports/lint-results-release.txt"); explainIssues = false }

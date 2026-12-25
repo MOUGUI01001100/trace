@@ -121,7 +121,7 @@ import kotlinx.coroutines.coroutineScope
 
 /** The engine switch: a pill per engine with a white highlight that slides under the chosen one with a spring. */
 @Composable
-internal fun EngineSwitch(labels: List<String>, target: Int, counts: List<Int?> = emptyList(), onPick: (Int) -> Unit) {
+internal fun EngineSwitch(labels: List<String>, target: Int, counts: List<Int?> = emptyList(), attention: List<Boolean> = emptyList(), onPick: (Int) -> Unit) {
     val haptics = rememberHaptics()
     val cs = MaterialTheme.colorScheme
     val widths = remember { mutableStateMapOf<Int, Int>() }
@@ -179,7 +179,9 @@ internal fun EngineSwitch(labels: List<String>, target: Int, counts: List<Int?> 
                     val n = counts.getOrNull(i)?.takeIf { it > 0 }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = color, fontSize = TextSize.Subhead.barCapped(), fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                        if (n != null) Text(
+                        // An engine that needs you (robot check, error): a small orange dot instead of a count.
+                        if (attention.getOrNull(i) == true) Box(Modifier.padding(start = 5.dp).size(7.dp).clip(CircleShape).background(Ui.Accent))
+                        else if (n != null) Text(
                             if (n > 99) "99+" else "$n", color = color.copy(alpha = 0.6f), fontSize = TextSize.Caption.barCapped(),
                             fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp),
                         )

@@ -173,7 +173,9 @@ class MainActivity : ComponentActivity() {
     private var leftAt = 0L
     private var asking = false
 
-    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis(); wentAway = true; Thread { publishRecentShortcuts(applicationContext) }.start() }
+    override fun onStop() { super.onStop(); leftAt = System.currentTimeMillis(); wentAway = true; Thread { publishRecentShortcuts(applicationContext) }.start()
+        // Keep the engines' cookies (a robot check you passed is remembered by them), even if Android closes Trace.
+        runCatching { android.webkit.CookieManager.getInstance().flush() } }
 
     /** Short on memory: free the result pages no screen is showing (kept searches you flipped away from), so
      *  Android doesn't close Trace in the background. The search on screen is never touched. */

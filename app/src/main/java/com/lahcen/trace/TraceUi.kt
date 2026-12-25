@@ -406,13 +406,25 @@ object Tips {
     fun init(ctx: android.content.Context) { if (sp == null) sp = ctx.getSharedPreferences("tips", 0) }
     fun seen(key: String) = key in doneKeys || sp?.getBoolean(key, false) == true
     fun done(key: String) { if (key !in doneKeys) doneKeys.add(key); sp?.edit()?.putBoolean(key, true)?.apply() }
+    /** Counts the times a tip has been shown (once per app open); after [max] it's done by itself. */
+    private val countedThisRun = HashSet<String>()
+    fun shown(key: String, max: Int) {
+        if (!countedThisRun.add(key)) return
+        val n = (sp?.getInt("n_$key", 0) ?: 0) + 1
+        sp?.edit()?.putInt("n_$key", n)?.apply()
+        if (n > max) done(key)
+    }
 }
 
 /** A small tip pill with an ✕ (Claude style). Hidden for good once closed or once the feature is used. */
 @Composable
-fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
+fun Tip(key: String, text: String, modifier: Modifier = Modifier, autoAfterOpens: Int = 3) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     remember { Tips.init(ctx); 0 }
+    // A tip goes by itself after a few app opens (you've seen it): it never stays forever until ✕.
+    LaunchedEffect(key) { if (!Tips.seen(key)) Tips.shown(key, autoAfterOpens) }
+    // At large text sizes one line, so a tip never covers a third of the screen.
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val cs = MaterialTheme.colorScheme
     androidx.compose.animation.AnimatedVisibility(
         // One card at a time: tips wait while a "What's new" or first-use card is up.
@@ -431,6 +443,7 @@ fun Tip(key: String, text: String, modifier: Modifier = Modifier) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(Ui.Accent))
             // Capped like bar text: at the biggest text size a tip used to cover half the screen.
             Text(text, color = cs.onSurface, fontSize = TextSize.Subhead.barCapped(1.25f), lineHeight = TextSize.Subhead.barCapped(1.25f) * 1.35f,
+                maxLines = if (big) 1 else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 11.dp))
             Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.close_tip)) { Tips.done(key) }, contentAlignment = Alignment.Center) {
                 Icon(LineIcons.Close, str(R.string.close_tip), tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))

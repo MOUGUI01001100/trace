@@ -53,11 +53,16 @@ class MainPathTest {
         ua.serviceInfo = ua.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
     }
     private fun closeOtherAppsDialogs() {
-        val wait = inst.uiAutomation.windows.flatMap { all(it.root) }.firstOrNull { n ->
-            n.text?.toString() == "Wait" && n.packageName?.toString() == "android"
-        }
+        val ua = inst.uiAutomation
+        val roots = ua.windows.mapNotNull { it.root } + listOfNotNull(ua.rootInActiveWindow)
+        val all = roots.flatMap { all(it) }
+        // Only the system's "<app> isn't responding" dialog about another app (never Trace's own screens).
+        // (Android writes "isn’t" with a curly apostrophe, so only "responding" is matched.)
+        if (all.none { it.text?.toString()?.contains("responding") == true && it.text?.toString()?.contains("Trace") != true }) return
+        val wait = all.firstOrNull { it.text?.toString() == "Wait" }
         var c = wait; while (c != null && !c.isClickable) c = c.parent
         c?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        Thread.sleep(800)
     }
 
     private fun nodes(): List<AccessibilityNodeInfo> =
@@ -110,12 +115,14 @@ class MainPathTest {
 
             // (Investigation) What each engine's own tab shows, to see why one gave no results.
             for (name in listOf(ctx.getString(R.string.engine_lens_short), "Bing", "Yandex")) {
+                runCatching { closeOtherAppsDialogs() }
                 val tab = nodes().firstOrNull { it.text?.toString() == name }
                 var n = tab; while (n != null && !n.isClickable) n = n.parent
                 if (n != null) { n.performAction(AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(5000); shot("e2e-tab-$name") }
             }
             nodes().firstOrNull { it.text?.toString() == ctx.getString(R.string.all_engines) }?.let { var n: AccessibilityNodeInfo? = it; while (n != null && !n.isClickable) n = n.parent; n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
             Thread.sleep(3000)
+            runCatching { closeOtherAppsDialogs() }; Thread.sleep(500)
 
             // 2. Tap a result: its website opens.
             val tile = resultTiles().firstOrNull() ?: tiles.first()

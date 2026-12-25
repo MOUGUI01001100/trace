@@ -318,7 +318,7 @@
     <string name="ads_privacy">Trace shows ads from Google AdMob. In incognito, ads are not personalised.</string>
     <string name="x_close_matches">%1$d close matches</string>
     <string name="show_all_x">Show all %1$d</string>
-    <string name="close_matches_only">Close matches only</string>
+    <string name="close_matches_only">Best matches only</string>
     <string name="comparing_with_your_photo">comparing with your photo…</string>
     <string name="exact_copies">Exact copies</string>
     <string name="shops">Shops</string>
@@ -433,4 +433,14 @@
     <string name="x_wants_a_check">%1$s wants to check you\'re a person</string>
     <string name="x_wants_a_check_body">This happens sometimes on shared or busy networks. Continue to answer it, or use another engine.</string>
     <string name="continue_check">Continue</string>
+    <string name="not_this">Not this?</string>
+    <string name="nothing_found_title">Nothing found yet</string>
+    <string name="nothing_found_tip">Circling just the main object (a face, a product, a logo) often finds it.</string>
+    <string name="circle_main_object">Circle the main object</string>
+    <string name="visited">Visited</string>
+    <string name="more_tools">More tools</string>
+    <string name="add_quick_settings_tile">Add the Quick Settings tile</string>
+    <string name="add_quick_settings_tile_hint">Search your last screenshot from the top of the screen</string>
+    <string name="results_title">Results</string>
+    <string name="x_couldnt_search_photo">%1$s couldn\'t search this photo</string>
 </resources>

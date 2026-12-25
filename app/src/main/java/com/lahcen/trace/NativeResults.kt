@@ -58,6 +58,21 @@ import java.net.URL
 class NativeItem(val href: String, val img: String, val title: String, val site: String, val price: String = "")
 
 /**
+ * A result's title as the engine read it, minus server errors it sometimes reads instead of the page's name
+ * ("307 Temporary Redirect", "403 Forbidden", "Just a moment…"): those show no title (the site name stays).
+ */
+internal fun cleanTitle(t: String): String {
+    val s = t.trim()
+    val status = "moved permanently|moved temporarily|found|see other|not modified|temporary redirect|permanent redirect|bad request|" +
+        "unauthorized|forbidden|not found|gone|too many requests|internal server error|bad gateway|service unavailable|gateway time-?out"
+    if (Regex("^(HTTP/\\S+ )?[1-5]\\d\\d( ($status))?$", RegexOption.IGNORE_CASE).matches(s)) return ""
+    if (s.equals("Object moved", true)) return ""
+    if (s.equals("Just a moment...", true) || s.equals("Just a moment…", true) || s.equals("Access denied", true) ||
+        s.equals("Attention Required! | Cloudflare", true) || s.equals("Redirecting", true) || s.equals("Redirecting...", true)) return ""
+    return s
+}
+
+/**
  * Trace's own results list. The engine pages still load in the background;
  * this script reads their result cards (links to other sites that carry a picture) so Trace can show
  * them in its own list.
@@ -146,7 +161,7 @@ fun extractNative(wv: WebView, done: (List<NativeItem>) -> Unit) {
                 val arr = JSONArray(text)
                 (0 until arr.length()).map { i ->
                     val o = arr.getJSONObject(i)
-                    NativeItem(o.optString("href"), o.optString("img"), o.optString("title"), o.optString("site"), o.optString("price"))
+                    NativeItem(o.optString("href"), o.optString("img"), cleanTitle(o.optString("title")), o.optString("site"), o.optString("price"))
                 }.filter { it.href.isNotBlank() && it.img.isNotBlank() }
             }.getOrDefault(emptyList())
             done(items)

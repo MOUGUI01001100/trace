@@ -1,5 +1,6 @@
 package com.lahcen.trace
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -192,12 +193,16 @@ private fun Thumb(it: NativeItem, ua: String, onFail: (NativeItem) -> Unit, modi
     val shownA = remember(it.img) { Animatable(if (cached != null) 1f else 0f) }
     LaunchedEffect(bmp != null) { if (bmp != null && shownA.value < 1f) shownA.animateTo(1f, tween(320, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
     Box(
-        (if (natural) modifier.aspectRatio(ratio) else modifier).clip(RoundedCornerShape(corner.dp)).background(cs.surfaceContainerHigh),
+        (if (natural) modifier.aspectRatio(ratio) else modifier).clip(RoundedCornerShape(corner.dp)).background(cs.surfaceContainerHigh)
+            // In dark mode a faint edge, so product photos on white don't glare out of the black page.
+            .then(if (Palette.dark) Modifier.border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(corner.dp)) else Modifier),
     ) {
         bmp?.let { b ->
             Image(b, it.title, contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownA.value; val z = 1.04f - 0.04f * shownA.value; scaleX = z; scaleY = z })
         }
+        // Still loading: a soft shimmer instead of a flat grey box.
+        if (bmp == null) Shimmer(Modifier.matchParentSize(), RoundedCornerShape(corner.dp))
         if (priceTag && it.price.isNotBlank()) PriceTag(it.price, Modifier.align(Alignment.BottomStart).padding(7.dp))
     }
 }
@@ -239,7 +244,7 @@ private fun SiteLine(it: NativeItem, withPrice: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (it.site.isNotBlank()) { SiteDot(it.site); Spacer(Modifier.width(6.dp)) }
-        Text(it.site.ifBlank { str(R.string.image) }, color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(prettySite(it).ifBlank { str(R.string.image) }, color = cs.onSurfaceVariant, fontSize = TextSize.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (withPrice && it.price.isNotBlank()) Text(" · ${it.price}", color = cs.onSurface, fontSize = TextSize.Caption, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
@@ -296,8 +301,11 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             }
         }
         val indexOf = HashMap<NativeItem, Int>(items.size * 2).apply { items.forEachIndexed { i, x -> put(x, i) } }
+        // The best match leads, across both columns, in the "All" list (when there are enough results to scan).
+        val hero = header != null && items.size >= 8
         items(order.size, key = { k -> order[k].let { o -> if (o is Int) "ad_$o" else (o as NativeItem).let { it.href + it.img } } },
-            contentType = { k -> if (order[k] is Int) "ad" else "result" }) { k ->
+            contentType = { k -> if (order[k] is Int) "ad" else if (hero && order[k] === items.firstOrNull()) "hero" else "result" },
+            span = { k -> if (hero && order[k] === items.firstOrNull()) androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine else androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.SingleLane }) { k ->
             val o = order[k]
             if (o is Int) {
                 val ad = Ads.nativeFor(o)
@@ -316,10 +324,25 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
                 if (fresh) { appeared += key; delay(i * 45L); a.animateTo(1f, tween(280)) }
             }
             // animateItem: when the order changes once (likeness check done), tiles glide to their new places.
+            val isHero = hero && i == 0
+            // The result you just came back from glows once, so you see where you were.
+            val visited = it.href in Visited.hrefs
+            val back = remember(key) { Animatable(0f) }
+            LaunchedEffect(Visited.last, Visited.returns) {
+                if (Visited.last == it.href && Visited.returns > 0) { back.snapTo(1f); delay(250); back.animateTo(0f, tween(1400)) }
+            }
             Column(Modifier.animateItem().graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Box {
-                    Thumb(it, ua, onFail, Modifier.fillMaxWidth(), natural = true, priceTag = true, corner = 16)
+                    // The lead tile shows the whole picture (fitted, not cropped) in a fixed 240 dp frame (a tall picture overflowed
+                    // its frame and covered the site name when its shape was used).
+                    Thumb(it, ua, onFail, if (isHero) Modifier.fillMaxWidth().height(240.dp) else Modifier.fillMaxWidth(), natural = !isHero, fit = isHero, priceTag = true, corner = if (isHero) 20 else 16)
+                    if (back.value > 0.01f) Box(Modifier.matchParentSize().border(3.dp, Ui.Accent.copy(alpha = back.value), RoundedCornerShape(if (isHero) 20.dp else 16.dp)))
+                    // Already opened: a small check in the corner.
+                    if (visited) Box(
+                        Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(CircleShape).background(Color(0xCC1A1A1A)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LineIcons.Check, str(R.string.visited), tint = Color.White, modifier = Modifier.size(13.dp)) }
                     // An exact copy lights up once with a soft glowing outline ("found it!"), then keeps a faint one.
                     if (it.img in LocalCopies.current) {
                         val glow = remember(key) { Animatable(0f) }
@@ -374,7 +397,7 @@ private fun Modifier.tapOrPreview(item: NativeItem, open: (NativeItem) -> Unit):
             Warmup.preconnectUrl(ctx, item.href)
         }
     }.combinedClickable(
-        onClickLabel = str(R.string.open_x, item.site), onClick = { haptics.tap(); OpenFrom.set(at[0], item.img); open(item) },
+        onClickLabel = str(R.string.open_x, item.site), onClick = { haptics.tap(); OpenFrom.set(at[0], item.img); Visited.mark(item.href); open(item) },
         onLongClickLabel = str(R.string.preview), onLongClick = { haptics.longPress(); Tips.done("preview"); pv(item) },
     )
 }
@@ -420,6 +443,8 @@ fun MergedResultsView(
     // Still putting the results in order (or Google's name and overview are still coming): keep the skeleton up
     // so nothing jumps when they land.
     ordering: Boolean = false, headerPending: Boolean = false,
+    // Back to the photo to circle what you meant ("Not this?" under the name, and when nothing was found).
+    onNotThis: (() -> Unit)? = null,
     onOpenItem: (NativeItem) -> Unit,
 ) {
     val shownCopies = remember { intArrayOf(0) }
@@ -456,30 +481,38 @@ fun MergedResultsView(
                     Shimmer(Modifier.fillMaxWidth(0.6f).height(14.dp), RoundedCornerShape(6.dp))
                 }
             }
-            if (!title.isNullOrBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(
-                    title, color = cs.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                    fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+            if (!title.isNullOrBlank()) Column {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(
+                        title, color = cs.onSurface, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                        fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+                    )
+                }
+                // Google's guess can be wrong: one tap back to the photo to circle what you meant.
+                if (onNotThis != null) Text(
+                    str(R.string.not_this), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, fontWeight = FontWeight.Medium,
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                    modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = str(R.string.circle_what_to_search)) { haptics.tap(); onNotThis() }.padding(vertical = 6.dp, horizontal = 2.dp),
                 )
             }
             if (!overview.isNullOrBlank()) {
                 // Two lines, so results start high; the link opens the rest in place.
                 var full by remember(overview) { mutableStateOf(false) }
                 var longer by remember(overview) { mutableStateOf(false) }
-                Column {
-                    // Long-press to select any part of Google's overview and copy it.
-                    androidx.compose.foundation.text.selection.SelectionContainer {
-                        Text(
-                            overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp,
-                            maxLines = if (full) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
-                            onTextLayout = { if (!full) longer = it.hasVisualOverflow },
-                        )
-                    }
-                    if (longer || full) Text(
-                        if (full) str(R.string.show_less) else str(R.string.read_google_overview),
-                        color = cs.primary, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp)).clickable { haptics.tick(); full = !full }.padding(vertical = 10.dp, horizontal = 2.dp),
+                // A small chevron at the end opens or closes the rest (no separate link line taking room).
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).then(if (longer || full) Modifier.clickable(onClickLabel = if (full) str(R.string.show_less) else str(R.string.read_google_overview)) { haptics.tick(); full = !full } else Modifier),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        overview, color = cs.onSurfaceVariant, fontSize = TextSize.Body, lineHeight = 22.sp,
+                        maxLines = if (full) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!full) longer = it.hasVisualOverflow }, modifier = Modifier.weight(1f),
                     )
+                    if (longer || full) {
+                        val turn by androidx.compose.animation.core.animateFloatAsState(if (full) 180f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f), label = "chev")
+                        Icon(LineIcons.ChevronDown, null, tint = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp).size(18.dp).graphicsLayer { rotationZ = turn })
+                    }
                 }
             }
             // Chips only when there is something to pick besides "All".
@@ -519,7 +552,8 @@ fun MergedResultsView(
     Box(Modifier.fillMaxSize().background(cs.surface)) {
         // A success tap on the phone when exact copies are first found.
         val hadCopies = remember(merged.isEmpty()) { mutableStateOf(copies.isNotEmpty()) }
-        LaunchedEffect(copies.isNotEmpty()) { if (copies.isNotEmpty() && !hadCopies.value) { hadCopies.value = true; haptics.success() } }
+        // "Found it!": a small double tap on the phone when exact copies are first found.
+        LaunchedEffect(copies.isNotEmpty()) { if (copies.isNotEmpty() && !hadCopies.value) { hadCopies.value = true; haptics.success(); kotlinx.coroutines.delay(140); haptics.tick() } }
         CompositionLocalProvider(LocalItemPreview provides { preview = it }, LocalPicked provides picked.toSet(), LocalCopies provides copies) {
             if (shown.isNotEmpty()) Masonry(shown.map { it.item }, ua, openOrPick, { failed[it.img] = true }, { item ->
                 byItem[item]?.takeIf { it.size > 1 }?.joinToString(" · ")
@@ -527,6 +561,13 @@ fun MergedResultsView(
             else Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 header()
                 if (stillReading || ordering) ReadingSkeleton()
+                // Nothing found anywhere: what usually helps, and a button that does it.
+                else if (merged.isEmpty()) {
+                    EmptyState(str(R.string.nothing_found_title), str(R.string.nothing_found_tip), LineIcons.Search, fill = false)
+                    if (onNotThis != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        ClaudeButton(str(R.string.circle_main_object), { haptics.tap(); onNotThis() }, Modifier, true, LineIcons.Crop, true)
+                    }
+                }
             }
         }
         if (selecting) {
@@ -564,4 +605,50 @@ private fun ReadingSkeleton() {
             }
         }
     }
+}
+
+/**
+ * Results you opened, kept per search (also after closing Trace and reopening the search from Recent): they get
+ * a small check, and the last one glows once when you come back.
+ */
+object Visited {
+    val hrefs = androidx.compose.runtime.mutableStateListOf<String>()
+    var last by mutableStateOf<String?>(null)
+    /** Bumped each time you come back from a site, so the glow plays again. */
+    var returns by mutableStateOf(0)
+    private var key: String? = null
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** The search on screen: loads what you opened in it before (nothing for a new search). */
+    fun open(ctx: android.content.Context, searchId: String?) {
+        val k = searchId?.let { "v_$it" }
+        if (k == key) return
+        key = k; last = null
+        val sp = ctx.getSharedPreferences("visited", android.content.Context.MODE_PRIVATE).also { prefs = it }
+        hrefs.clear()
+        if (k != null) hrefs.addAll(sp.getStringSet(k, emptySet()).orEmpty())
+    }
+    fun mark(href: String) {
+        if (href !in hrefs) hrefs += href
+        last = href
+        val k = key ?: return
+        prefs?.edit()?.putStringSet(k, hrefs.takeLast(200).toSet())?.apply()
+    }
+    fun cameBack() { returns++ }
+}
+
+/**
+ * A site's own name when its page gives one ("UltraPC" for ultrapc.ma, from "Meta Quest 3 … | UltraPC"),
+ * else its address. Only a title part that matches the address is taken, so a page's headline never shows as a name.
+ */
+internal fun prettySite(it: NativeItem): String {
+    val site = it.site
+    val root = site.lowercase().removePrefix("www.").removePrefix("m.").substringBefore('.').filter { c -> c.isLetterOrDigit() }
+    if (root.length < 3) return site
+    val parts = it.title.split(" | ", " - ", " – ", " — ", " · ", " :: ").map { p -> p.trim() }.filter { p -> p.length in 2..24 }
+    val name = (parts.drop(1).reversed() + parts.take(1)).firstOrNull { p ->
+        val n = p.lowercase().filter { c -> c.isLetterOrDigit() }
+        n == root || (n.length >= 4 && (n.startsWith(root) || root.startsWith(n)))
+    }
+    return name ?: site
 }
