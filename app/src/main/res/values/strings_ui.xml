@@ -438,4 +438,7 @@
     <string name="nothing_found_tip">Circling just the main object (a face, a product, a logo) often finds it.</string>
     <string name="circle_main_object">Circle the main object</string>
     <string name="visited">Visited</string>
+    <string name="more_tools">More tools</string>
+    <string name="add_quick_settings_tile">Add the Quick Settings tile</string>
+    <string name="add_quick_settings_tile_hint">Search your last screenshot from the top of the screen</string>
 </resources>

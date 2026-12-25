@@ -1,4 +1,6 @@
 package com.lahcen.trace
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import kotlinx.coroutines.launch
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.CircleShape
@@ -238,9 +240,22 @@ fun SettingsScreen(onBack: () -> Unit, onShowWelcome: () -> Unit = {}) {
                             SwitchRow(str(R.string.edit_before_searching), str(R.string.edit_before_searching_hint), editFirst) { on -> editFirst = on; prefs.editFirst = on }
                         }
                         Gap()
+                        // Extra ways to start a search, grouped and off until you turn them on.
+                        Text(str(R.string.more_tools), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp).semantics { heading() })
                         Group {
                             SwitchRow(str(R.string.floating_bubble), str(R.string.floating_bubble_hint), BubbleService.on.value) { on ->
                                 if (on) turnBubbleOn() else BubbleService.stop(ctx)
+                            }
+                            // Android 13+: Trace asks Android to add its tile to Quick Settings (one tap, no editing).
+                            NavRow(null, str(R.string.add_quick_settings_tile), str(R.string.add_quick_settings_tile_hint), chevron = false) {
+                                runCatching {
+                                    val sbm = ctx.getSystemService(android.app.StatusBarManager::class.java)
+                                    sbm.requestAddTileService(
+                                        android.content.ComponentName(ctx, ScreenshotTileService::class.java), str(R.string.tile_label),
+                                        android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_launcher_fg), ctx.mainExecutor,
+                                    ) { }
+                                }
                             }
                         }
                         Hint(str(R.string.results_show_in_trace_s_own))

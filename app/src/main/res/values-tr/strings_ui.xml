@@ -438,4 +438,7 @@
     <string name="nothing_found_tip">Yalnızca ana nesneyi (yüz, ürün, logo) daire içine almak genelde bulur.</string>
     <string name="circle_main_object">Ana nesneyi seç</string>
     <string name="visited">Ziyaret edildi</string>
+    <string name="more_tools">Diğer araçlar</string>
+    <string name="add_quick_settings_tile">Hızlı Ayarlar kutucuğunu ekle</string>
+    <string name="add_quick_settings_tile_hint">Son ekran görüntünüzü ekranın üstünden arayın</string>
 </resources>

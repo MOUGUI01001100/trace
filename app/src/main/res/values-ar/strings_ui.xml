@@ -466,4 +466,7 @@
     <string name="nothing_found_tip">تحديد الشيء الرئيسي فقط (وجه أو منتج أو شعار) يجده غالباً.</string>
     <string name="circle_main_object">حدد الشيء الرئيسي</string>
     <string name="visited">تمت زيارته</string>
+    <string name="more_tools">أدوات أخرى</string>
+    <string name="add_quick_settings_tile">إضافة مربع الإعدادات السريعة</string>
+    <string name="add_quick_settings_tile_hint">ابحث عن آخر لقطة شاشة من أعلى الشاشة</string>
 </resources>

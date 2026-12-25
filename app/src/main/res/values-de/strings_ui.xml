@@ -438,4 +438,7 @@
     <string name="nothing_found_tip">Nur das Hauptmotiv einkreisen (ein Gesicht, ein Produkt, ein Logo) findet es oft.</string>
     <string name="circle_main_object">Hauptmotiv einkreisen</string>
     <string name="visited">Besucht</string>
+    <string name="more_tools">Weitere Werkzeuge</string>
+    <string name="add_quick_settings_tile">Kachel zu Schnelleinstellungen</string>
+    <string name="add_quick_settings_tile_hint">Letzten Screenshot von oben suchen</string>
 </resources>
