@@ -193,7 +193,7 @@ internal const val HIDE_LENS_BOX_JS = """(function(){try{
 internal const val TIDY_PAGE_JS = """(function(){try{
   if(window.__traceTidy)return;window.__traceTidy=1;
   var ids=['bnp_btn_reject','W0wltc'];
-  var words=['reject all','reject','decline','not now','tout refuser','refuser','plus tard','\u0440\u0435\u0448\u0438\u0442\u044c \u043f\u043e\u0437\u0436\u0435','\u0440\u0435\u0444\u0443\u0437','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644','\u0644\u064a\u0633 \u0627\u0644\u0622\u0646'];
+  var words=['reject all','reject','decline','not now','allow essential cookies','essential cookies only','only necessary','necessary only','only essential','tout refuser','refuser','plus tard','\u0440\u0435\u0448\u0438\u0442\u044c \u043f\u043e\u0437\u0436\u0435','\u0440\u0435\u0444\u0443\u0437','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644','\u0644\u064a\u0633 \u0627\u0644\u0622\u0646'];
   function hide(e){if(e&&e.style)e.style.setProperty('display','none','important');}
   function tidy(){
     ids.forEach(function(i){var b=document.getElementById(i);if(b&&b.offsetParent)b.click();});
