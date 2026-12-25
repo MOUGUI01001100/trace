@@ -70,6 +70,9 @@ android {
         // The screenshot tests draw many full screens; the default 512 MB ran out now and then.
         unitTests.all {
             it.maxHeapSize = "2g"
+            // A fresh JVM per test class: the screenshot classes draw dozens of full screens, and memory left
+            // over from one class ran the next out of memory now and then.
+            it.setForkEvery(1)
             it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStackTraces = true }
         }
     }
