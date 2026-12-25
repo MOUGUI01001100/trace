@@ -91,7 +91,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Installs the baseline profile (app/src/main/baseline-prof.txt + the libraries' own) on first launch.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
