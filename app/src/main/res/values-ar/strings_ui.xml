@@ -330,7 +330,7 @@
     <string name="ads_privacy">يعرض Trace إعلانات من Google AdMob. في وضع التخفي، لا تكون الإعلانات مخصصة.</string>
     <string name="x_close_matches">%1$d نتيجة مشابهة</string>
     <string name="show_all_x">عرض الكل (%1$d)</string>
-    <string name="close_matches_only">النتائج المشابهة فقط</string>
+    <string name="close_matches_only">أفضل التطابقات فقط</string>
     <string name="comparing_with_your_photo">جارٍ المقارنة مع صورتك…</string>
     <string name="exact_copies">نسخ مطابقة</string>
     <string name="shops">متاجر</string>
@@ -469,4 +469,5 @@
     <string name="more_tools">أدوات أخرى</string>
     <string name="add_quick_settings_tile">إضافة مربع الإعدادات السريعة</string>
     <string name="add_quick_settings_tile_hint">ابحث عن آخر لقطة شاشة من أعلى الشاشة</string>
+    <string name="results_title">النتائج</string>
 </resources>

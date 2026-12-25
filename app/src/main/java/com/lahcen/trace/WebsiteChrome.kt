@@ -217,11 +217,12 @@ internal fun WebsiteTopBar(
         }
         // The privacy shield: light, like Save on the results card; tap for the ad blocker switch.
         Row(
-            Modifier.piece(-14f).height(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true }.padding(horizontal = 10.dp),
+            Modifier.piece(-14f).size(44.dp).clip(CircleShape).clickable(onClickLabel = str(R.string.ad_blocker)) { haptics.tick(); menu = true },
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(LineIcons.Shield, str(R.string.ad_blocker), tint = if (blockerOff == true) muted else green, modifier = Modifier.size(19.dp))
-            if (blockerOff != true && blocked > 0) Text("$blocked", color = green, fontSize = TextSize.Subhead, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
+            // The count ("12 ads blocked") lives in the menu: a bare number here was a riddle.
         }
         Box(Modifier.piece(-40f).padding(start = 4.dp)) {
             Box(

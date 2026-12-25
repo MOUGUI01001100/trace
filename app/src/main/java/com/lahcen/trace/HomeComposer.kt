@@ -532,6 +532,12 @@ internal fun ComposerStage(s: HomeState, act: HomeActions) {
         }
 
         }
+        // Your latest photos in the free space under the tools: tap one to switch to it (no going back home).
+        val ctxL = LocalContext.current
+        if (!land && s.photo != null && !s.busy && Batch.photos.isEmpty() && remember(Store.incognito) { showLatestStrip(ctxL) }) {
+            Text(str(R.string.your_latest_photos), color = cs.onSurfaceVariant, fontSize = TextSize.Footnote, modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp))
+            PhotoStrip(act.photoEdit, act.photoEdit, width = 56.dp, height = 74.dp)
+        }
         // The no-ads offer (after a full-screen ad): in the free space under the tools, covering nothing.
         if (s.photo != null && !s.busy) {
             androidx.compose.runtime.DisposableEffect(Unit) { RewardSlot.inline = true; onDispose { RewardSlot.inline = false } }

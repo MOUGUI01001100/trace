@@ -318,7 +318,7 @@
     <string name="ads_privacy">Trace shows ads from Google AdMob. In incognito, ads are not personalised.</string>
     <string name="x_close_matches">%1$d close matches</string>
     <string name="show_all_x">Show all %1$d</string>
-    <string name="close_matches_only">Close matches only</string>
+    <string name="close_matches_only">Best matches only</string>
     <string name="comparing_with_your_photo">comparing with your photo…</string>
     <string name="exact_copies">Exact copies</string>
     <string name="shops">Shops</string>
@@ -441,4 +441,5 @@
     <string name="more_tools">More tools</string>
     <string name="add_quick_settings_tile">Add the Quick Settings tile</string>
     <string name="add_quick_settings_tile_hint">Search your last screenshot from the top of the screen</string>
+    <string name="results_title">Results</string>
 </resources>

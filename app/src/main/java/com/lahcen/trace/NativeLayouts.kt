@@ -607,13 +607,33 @@ private fun ReadingSkeleton() {
     }
 }
 
-/** Results opened in this session: they get a small check, and the last one glows once when you come back. */
+/**
+ * Results you opened, kept per search (also after closing Trace and reopening the search from Recent): they get
+ * a small check, and the last one glows once when you come back.
+ */
 object Visited {
     val hrefs = androidx.compose.runtime.mutableStateListOf<String>()
     var last by mutableStateOf<String?>(null)
     /** Bumped each time you come back from a site, so the glow plays again. */
     var returns by mutableStateOf(0)
-    fun mark(href: String) { if (href !in hrefs) hrefs += href; last = href }
+    private var key: String? = null
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** The search on screen: loads what you opened in it before (nothing for a new search). */
+    fun open(ctx: android.content.Context, searchId: String?) {
+        val k = searchId?.let { "v_$it" }
+        if (k == key) return
+        key = k; last = null
+        val sp = ctx.getSharedPreferences("visited", android.content.Context.MODE_PRIVATE).also { prefs = it }
+        hrefs.clear()
+        if (k != null) hrefs.addAll(sp.getStringSet(k, emptySet()).orEmpty())
+    }
+    fun mark(href: String) {
+        if (href !in hrefs) hrefs += href
+        last = href
+        val k = key ?: return
+        prefs?.edit()?.putStringSet(k, hrefs.takeLast(200).toSet())?.apply()
+    }
     fun cameBack() { returns++ }
 }
 

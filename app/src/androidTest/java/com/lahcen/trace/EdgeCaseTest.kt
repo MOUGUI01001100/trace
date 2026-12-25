@@ -102,7 +102,7 @@ class EdgeCaseTest {
         sh("wm density reset")
         sh("cmd uimode night no")
         sh("svc wifi enable"); sh("svc data enable")
-        sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 0")
+        sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 0"); sh("wm user-rotation lock 0"); sh("wm user-rotation free")
         runCatching { ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.getEmptyLocaleList() }
         // Let the phone finish turning back and changing size/text (slow on the emulators), so the next test's
         // Trace isn't recreated by Android in the middle of it.
@@ -169,7 +169,7 @@ class EdgeCaseTest {
     }
 
     @Test fun landscape() {
-        sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); Thread.sleep(1500)
+        sh("settings put system accelerometer_rotation 0"); sh("settings put system user_rotation 1"); sh("wm user-rotation lock 1"); Thread.sleep(2500)
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             Thread.sleep(2500); alive(s); shot("edge-10-landscape-home")
         }

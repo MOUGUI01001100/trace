@@ -194,13 +194,21 @@ internal const val TIDY_PAGE_JS = """(function(){try{
   if(window.__traceTidy)return;window.__traceTidy=1;
   var ids=['bnp_btn_reject','W0wltc'];
   var words=['reject all','reject','decline','not now','tout refuser','refuser','plus tard','\u0440\u0435\u0448\u0438\u0442\u044c \u043f\u043e\u0437\u0436\u0435','\u0440\u0435\u0444\u0443\u0437','\u0631\u0641\u0636 \u0627\u0644\u0643\u0644','\u0644\u064a\u0633 \u0627\u0644\u0622\u0646'];
+  function hide(e){if(e&&e.style)e.style.setProperty('display','none','important');}
   function tidy(){
     ids.forEach(function(i){var b=document.getElementById(i);if(b&&b.offsetParent)b.click();});
+    // Inside Trace the engine's page is a view, not an account: no "Sign in" button, no "Allow location" prompt.
+    [].slice.call(document.querySelectorAll('a[href*="ServiceLogin"],a[href*="accounts.google.com"],a[href*="/fd/auth/signin"],#id_l,#id_a')).forEach(function(a){
+      var r=a.getBoundingClientRect();if(r.top<160)hide(a);});
+    [].slice.call(document.querySelectorAll('a,button,span,div')).forEach(function(e){
+      if(e.children.length>3)return;var t=(e.innerText||'').trim();
+      if(/^allow location access$|^autoriser l.acc.s . la position$/i.test(t)){var row=e.parentElement;for(var k=0;k<3&&row&&row.getBoundingClientRect().height<30;k++)row=row.parentElement;hide(row&&row.getBoundingClientRect().height<90?row:e);}
+    });
     [].slice.call(document.querySelectorAll('[role=dialog] button,[aria-modal=true] button,#bnp_container button')).forEach(function(b){
       var t=(b.innerText||'').trim().toLowerCase();if(t&&words.indexOf(t)>=0&&b.offsetParent)b.click();
     });
   }
-  tidy();var n=0,id=setInterval(function(){tidy();if(++n>=8)clearInterval(id);},750);
+  tidy();var n=0,id=setInterval(function(){tidy();if(++n>=12)clearInterval(id);},750);
 }catch(e){}})()"""
 
 /** Photo and selection box on the Lens page, in view pixels (box null when it can't be found). */

@@ -306,7 +306,7 @@
     <string name="ads_privacy">Trace zeigt Werbung von Google AdMob. Im Inkognito-Modus ist die Werbung nicht personalisiert.</string>
     <string name="x_close_matches">%1$d ähnliche Treffer</string>
     <string name="show_all_x">Alle %1$d anzeigen</string>
-    <string name="close_matches_only">Nur ähnliche Treffer</string>
+    <string name="close_matches_only">Nur beste Treffer</string>
     <string name="comparing_with_your_photo">wird mit deinem Foto verglichen…</string>
     <string name="exact_copies">Exakte Kopien</string>
     <string name="shops">Shops</string>
@@ -441,4 +441,5 @@
     <string name="more_tools">Weitere Werkzeuge</string>
     <string name="add_quick_settings_tile">Kachel zu Schnelleinstellungen</string>
     <string name="add_quick_settings_tile_hint">Letzten Screenshot von oben suchen</string>
+    <string name="results_title">Ergebnisse</string>
 </resources>

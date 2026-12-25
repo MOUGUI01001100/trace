@@ -306,7 +306,7 @@
     <string name="ads_privacy">Trace, Google AdMob reklamları gösterir. Gizli modda reklamlar kişiselleştirilmez.</string>
     <string name="x_close_matches">%1$d yakın eşleşme</string>
     <string name="show_all_x">%1$d sonucun tümünü göster</string>
-    <string name="close_matches_only">Yalnızca yakın eşleşmeler</string>
+    <string name="close_matches_only">Yalnızca en iyiler</string>
     <string name="comparing_with_your_photo">fotoğrafınla karşılaştırılıyor…</string>
     <string name="exact_copies">Birebir kopyalar</string>
     <string name="shops">Mağazalar</string>
@@ -441,4 +441,5 @@
     <string name="more_tools">Diğer araçlar</string>
     <string name="add_quick_settings_tile">Hızlı Ayarlar kutucuğunu ekle</string>
     <string name="add_quick_settings_tile_hint">Son ekran görüntünüzü ekranın üstünden arayın</string>
+    <string name="results_title">Sonuçlar</string>
 </resources>
