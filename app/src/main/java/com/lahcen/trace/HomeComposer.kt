@@ -434,8 +434,8 @@ internal fun ComposerStage(s: HomeState, act: HomeActions) {
     val nav = LocalAppNav.current
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
+    // No notices here: with a photo on screen, the photo and Search come first (the update pill stays on home).
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)) {
-        HomeNotices(s, act, showClip = false)
         // Landscape: the photo on the left, the tools on the right (instead of the photo filling the height and
         // pushing the tools off screen).
         val land = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }

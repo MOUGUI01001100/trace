@@ -334,8 +334,9 @@ private fun Masonry(items: List<NativeItem>, ua: String, open: (NativeItem) -> U
             Column(Modifier.animateItem().graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 18.dp.toPx() }
                 .clip(RoundedCornerShape(14.dp)).tapOrPreview(it, open)) {
                 Box {
-                    // The lead tile shows the whole picture (fitted, not cropped), at most 300 dp tall.
-                    Thumb(it, ua, onFail, if (isHero) Modifier.fillMaxWidth().heightIn(max = 300.dp) else Modifier.fillMaxWidth(), natural = true, fit = isHero, priceTag = true, corner = if (isHero) 20 else 16)
+                    // The lead tile shows the whole picture (fitted, not cropped) in a fixed 240 dp frame (a tall picture overflowed
+                    // its frame and covered the site name when its shape was used).
+                    Thumb(it, ua, onFail, if (isHero) Modifier.fillMaxWidth().height(240.dp) else Modifier.fillMaxWidth(), natural = !isHero, fit = isHero, priceTag = true, corner = if (isHero) 20 else 16)
                     if (back.value > 0.01f) Box(Modifier.matchParentSize().border(3.dp, Ui.Accent.copy(alpha = back.value), RoundedCornerShape(if (isHero) 20.dp else 16.dp)))
                     // Already opened: a small check in the corner.
                     if (visited) Box(
