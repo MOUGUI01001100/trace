@@ -53,11 +53,15 @@ class MainPathTest {
         ua.serviceInfo = ua.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
     }
     private fun closeOtherAppsDialogs() {
-        val wait = inst.uiAutomation.windows.flatMap { all(it.root) }.firstOrNull { n ->
-            n.text?.toString() == "Wait" && n.packageName?.toString() == "android"
-        }
+        val ua = inst.uiAutomation
+        val roots = ua.windows.mapNotNull { it.root } + listOfNotNull(ua.rootInActiveWindow)
+        val all = roots.flatMap { all(it) }
+        // Only the system's "<app> isn't responding" dialog about another app (never Trace's own screens).
+        if (all.none { it.text?.toString()?.contains("isn't responding") == true && it.text?.toString()?.contains("Trace") != true }) return
+        val wait = all.firstOrNull { it.text?.toString() == "Wait" }
         var c = wait; while (c != null && !c.isClickable) c = c.parent
         c?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        Thread.sleep(800)
     }
 
     private fun nodes(): List<AccessibilityNodeInfo> =

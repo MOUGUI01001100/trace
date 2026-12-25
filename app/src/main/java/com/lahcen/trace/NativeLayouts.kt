@@ -201,6 +201,8 @@ private fun Thumb(it: NativeItem, ua: String, onFail: (NativeItem) -> Unit, modi
             Image(b, it.title, contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shownA.value; val z = 1.04f - 0.04f * shownA.value; scaleX = z; scaleY = z })
         }
+        // Still loading: a soft shimmer instead of a flat grey box.
+        if (bmp == null) Shimmer(Modifier.matchParentSize(), RoundedCornerShape(corner.dp))
         if (priceTag && it.price.isNotBlank()) PriceTag(it.price, Modifier.align(Alignment.BottomStart).padding(7.dp))
     }
 }
