@@ -103,7 +103,7 @@ dependencies {
 
     // Read text in photos, on the phone. Play-services version: the model comes with Google Play
     // (downloaded at install, see the manifest), not inside the APK — several MB smaller.
-    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.2")
     // Spot objects and describe photos, on the phone
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
